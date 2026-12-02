@@ -111,6 +111,14 @@ function validateOne(step: StepLike, path: string, issues: ValidationIssue[]): v
         issues.push({ path: `${path}.title`, message: t('titleRequired') })
       }
       break
+    case 'create_travel_booking':
+      if (c.booking_type !== 'flight' && c.booking_type !== 'tour') {
+        issues.push({ path: `${path}.booking_type`, message: t('travelBookingTypeRequired') })
+      }
+      break
+    case 'send_payment_link':
+      // Optional connector_id / booking_id_var — defaults to active gateway + booking_id var.
+      break
     case 'wait':
       if (typeof c.amount !== 'number' || !Number.isFinite(c.amount) || c.amount <= 0) {
         issues.push({ path: `${path}.amount`, message: t('waitAmountInvalid') })

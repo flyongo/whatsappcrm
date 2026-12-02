@@ -176,13 +176,57 @@ export interface SetTagNodeConfig {
 // Terminal nodes carry no config — they just stop the run.
 export type EndNodeConfig = Record<string, never>;
 
+export interface HttpFetchNodeConfig {
+  url: string;
+  method: "GET" | "POST" | "PUT";
+  headers?: Record<string, string>;
+  body_template?: string;
+  response_mappings?: Array<{ var_key: string; json_path: string }>;
+  next_node_key: string;
+  error_next_node_key?: string;
+}
+
+export interface FlightSearchNodeConfig {
+  origin_var?: string;
+  destination_var?: string;
+  departure_date_var?: string;
+  passengers_var?: string;
+  connector_id?: string;
+  prompt_text: string;
+  button_label: string;
+  offline_button_title?: string;
+  next_node_key: string;
+  offline_next_node_key: string;
+}
+
+export interface NegotiateFareNodeConfig {
+  departure_date_var?: string;
+  passengers_var?: string;
+  next_node_key: string;
+  fallback_next_node_key?: string;
+}
+
+export interface TourCatalogNodeConfig {
+  destination_filter_var?: string;
+  prompt_text: string;
+  button_label: string;
+  next_node_key: string;
+  empty_next_node_key?: string;
+}
+
+export interface CreatePaymentBookingNodeConfig {
+  booking_type: "flight" | "tour";
+  create_payment_link?: boolean;
+  create_deal?: boolean;
+  payment_connector_id?: string;
+  fallback_amount_var?: string;
+  next_node_key: string;
+}
+
 /**
- * Total union — every concrete node_type the v1 engine understands.
+ * Total union — every concrete node_type the engine understands.
  * Add new node types here and the engine's switch will flag missing
  * cases via TypeScript's exhaustiveness check.
- *
- * v1.5+ additions (collect_input, condition, set_tag, http_fetch) will
- * extend this union — out-of-scope for the v1 engine PR.
  */
 export type FlowNodeConfig =
   | { node_type: "start"; config: StartNodeConfig }
@@ -193,6 +237,11 @@ export type FlowNodeConfig =
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "condition"; config: ConditionNodeConfig }
   | { node_type: "set_tag"; config: SetTagNodeConfig }
+  | { node_type: "http_fetch"; config: HttpFetchNodeConfig }
+  | { node_type: "flight_search"; config: FlightSearchNodeConfig }
+  | { node_type: "negotiate_fare"; config: NegotiateFareNodeConfig }
+  | { node_type: "tour_catalog"; config: TourCatalogNodeConfig }
+  | { node_type: "create_payment_booking"; config: CreatePaymentBookingNodeConfig }
   | { node_type: "handoff"; config: HandoffNodeConfig }
   | { node_type: "end"; config: EndNodeConfig };
 
@@ -380,6 +429,9 @@ export const AUTO_ADVANCING_NODE_TYPES: ReadonlySet<string> = new Set([
   "send_media",
   "condition",
   "set_tag",
+  "http_fetch",
+  "negotiate_fare",
+  "create_payment_booking",
 ]);
 
 export const MAX_NODES_PER_ADVANCE = 25;

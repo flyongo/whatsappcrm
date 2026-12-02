@@ -22,12 +22,16 @@
 import type {
   CollectInputNodeConfig,
   ConditionNodeConfig,
+  CreatePaymentBookingNodeConfig,
+  FlightSearchNodeConfig,
   HandoffNodeConfig,
   KeywordTriggerConfig,
+  NegotiateFareNodeConfig,
   SendButtonsNodeConfig,
   SendListNodeConfig,
   SendMessageNodeConfig,
   StartNodeConfig,
+  TourCatalogNodeConfig,
 } from "./types";
 import { getT } from "@/lib/i18n/translate";
 
@@ -39,6 +43,10 @@ export type FlowTemplateNodeType =
   | "collect_input"
   | "condition"
   | "set_tag"
+  | "flight_search"
+  | "negotiate_fare"
+  | "tour_catalog"
+  | "create_payment_booking"
   | "handoff"
   | "end";
 
@@ -52,6 +60,10 @@ export interface FlowTemplateNode {
     | SendListNodeConfig
     | CollectInputNodeConfig
     | ConditionNodeConfig
+    | FlightSearchNodeConfig
+    | NegotiateFareNodeConfig
+    | TourCatalogNodeConfig
+    | CreatePaymentBookingNodeConfig
     | HandoffNodeConfig
     | Record<string, unknown>;
 }
@@ -61,7 +73,7 @@ export interface FlowTemplate {
   name: string;
   description: string;
   /** Used by the gallery to surface a relevant icon. lucide-react name. */
-  icon: "MessageSquare" | "HelpCircle" | "UserPlus";
+  icon: "MessageSquare" | "HelpCircle" | "UserPlus" | "Plane" | "Compass";
   trigger_type: "keyword" | "first_inbound_message" | "manual";
   trigger_config: KeywordTriggerConfig | Record<string, unknown>;
   entry_node_id: string;
@@ -298,6 +310,256 @@ const LEAD_CAPTURE: FlowTemplate = {
 };
 
 // ============================================================
+// 4. Flight booking concierge (Live API + Offline quote -> Payment -> Manual ticketing)
+// ============================================================
+const FLIGHT_BOOKING_CONCIERGE: FlowTemplate = {
+  slug: "flight_booking_concierge",
+  name: t("flight_booking_concierge.name"),
+  description: t("flight_booking_concierge.description"),
+  icon: "Plane",
+  trigger_type: "keyword",
+  trigger_config: {
+    keywords: keywords("flight_booking_concierge.keywords"),
+    match_type: "contains",
+  },
+  entry_node_id: "start",
+  nodes: [
+    {
+      node_key: "start",
+      node_type: "start",
+      config: { next_node_key: "ask_origin" },
+    },
+    {
+      node_key: "ask_origin",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("flight_booking_concierge.askOrigin"),
+        var_key: "origin",
+        next_node_key: "ask_destination",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "ask_destination",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("flight_booking_concierge.askDestination"),
+        var_key: "destination",
+        next_node_key: "ask_date",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "ask_date",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("flight_booking_concierge.askDate"),
+        var_key: "departure_date",
+        next_node_key: "ask_passengers",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "ask_passengers",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("flight_booking_concierge.askPassengers"),
+        var_key: "passengers",
+        next_node_key: "search_flights",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "search_flights",
+      node_type: "flight_search",
+      config: {
+        origin_var: "origin",
+        destination_var: "destination",
+        departure_date_var: "departure_date",
+        passengers_var: "passengers",
+        prompt_text: t("flight_booking_concierge.flightResultsPrompt"),
+        button_label: t("flight_booking_concierge.flightButtonLabel"),
+        offline_button_title: t("flight_booking_concierge.offlineButtonTitle"),
+        next_node_key: "fare_choice",
+        offline_next_node_key: "create_offline_booking",
+      } as FlightSearchNodeConfig,
+    },
+    {
+      node_key: "fare_choice",
+      node_type: "send_buttons",
+      config: {
+        text: t("flight_booking_concierge.fareChoicePrompt"),
+        buttons: [
+          {
+            reply_id: "book_quoted",
+            title: t("flight_booking_concierge.bookQuotedButton"),
+            next_node_key: "create_live_booking",
+          },
+          {
+            reply_id: "negotiate_fare",
+            title: t("flight_booking_concierge.negotiateButton"),
+            next_node_key: "check_net_fare",
+          },
+        ],
+      } as SendButtonsNodeConfig,
+    },
+    {
+      node_key: "check_net_fare",
+      node_type: "negotiate_fare",
+      config: {
+        departure_date_var: "departure_date",
+        passengers_var: "passengers",
+        next_node_key: "create_negotiated_booking",
+        fallback_next_node_key: "create_live_booking",
+      } as NegotiateFareNodeConfig,
+    },
+    {
+      node_key: "create_negotiated_booking",
+      node_type: "create_payment_booking",
+      config: {
+        booking_type: "flight",
+        create_payment_link: true,
+        create_deal: true,
+        next_node_key: "send_negotiated_payment",
+      } as CreatePaymentBookingNodeConfig,
+    },
+    {
+      node_key: "send_negotiated_payment",
+      node_type: "send_message",
+      config: {
+        text: t("flight_booking_concierge.negotiatedPaymentMessage"),
+        next_node_key: "end_live",
+      } as SendMessageNodeConfig,
+    },
+    {
+      node_key: "create_live_booking",
+      node_type: "create_payment_booking",
+      config: {
+        booking_type: "flight",
+        create_payment_link: true,
+        create_deal: true,
+        next_node_key: "send_payment_link",
+      } as CreatePaymentBookingNodeConfig,
+    },
+    {
+      node_key: "send_payment_link",
+      node_type: "send_message",
+      config: {
+        text: t("flight_booking_concierge.paymentMessage"),
+        next_node_key: "end_live",
+      } as SendMessageNodeConfig,
+    },
+    {
+      node_key: "end_live",
+      node_type: "end",
+      config: {},
+    },
+    {
+      node_key: "create_offline_booking",
+      node_type: "create_payment_booking",
+      config: {
+        booking_type: "flight",
+        create_payment_link: false,
+        create_deal: true,
+        next_node_key: "send_offline_ack",
+      } as CreatePaymentBookingNodeConfig,
+    },
+    {
+      node_key: "send_offline_ack",
+      node_type: "send_message",
+      config: {
+        text: t("flight_booking_concierge.offlineAck"),
+        next_node_key: "offline_handoff",
+      } as SendMessageNodeConfig,
+    },
+    {
+      node_key: "offline_handoff",
+      node_type: "handoff",
+      config: {
+        note: "Flight inquiry ({{vars.booking_ref}}): {{vars.origin}} -> {{vars.destination}} on {{vars.departure_date}} ({{vars.passengers}} pax)",
+      } as HandoffNodeConfig,
+    },
+  ],
+};
+
+// ============================================================
+// 5. Tour package concierge
+// ============================================================
+const TOUR_PACKAGE_CONCIERGE: FlowTemplate = {
+  slug: "tour_package_concierge",
+  name: t("tour_package_concierge.name"),
+  description: t("tour_package_concierge.description"),
+  icon: "Compass",
+  trigger_type: "keyword",
+  trigger_config: {
+    keywords: keywords("tour_package_concierge.keywords"),
+    match_type: "contains",
+  },
+  entry_node_id: "start",
+  nodes: [
+    {
+      node_key: "start",
+      node_type: "start",
+      config: { next_node_key: "browse_tours" },
+    },
+    {
+      node_key: "browse_tours",
+      node_type: "tour_catalog",
+      config: {
+        prompt_text: t("tour_package_concierge.catalogPrompt"),
+        button_label: t("tour_package_concierge.catalogButton"),
+        next_node_key: "ask_travel_date",
+        empty_next_node_key: "no_tours_handoff",
+      } as TourCatalogNodeConfig,
+    },
+    {
+      node_key: "ask_travel_date",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("tour_package_concierge.askTravelDate"),
+        var_key: "travel_date",
+        next_node_key: "ask_travelers",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "ask_travelers",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("tour_package_concierge.askTravelers"),
+        var_key: "travelers",
+        next_node_key: "create_tour_booking",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "create_tour_booking",
+      node_type: "create_payment_booking",
+      config: {
+        booking_type: "tour",
+        create_payment_link: true,
+        create_deal: true,
+        next_node_key: "send_tour_payment",
+      } as CreatePaymentBookingNodeConfig,
+    },
+    {
+      node_key: "send_tour_payment",
+      node_type: "send_message",
+      config: {
+        text: t("tour_package_concierge.paymentMessage"),
+        next_node_key: "end_tour",
+      } as SendMessageNodeConfig,
+    },
+    {
+      node_key: "end_tour",
+      node_type: "end",
+      config: {},
+    },
+    {
+      node_key: "no_tours_handoff",
+      node_type: "handoff",
+      config: {
+        note: "Custom tour package inquiry",
+      } as HandoffNodeConfig,
+    },
+  ],
+};
+
+// ============================================================
 // Registry
 // ============================================================
 
@@ -305,6 +567,8 @@ const TEMPLATES: Record<string, FlowTemplate> = {
   welcome_menu: WELCOME_MENU,
   faq_bot: FAQ_BOT,
   lead_capture: LEAD_CAPTURE,
+  flight_booking_concierge: FLIGHT_BOOKING_CONCIERGE,
+  tour_package_concierge: TOUR_PACKAGE_CONCIERGE,
 };
 
 export function getFlowTemplate(slug: string): FlowTemplate | null {

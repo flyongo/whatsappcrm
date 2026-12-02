@@ -1,6 +1,7 @@
 import { AiError, type ChatMessage, type ProviderResult } from '../types'
 import { MAX_OUTPUT_TOKENS } from '../defaults'
 import {
+  fetchImageAsBase64,
   mergeConsecutive,
   normalizeUsage,
   providerHttpError,
@@ -26,7 +27,7 @@ interface AnthropicResponse {
  * so the transcript always starts on the customer. Guarantees a valid,
  * non-empty payload.
  */
-function normalizeForAnthropic(messages: ChatMessage[]): ChatMessage[] {
+async function normalizeForAnthropic(messages: ChatMessage[]) {
   const merged = mergeConsecutive(messages)
   while (merged.length > 0 && merged[0].role === 'assistant') {
     merged.shift()
@@ -34,7 +35,32 @@ function normalizeForAnthropic(messages: ChatMessage[]): ChatMessage[] {
   if (merged.length === 0) {
     return [{ role: 'user', content: '(The customer has not sent a message yet.)' }]
   }
-  return merged
+  return Promise.all(
+    merged.map(async (m) => {
+      if (!m.mediaUrls || m.mediaUrls.length === 0) {
+        return { role: m.role, content: m.content }
+      }
+      const blocks: Array<Record<string, unknown>> = []
+      for (const att of m.mediaUrls.slice(0, 4)) {
+        const fetched = await fetchImageAsBase64(att.url, att.mimeType)
+        if (fetched) {
+          blocks.push({
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: fetched.mimeType,
+              data: fetched.dataBase64,
+            },
+          })
+        }
+      }
+      blocks.push({ type: 'text', text: m.content })
+      return {
+        role: m.role,
+        content: blocks.length > 1 ? blocks : m.content,
+      }
+    }),
+  )
 }
 
 /**
@@ -58,7 +84,7 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
         model,
         system: systemPrompt,
         max_tokens: MAX_OUTPUT_TOKENS,
-        messages: normalizeForAnthropic(messages),
+        messages: await normalizeForAnthropic(messages),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })

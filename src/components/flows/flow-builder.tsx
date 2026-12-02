@@ -589,6 +589,11 @@ function AddNodeButton({ onAdd, t }: { onAdd: (type: NodeType) => void; t: Retur
     'collect_input',
     'condition',
     'set_tag',
+    'http_fetch',
+    'flight_search',
+    'negotiate_fare',
+    'tour_catalog',
+    'create_payment_booking',
     'handoff',
     'end',
   ];

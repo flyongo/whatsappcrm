@@ -11,6 +11,10 @@ export const WEBHOOK_EVENTS = [
   'message.received', // an inbound WhatsApp message landed
   'message.status_updated', // a sent message advanced (sent/delivered/read)
   'conversation.created', // a new conversation was opened for a contact
+  'booking.created', // a flight or tour booking was created
+  'booking.payment_proof_submitted', // customer sent a UPI/bank payment screenshot
+  'booking.paid', // a booking payment was confirmed (ready for manual ticketing)
+  'booking.ticketed', // an agent issued PNR / ticket / tour voucher
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
@@ -21,6 +25,11 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'message.status_updated':
     'A message you sent changed delivery status (sent/delivered/read/failed)',
   'conversation.created': 'A new conversation was opened',
+  'booking.created': 'A flight or tour booking was created',
+  'booking.payment_proof_submitted':
+    'A customer uploaded a UPI/bank transfer screenshot for manual verification',
+  'booking.paid': 'A booking payment was confirmed and awaits manual ticketing',
+  'booking.ticketed': 'A booking was manually ticketed/fulfilled with PNR or voucher',
 };
 
 /** Type-narrow an unknown value into a valid `WebhookEvent`. */

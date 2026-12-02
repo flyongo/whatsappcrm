@@ -204,6 +204,50 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
       };
     case "set_tag":
       return { mode: "add", tag_id: "", next_node_key: "" };
+    case "http_fetch":
+      return {
+        method: "GET",
+        url: "",
+        headers: {},
+        body_template: "",
+        response_mappings: [],
+        next_node_key: "",
+        error_next_node_key: "",
+      };
+    case "flight_search":
+      return {
+        origin_var: "origin",
+        destination_var: "destination",
+        departure_date_var: "departure_date",
+        passengers_var: "passengers",
+        prompt_text: t("defaultFlightPrompt"),
+        button_label: t("defaultFlightButton"),
+        offline_button_title: t("defaultOfflineQuoteButton"),
+        next_node_key: "",
+        offline_next_node_key: "",
+      };
+    case "negotiate_fare":
+      return {
+        departure_date_var: "departure_date",
+        passengers_var: "passengers",
+        next_node_key: "",
+        fallback_next_node_key: "",
+      };
+    case "tour_catalog":
+      return {
+        destination_filter_var: "",
+        prompt_text: t("defaultTourPrompt"),
+        button_label: t("defaultTourButton"),
+        next_node_key: "",
+        empty_next_node_key: "",
+      };
+    case "create_payment_booking":
+      return {
+        booking_type: "flight",
+        create_payment_link: true,
+        create_deal: true,
+        next_node_key: "",
+      };
     case "handoff":
       return { note: "" };
     case "end":

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  Compass,
   Workflow,
   Plus,
   Trash2,
@@ -14,6 +15,7 @@ import {
   PauseCircle,
   Archive,
   HelpCircle,
+  Plane,
   UserPlus,
   FileText,
 } from "lucide-react";
@@ -71,7 +73,7 @@ interface TemplateSummary {
   slug: string;
   name: string;
   description: string;
-  icon: "MessageSquare" | "HelpCircle" | "UserPlus";
+  icon: "MessageSquare" | "HelpCircle" | "UserPlus" | "Plane" | "Compass";
   trigger_type: string;
   node_count: number;
 }
@@ -80,6 +82,8 @@ const TEMPLATE_ICONS = {
   MessageSquare,
   HelpCircle,
   UserPlus,
+  Plane,
+  Compass,
 } as const;
 
 export default function FlowsPage() {

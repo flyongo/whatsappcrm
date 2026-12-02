@@ -22,6 +22,7 @@ import { readCappedBody } from '@/lib/whatsapp/webhook-body'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
+import { attachPaymentScreenshotProof } from '@/lib/travel/bookings'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
   applyBroadcastRecipientStatus,
@@ -927,12 +928,40 @@ async function processMessage(
     }).catch((err) => console.error('[automations] dispatch failed:', err))
   }
 
-  // AI auto-reply. Runs only for plain-text inbound the deterministic
-  // flow runner did NOT consume (flows win over the LLM), and only when
-  // the account has enabled it. Awaited inside `after()` (same reason as
-  // the webhook dispatch below); `dispatchInboundToAiReply` owns its
-  // eligibility gates + try/catch and never throws.
-  if (!contentConsumed && !interactiveReplyId && inboundText.trim()) {
+  // UPI / Bank transfer payment screenshot capture. When the customer
+  // sends an image or PDF receipt while a travel booking is awaiting
+  // payment, attach it as payment proof for manual agent verification.
+  let proofHandled = false
+  if (
+    !contentConsumed &&
+    (contentType === 'image' || contentType === 'document') &&
+    mediaUrl
+  ) {
+    const proofBooking = await attachPaymentScreenshotProof(
+      supabaseAdmin(),
+      accountId,
+      {
+        contactId: contactRecord.id,
+        conversationId: conversation.id,
+        mediaUrl,
+        messageId: message.id,
+      },
+    ).catch((err) => {
+      console.warn('[travel] attachPaymentScreenshotProof failed:', err)
+      return null
+    })
+    proofHandled = Boolean(proofBooking)
+  }
+
+  // AI auto-reply. Runs for text OR inbound image messages (multimodal)
+  // that neither a Flow, waiting automation, nor UPI proof handler
+  // consumed.
+  if (
+    !contentConsumed &&
+    !interactiveReplyId &&
+    !proofHandled &&
+    (inboundText.trim() || (contentType === 'image' && Boolean(mediaUrl)))
+  ) {
     await dispatchInboundToAiReply({
       accountId,
       conversationId: conversation.id,

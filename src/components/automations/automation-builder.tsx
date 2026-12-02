@@ -33,6 +33,8 @@ import {
   ArrowUp,
   MousePointerClick,
   List,
+  Plane,
+  CreditCard,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -130,6 +132,8 @@ const STEP_META: Record<AutomationStepType, StepMeta> = {
   assign_conversation: { label: "assign_conversation", icon: UserCheck, border: "border-l-primary" },
   update_contact_field: { label: "update_contact_field", icon: PencilLine, border: "border-l-primary" },
   create_deal: { label: "create_deal", icon: Briefcase, border: "border-l-primary" },
+  create_travel_booking: { label: "create_travel_booking", icon: Plane, border: "border-l-primary" },
+  send_payment_link: { label: "send_payment_link", icon: CreditCard, border: "border-l-primary" },
   wait: { label: "wait", icon: Hourglass, border: "border-l-border" },
   condition: { label: "condition", icon: GitBranch, border: "border-l-amber-500" },
   send_webhook: { label: "send_webhook", icon: Webhook, border: "border-l-primary" },
@@ -146,6 +150,8 @@ const ADDABLE_STEPS: AutomationStepType[] = [
   "assign_conversation",
   "update_contact_field",
   "create_deal",
+  "create_travel_booking",
+  "send_payment_link",
   "wait",
   "condition",
   "send_webhook",
@@ -161,6 +167,10 @@ const TRIGGER_OPTIONS: { value: AutomationTriggerType }[] = [
   { value: "conversation_assigned" },
   { value: "tag_added" },
   { value: "time_based" },
+  { value: "booking_created" },
+  { value: "booking_payment_proof" },
+  { value: "booking_paid" },
+  { value: "booking_ticketed" },
 ]
 
 function cid(): string {
@@ -209,6 +219,18 @@ function blankConfig(type: AutomationStepType): Record<string, unknown> {
       return { field: "name", value: "" }
     case "create_deal":
       return { pipeline_id: "", stage_id: "", title: "", value: 0 }
+    case "create_travel_booking":
+      return {
+        booking_type: "flight",
+        origin: "",
+        destination: "",
+        total_amount: 0,
+        currency: "INR",
+        create_payment_link: true,
+        create_deal: true,
+      }
+    case "send_payment_link":
+      return { booking_id_var: "booking_id", send_whatsapp: true }
     case "wait":
       return { amount: 1, unit: "hours" }
     case "condition":
@@ -1537,6 +1559,71 @@ function StepEditor({
             />
           </FieldBlock>
         </>
+      )
+    case "create_travel_booking":
+      return (
+        <div className="space-y-2">
+          <FieldBlock label={t("config.travelBookingType")}>
+            <select
+              value={(cfg.booking_type as string) ?? "flight"}
+              onChange={(e) => set({ booking_type: e.target.value })}
+              className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground"
+            >
+              <option value="flight">{t("config.travelTypeFlight")}</option>
+              <option value="tour">{t("config.travelTypeTour")}</option>
+            </select>
+          </FieldBlock>
+          <div className="grid grid-cols-2 gap-2">
+            <FieldBlock label={t("config.travelOrigin")}>
+              <Input
+                value={(cfg.origin as string) ?? ""}
+                onChange={(e) => set({ origin: e.target.value })}
+                placeholder="DEL"
+                className="bg-muted text-foreground"
+              />
+            </FieldBlock>
+            <FieldBlock label={t("config.travelDestination")}>
+              <Input
+                value={(cfg.destination as string) ?? ""}
+                onChange={(e) => set({ destination: e.target.value })}
+                placeholder="DXB"
+                className="bg-muted text-foreground"
+              />
+            </FieldBlock>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <FieldBlock label={t("config.valueLabel")}>
+              <Input
+                type="number"
+                value={(cfg.total_amount as number) ?? 0}
+                onChange={(e) => set({ total_amount: Number(e.target.value) })}
+                className="bg-muted text-foreground"
+              />
+            </FieldBlock>
+            <FieldBlock label={t("config.travelCurrency")}>
+              <Input
+                value={(cfg.currency as string) ?? "INR"}
+                onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
+                className="bg-muted text-foreground"
+              />
+            </FieldBlock>
+          </div>
+        </div>
+      )
+    case "send_payment_link":
+      return (
+        <div className="space-y-2">
+          <FieldBlock label={t("config.bookingIdVar")}>
+            <Input
+              value={(cfg.booking_id_var as string) ?? "booking_id"}
+              onChange={(e) => set({ booking_id_var: e.target.value })}
+              className="bg-muted font-mono text-xs text-foreground"
+            />
+          </FieldBlock>
+          <p className="text-xs text-muted-foreground">
+            {t("config.sendPaymentLinkHint")}
+          </p>
+        </div>
       )
     case "wait":
       return (

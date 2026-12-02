@@ -43,14 +43,29 @@ import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
 import { checkRunTimeout, markRunTimedOut, type RunTimeoutCheck } from "./timeout";
+import { isDeliverableUrl } from "@/lib/webhooks/ssrf";
+import {
+  formatFlightListDescription,
+  formatFlightListTitle,
+  negotiateBestNetFare,
+  readJsonPath,
+  searchFlights,
+} from "@/lib/travel/flight-providers";
+import { createTravelBooking } from "@/lib/travel/bookings";
+import { loadDefaultConnector } from "@/lib/travel/connectors";
+import type { FlightOfferSummary, TourPackage } from "@/lib/travel/types";
 import {
   type CollectInputNodeConfig,
   type ConditionNodeConfig,
+  type CreatePaymentBookingNodeConfig,
   type DispatchInboundInput,
   type DispatchInboundResult,
+  type FlightSearchNodeConfig,
   type FlowNodeRow,
   type FlowRow,
   type FlowRunRow,
+  type HttpFetchNodeConfig,
+  type NegotiateFareNodeConfig,
   type ParsedInbound,
   type SendButtonsNodeConfig,
   type SendListNodeConfig,
@@ -58,6 +73,7 @@ import {
   type SendMessageNodeConfig,
   type SetTagNodeConfig,
   type StartNodeConfig,
+  type TourCatalogNodeConfig,
   type KeywordTriggerConfig,
   AUTO_ADVANCING_NODE_TYPES,
   MAX_NODES_PER_ADVANCE,
@@ -175,7 +191,9 @@ export function isSuspending(node_type: string): boolean {
   return (
     node_type === "send_buttons" ||
     node_type === "send_list" ||
-    node_type === "collect_input"
+    node_type === "collect_input" ||
+    node_type === "flight_search" ||
+    node_type === "tour_catalog"
   );
 }
 
@@ -490,6 +508,125 @@ async function sendListAndSuspend(
     })
     .eq("id", run.id);
   return { outcome: "advanced", node_key: node.node_key };
+}
+
+async function persistRunVars(
+  db: AdminClient,
+  run: FlowRunRow,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const nextVars = { ...run.vars, ...patch };
+  run.vars = nextVars;
+  await db.from("flow_runs").update({ vars: nextVars }).eq("id", run.id);
+}
+
+async function sendFlightListPrompt(
+  db: AdminClient,
+  run: FlowRunRow,
+  node: FlowNodeRow,
+  offers: FlightOfferSummary[],
+  cfg: FlightSearchNodeConfig,
+): Promise<void> {
+  const offlineTitle = (cfg.offline_button_title || "Request Offline Quote").slice(
+    0,
+    24,
+  );
+  const flightRows = offers.slice(0, 8).map((offer, idx) => ({
+    id: `flight_${idx}`,
+    title: formatFlightListTitle(offer),
+    description: formatFlightListDescription(offer),
+  }));
+  const sections: Array<{
+    title?: string;
+    rows: Array<{ id: string; title: string; description?: string }>;
+  }> = [];
+  if (flightRows.length > 0) {
+    sections.push({ title: "Available Flights", rows: flightRows });
+  }
+  sections.push({
+    title: "Need Custom Help?",
+    rows: [
+      {
+        id: "flight_offline",
+        title: offlineTitle,
+        description: "Get a manual fare quote from our travel desk",
+      },
+    ],
+  });
+
+  const { whatsapp_message_id } = await engineSendInteractiveList({
+    accountId: run.account_id,
+    userId: run.user_id,
+    conversationId: run.conversation_id!,
+    contactId: run.contact_id!,
+    bodyText: interpolateVars(cfg.prompt_text, run.vars),
+    buttonLabel: (cfg.button_label || "Select Flight").slice(0, 20),
+    sections,
+  });
+
+  await logEvent(db, run.id, "message_sent", node.node_key, {
+    node_type: "flight_search",
+    whatsapp_message_id,
+    offer_count: flightRows.length,
+  });
+
+  const { data: msg } = await db
+    .from("messages")
+    .select("id")
+    .eq("message_id", whatsapp_message_id)
+    .maybeSingle();
+  await db
+    .from("flow_runs")
+    .update({
+      last_prompt_message_id: (msg as { id: string } | null)?.id ?? null,
+    })
+    .eq("id", run.id);
+}
+
+async function sendTourCatalogPrompt(
+  db: AdminClient,
+  run: FlowRunRow,
+  node: FlowNodeRow,
+  packages: TourPackage[],
+  cfg: TourCatalogNodeConfig,
+): Promise<void> {
+  const rows = packages.slice(0, 10).map((pkg, idx) => {
+    const titleRaw = `${pkg.title}`;
+    const descRaw = `${pkg.destination} · ${pkg.duration_days}D/${pkg.duration_nights}N · ${pkg.currency} ${pkg.price_amount}`;
+    return {
+      id: `tour_${idx}`,
+      title: titleRaw.length <= 24 ? titleRaw : titleRaw.slice(0, 24),
+      description: descRaw.length <= 72 ? descRaw : descRaw.slice(0, 72),
+    };
+  });
+
+  const { whatsapp_message_id } = await engineSendInteractiveList({
+    accountId: run.account_id,
+    userId: run.user_id,
+    conversationId: run.conversation_id!,
+    contactId: run.contact_id!,
+    bodyText: interpolateVars(cfg.prompt_text, run.vars),
+    buttonLabel: (cfg.button_label || "View Packages").slice(0, 20),
+    sections: [{ title: "Tour Packages", rows }],
+  });
+
+  await logEvent(db, run.id, "message_sent", node.node_key, {
+    node_type: "tour_catalog",
+    whatsapp_message_id,
+    package_count: rows.length,
+  });
+
+  const { data: msg } = await db
+    .from("messages")
+    .select("id")
+    .eq("message_id", whatsapp_message_id)
+    .maybeSingle();
+  await db
+    .from("flow_runs")
+    .update({
+      last_prompt_message_id: (msg as { id: string } | null)?.id ?? null,
+    })
+    .eq("id", run.id);
 }
 
 async function executeHandoff(
@@ -870,6 +1007,418 @@ async function advanceFromNodeKey(
       }
       return { outcome: "advanced" };
     }
+    if (node.node_type === "http_fetch") {
+      const cfg = node.config as unknown as HttpFetchNodeConfig;
+      const targetUrl = interpolateVars(cfg.url, run.vars).trim();
+      try {
+        if (!targetUrl || !(await isDeliverableUrl(targetUrl))) {
+          throw new Error("URL failed SSRF or protocol validation");
+        }
+        const headers: Record<string, string> = {};
+        for (const [k, v] of Object.entries(cfg.headers ?? {})) {
+          if (k.trim()) headers[k.trim()] = interpolateVars(String(v), run.vars);
+        }
+        const method = cfg.method || "GET";
+        const body =
+          method === "GET" || !cfg.body_template
+            ? undefined
+            : interpolateVars(cfg.body_template, run.vars);
+        if (body && !headers["Content-Type"] && !headers["content-type"]) {
+          headers["Content-Type"] = "application/json";
+        }
+        const res = await fetch(targetUrl, {
+          method,
+          headers,
+          body,
+          redirect: "manual",
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const json = (await res.json().catch(() => null)) as unknown;
+        const patch: Record<string, unknown> = {};
+        if (json && Array.isArray(cfg.response_mappings)) {
+          for (const m of cfg.response_mappings) {
+            if (!m.var_key || !m.json_path) continue;
+            const val = readJsonPath(json, m.json_path);
+            if (val !== undefined) patch[m.var_key] = val;
+          }
+        }
+        if (Object.keys(patch).length > 0) {
+          await persistRunVars(db, run, patch);
+        }
+        await logEvent(db, run.id, "node_entered", node.node_key, {
+          node_type: "http_fetch",
+          status: res.status,
+          mapped_keys: Object.keys(patch),
+        });
+        currentKey = cfg.next_node_key;
+        continue;
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "http_fetch_failed",
+          detail,
+        });
+        await persistRunVars(db, run, { http_fetch_error: detail });
+        if (cfg.error_next_node_key) {
+          currentKey = cfg.error_next_node_key;
+          continue;
+        }
+        await endRun(db, run.id, "failed", "http_fetch_failed");
+        return { outcome: "completed" };
+      }
+    }
+    if (node.node_type === "flight_search") {
+      const cfg = node.config as unknown as FlightSearchNodeConfig;
+      const origin = String(run.vars[cfg.origin_var || "origin"] ?? "");
+      const destination = String(
+        run.vars[cfg.destination_var || "destination"] ?? "",
+      );
+      const departureDate = String(
+        run.vars[cfg.departure_date_var || "departure_date"] ?? "",
+      );
+      const passengers = Math.max(
+        1,
+        Number(run.vars[cfg.passengers_var || "passengers"] ?? 1) || 1,
+      );
+
+      const searchResult = await searchFlights(db, run.account_id, {
+        origin,
+        destination,
+        departure_date: departureDate,
+        passengers,
+        connector_id: cfg.connector_id,
+      });
+
+      if (searchResult.offers.length === 0) {
+        await persistRunVars(db, run, {
+          flight_search_mode: searchResult.mode,
+          flight_search_error: searchResult.error ?? "",
+          booking_mode: "offline",
+        });
+        currentKey = cfg.offline_next_node_key;
+        continue;
+      }
+
+      await persistRunVars(db, run, {
+        flight_search_mode: "live_api",
+        flight_search_offers: searchResult.offers,
+      });
+      try {
+        await sendFlightListPrompt(
+          db,
+          run,
+          node,
+          searchResult.offers,
+          cfg,
+        );
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "flight_search_send_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+        await endRun(db, run.id, "failed", "flight_search_send_failed");
+        return { outcome: "completed" };
+      }
+      const advanced = await advanceCurrentNodeKey(
+        db,
+        run.id,
+        run.current_node_key,
+        node.node_key,
+      );
+      if (!advanced) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "lost_race_during_advance",
+        });
+      }
+      return { outcome: "advanced" };
+    }
+    if (node.node_type === "tour_catalog") {
+      const cfg = node.config as unknown as TourCatalogNodeConfig;
+      const filterTerm = cfg.destination_filter_var
+        ? String(run.vars[cfg.destination_filter_var] ?? "").trim().toLowerCase()
+        : "";
+      const { data: pkgRows } = await db
+        .from("tour_packages")
+        .select("*")
+        .eq("account_id", run.account_id)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(25);
+      let packages = (pkgRows as TourPackage[] | null) ?? [];
+      if (filterTerm) {
+        const filtered = packages.filter(
+          (p) =>
+            p.destination.toLowerCase().includes(filterTerm) ||
+            p.title.toLowerCase().includes(filterTerm),
+        );
+        if (filtered.length > 0) packages = filtered;
+      }
+      if (packages.length === 0) {
+        if (cfg.empty_next_node_key) {
+          currentKey = cfg.empty_next_node_key;
+          continue;
+        }
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "no_active_tour_packages",
+        });
+        await endRun(db, run.id, "failed", "no_active_tour_packages");
+        return { outcome: "completed" };
+      }
+
+      const slimPackages = packages.slice(0, 10);
+      await persistRunVars(db, run, {
+        tour_catalog_items: slimPackages.map((p) => ({
+          id: p.id,
+          title: p.title,
+          destination: p.destination,
+          duration_days: p.duration_days,
+          duration_nights: p.duration_nights,
+          price_amount: Number(p.price_amount),
+          currency: p.currency,
+        })),
+      });
+      try {
+        await sendTourCatalogPrompt(db, run, node, slimPackages, cfg);
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "tour_catalog_send_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+        await endRun(db, run.id, "failed", "tour_catalog_send_failed");
+        return { outcome: "completed" };
+      }
+      const advanced = await advanceCurrentNodeKey(
+        db,
+        run.id,
+        run.current_node_key,
+        node.node_key,
+      );
+      if (!advanced) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "lost_race_during_advance",
+        });
+      }
+      return { outcome: "advanced" };
+    }
+    if (node.node_type === "negotiate_fare") {
+      const cfg = node.config as unknown as NegotiateFareNodeConfig;
+      const selectedOffer = run.vars.selected_flight_offer as
+        | FlightOfferSummary
+        | undefined;
+      if (!selectedOffer) {
+        currentKey = cfg.fallback_next_node_key || cfg.next_node_key;
+        continue;
+      }
+      const departureDate = String(
+        run.vars[cfg.departure_date_var || "departure_date"] ??
+          selectedOffer.departure_at.slice(0, 10) ??
+          "",
+      );
+      const passengers = Math.max(
+        1,
+        Number(run.vars[cfg.passengers_var || "passengers"] ?? 1) || 1,
+      );
+      try {
+        const res = await negotiateBestNetFare(db, run.account_id, {
+          quotedOffer: selectedOffer,
+          departure_date: departureDate,
+          passengers,
+        });
+        if (!res.outcome || res.outcome.savings <= 0) {
+          await persistRunVars(db, run, {
+            negotiated_available: false,
+            quoted_price: selectedOffer.total_price,
+          });
+          currentKey = cfg.fallback_next_node_key || cfg.next_node_key;
+          continue;
+        }
+        const o = res.outcome;
+        await persistRunVars(db, run, {
+          negotiated_available: true,
+          quoted_price: o.quotedPrice,
+          net_cost_price: o.netCost,
+          negotiated_price: o.negotiatedPrice,
+          negotiated_savings: o.savings,
+          supplier_provider: o.supplierProvider,
+          supplier_connector_id: o.supplierConnectorId ?? "",
+          supplier_connector_name: o.supplierConnectorName ?? o.supplierProvider,
+          selected_flight_offer: o.bestNetOffer,
+          selected_flight_price: o.negotiatedPrice,
+          selected_flight_currency: o.bestNetOffer.currency,
+          selected_flight_summary: `${o.bestNetOffer.airline} ${o.bestNetOffer.flight_number} (${o.bestNetOffer.origin} → ${o.bestNetOffer.destination})`,
+        });
+        await logEvent(db, run.id, "node_entered", node.node_key, {
+          node_type: "negotiate_fare",
+          quoted_price: o.quotedPrice,
+          net_cost: o.netCost,
+          negotiated_price: o.negotiatedPrice,
+          supplier: o.supplierProvider,
+        });
+        currentKey = cfg.next_node_key;
+        continue;
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "negotiate_fare_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+        currentKey = cfg.fallback_next_node_key || cfg.next_node_key;
+        continue;
+      }
+    }
+    if (node.node_type === "create_payment_booking") {
+      const cfg = node.config as unknown as CreatePaymentBookingNodeConfig;
+      try {
+        const selectedOffer = run.vars.selected_flight_offer as
+          | FlightOfferSummary
+          | undefined;
+        const rawFallbackAmount = cfg.fallback_amount_var
+          ? Number(run.vars[cfg.fallback_amount_var] ?? 0)
+          : 0;
+        const isFlight = cfg.booking_type === "flight";
+        const totalAmount = isFlight
+          ? Number(
+              run.vars.selected_flight_price ??
+                selectedOffer?.total_price ??
+                rawFallbackAmount,
+            ) || 0
+          : (Number(run.vars.selected_tour_price ?? rawFallbackAmount) || 0) *
+            Math.max(1, Number(run.vars.travelers ?? run.vars.passengers ?? 1) || 1);
+
+        const currency = String(
+          (isFlight
+            ? run.vars.selected_flight_currency
+            : run.vars.selected_tour_currency) || "INR",
+        );
+
+        const booking = await createTravelBooking(db, run.account_id, {
+          booking_type: cfg.booking_type,
+          source:
+            isFlight && selectedOffer ? "live_api" : "whatsapp_flow",
+          created_by: run.user_id,
+          contact_id: run.contact_id,
+          conversation_id: run.conversation_id,
+          tour_package_id: !isFlight
+            ? (run.vars.selected_tour_id as string | undefined) ?? null
+            : null,
+          origin: isFlight
+            ? String(selectedOffer?.origin ?? run.vars.origin ?? "") || null
+            : null,
+          destination: isFlight
+            ? String(selectedOffer?.destination ?? run.vars.destination ?? "") ||
+              null
+            : String(
+                run.vars.selected_tour_destination ??
+                  run.vars.destination ??
+                  "",
+              ) || null,
+          departure_date: isFlight
+            ? String(run.vars.departure_date ?? "") || null
+            : null,
+          travel_start_date: !isFlight
+            ? String(run.vars.travel_date ?? run.vars.departure_date ?? "") ||
+              null
+            : null,
+          passengers_count: Math.max(
+            1,
+            Number(run.vars.passengers ?? 1) || 1,
+          ),
+          travelers_count: Math.max(
+            1,
+            Number(run.vars.travelers ?? run.vars.passengers ?? 1) || 1,
+          ),
+          flight_offer: selectedOffer ?? null,
+          total_amount: totalAmount,
+          currency,
+          create_payment_link: cfg.create_payment_link !== false,
+          create_deal: cfg.create_deal !== false,
+          payment_connector_id: cfg.payment_connector_id,
+          quoted_price:
+            run.vars.quoted_price !== undefined
+              ? Number(run.vars.quoted_price)
+              : selectedOffer?.total_price ?? null,
+          net_cost_price:
+            run.vars.net_cost_price !== undefined
+              ? Number(run.vars.net_cost_price)
+              : selectedOffer?.net_price ?? null,
+          negotiated_price:
+            run.vars.negotiated_price !== undefined
+              ? Number(run.vars.negotiated_price)
+              : null,
+          supplier_provider:
+            (run.vars.supplier_provider as string | undefined) ||
+            selectedOffer?.provider ||
+            null,
+          supplier_connector_id:
+            (run.vars.supplier_connector_id as string | undefined) ||
+            selectedOffer?.connector_id ||
+            null,
+        });
+
+        let paymentInstructions = booking.payment_link_url
+          ? `Pay securely here: ${booking.payment_link_url}`
+          : "Offline quote — our travel agent will send your payment link shortly";
+        if (booking.payment_provider === "bank_upi") {
+          const payConn = await loadDefaultConnector(
+            db,
+            run.account_id,
+            "payment_gateway",
+            booking.payment_connector_id ?? undefined,
+          );
+          const pcfg = payConn?.config ?? {};
+          const lines: string[] = [];
+          if (typeof pcfg.upi_id === "string" && pcfg.upi_id.trim()) {
+            lines.push(`UPI ID: ${pcfg.upi_id.trim()}`);
+          }
+          if (booking.payment_link_url?.startsWith("upi://")) {
+            lines.push(`UPI Pay Link: ${booking.payment_link_url}`);
+          }
+          if (
+            typeof pcfg.account_number === "string" &&
+            pcfg.account_number.trim() &&
+            typeof pcfg.ifsc_code === "string" &&
+            pcfg.ifsc_code.trim()
+          ) {
+            lines.push(
+              `Bank A/C: ${pcfg.account_number.trim()} | IFSC: ${pcfg.ifsc_code.trim()}${typeof pcfg.bank_name === "string" && pcfg.bank_name.trim() ? ` (${pcfg.bank_name.trim()})` : ""}`,
+            );
+          }
+          lines.push(
+            "After paying, please send your payment screenshot here on WhatsApp for manual verification.",
+          );
+          paymentInstructions = lines.join("\n");
+        }
+
+        await persistRunVars(db, run, {
+          booking_id: booking.id,
+          booking_ref: booking.booking_ref,
+          booking_total: String(booking.total_amount),
+          booking_currency: booking.currency,
+          payment_link_url:
+            booking.payment_link_url ||
+            "Offline quote — our travel agent will send your payment link shortly",
+          payment_instructions: paymentInstructions,
+          payment_status: booking.payment_status,
+        });
+        await logEvent(db, run.id, "node_entered", node.node_key, {
+          node_type: "create_payment_booking",
+          booking_id: booking.id,
+          booking_ref: booking.booking_ref,
+          has_payment_link: Boolean(booking.payment_link_url),
+        });
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "create_payment_booking_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+        await endRun(db, run.id, "failed", "create_payment_booking_failed");
+        return { outcome: "completed" };
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
     if (node.node_type === "handoff") {
       await executeHandoff(db, run, node);
       return { outcome: "handed_off" };
@@ -1101,6 +1650,105 @@ async function handleReplyForActiveRun(
   ) {
     matched = matchReplyId(currentNode, message.reply_id);
   } else if (
+    message.kind === "interactive_reply" &&
+    currentNode.node_type === "flight_search"
+  ) {
+    const cfg = currentNode.config as unknown as FlightSearchNodeConfig;
+    if (message.reply_id === "flight_offline" && cfg.offline_next_node_key) {
+      const newVars = { ...run.vars, booking_mode: "offline" };
+      if (
+        !(await claimReplyTransition(db, run, cfg.offline_next_node_key, {
+          vars: newVars,
+        }))
+      ) {
+        return lostReplyRace(db, run, currentNode.node_key);
+      }
+      run.vars = newVars;
+      const outcome = await advanceFromNodeKey(
+        db,
+        run,
+        cfg.offline_next_node_key,
+        nodes,
+      );
+      return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
+    }
+    const flightIdxMatch = message.reply_id.match(/^flight_(\d+)$/);
+    const offers = Array.isArray(run.vars.flight_search_offers)
+      ? (run.vars.flight_search_offers as FlightOfferSummary[])
+      : [];
+    const chosen = flightIdxMatch
+      ? offers[Number(flightIdxMatch[1])]
+      : undefined;
+    if (chosen && cfg.next_node_key) {
+      const newVars = {
+        ...run.vars,
+        booking_mode: "live_api",
+        selected_flight_offer: chosen,
+        selected_flight_summary: `${chosen.airline} ${chosen.flight_number} (${chosen.origin} → ${chosen.destination})`,
+        selected_flight_price: chosen.total_price,
+        selected_flight_currency: chosen.currency,
+      };
+      if (
+        !(await claimReplyTransition(db, run, cfg.next_node_key, {
+          vars: newVars,
+        }))
+      ) {
+        return lostReplyRace(db, run, currentNode.node_key);
+      }
+      run.vars = newVars;
+      const outcome = await advanceFromNodeKey(
+        db,
+        run,
+        cfg.next_node_key,
+        nodes,
+      );
+      return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
+    }
+  } else if (
+    message.kind === "interactive_reply" &&
+    currentNode.node_type === "tour_catalog"
+  ) {
+    const cfg = currentNode.config as unknown as TourCatalogNodeConfig;
+    const tourIdxMatch = message.reply_id.match(/^tour_(\d+)$/);
+    const items = Array.isArray(run.vars.tour_catalog_items)
+      ? (run.vars.tour_catalog_items as Array<{
+          id: string;
+          title: string;
+          destination: string;
+          duration_days: number;
+          duration_nights: number;
+          price_amount: number;
+          currency: string;
+        }>)
+      : [];
+    const chosen = tourIdxMatch ? items[Number(tourIdxMatch[1])] : undefined;
+    if (chosen && cfg.next_node_key) {
+      const newVars = {
+        ...run.vars,
+        selected_tour_id: chosen.id,
+        selected_tour_title: chosen.title,
+        selected_tour_destination: chosen.destination,
+        selected_tour_duration: `${chosen.duration_days}D/${chosen.duration_nights}N`,
+        selected_tour_price: chosen.price_amount,
+        selected_tour_currency: chosen.currency,
+      };
+      if (
+        !(await claimReplyTransition(db, run, cfg.next_node_key, {
+          vars: newVars,
+        }))
+      ) {
+        return lostReplyRace(db, run, currentNode.node_key);
+      }
+      run.vars = newVars;
+      const outcome = await advanceFromNodeKey(
+        db,
+        run,
+        cfg.next_node_key,
+        nodes,
+      );
+      return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
+    }
+  } else if (
     message.kind === "text" &&
     currentNode.node_type === "collect_input"
   ) {
@@ -1176,6 +1824,18 @@ async function handleReplyForActiveRun(
         await sendButtonsAndSuspend(db, run, currentNode);
       } else if (currentNode.node_type === "send_list") {
         await sendListAndSuspend(db, run, currentNode);
+      } else if (currentNode.node_type === "flight_search") {
+        const cfg = currentNode.config as unknown as FlightSearchNodeConfig;
+        const offers = Array.isArray(run.vars.flight_search_offers)
+          ? (run.vars.flight_search_offers as FlightOfferSummary[])
+          : [];
+        await sendFlightListPrompt(db, run, currentNode, offers, cfg);
+      } else if (currentNode.node_type === "tour_catalog") {
+        const cfg = currentNode.config as unknown as TourCatalogNodeConfig;
+        const items = Array.isArray(run.vars.tour_catalog_items)
+          ? (run.vars.tour_catalog_items as TourPackage[])
+          : [];
+        await sendTourCatalogPrompt(db, run, currentNode, items, cfg);
       } else if (currentNode.node_type === "collect_input") {
         // Customer typed something we couldn't accept (empty after trim,
         // or var_key missing — rare). Re-send the prompt so they try again.

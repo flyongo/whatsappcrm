@@ -196,6 +196,61 @@ export function NodeConfigForm({
         />
       );
 
+    case "http_fetch":
+      return (
+        <HttpFetchForm
+          cfg={cfg as HttpFetchCfg}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "flight_search":
+      return (
+        <FlightSearchForm
+          cfg={cfg as FlightSearchCfg}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "negotiate_fare":
+      return (
+        <NegotiateFareForm
+          cfg={cfg as NegotiateFareCfg}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "tour_catalog":
+      return (
+        <TourCatalogForm
+          cfg={cfg as TourCatalogCfg}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
+    case "create_payment_booking":
+      return (
+        <CreatePaymentBookingForm
+          cfg={cfg as CreatePaymentBookingCfg}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
+          t={t}
+        />
+      );
+
     case "handoff":
       return (
         <TextRow
@@ -1063,5 +1118,482 @@ function SendMediaForm({
         label={t("advanceAfterSending")}
       />
     </>
+  );
+}
+
+// ============================================================
+// http_fetch, flight_search, tour_catalog, create_payment_booking
+// ============================================================
+
+interface HttpFetchCfg {
+  url?: string;
+  method?: "GET" | "POST" | "PUT";
+  body_template?: string;
+  response_mappings?: Array<{ var_key: string; json_path: string }>;
+  next_node_key?: string;
+  error_next_node_key?: string;
+}
+
+function HttpFetchForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: HttpFetchCfg;
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  const mappings = Array.isArray(cfg.response_mappings)
+    ? cfg.response_mappings
+    : [];
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("httpMethodLabel")}
+          </label>
+          <Select
+            value={cfg.method ?? "GET"}
+            onValueChange={(v) =>
+              onUpdateConfig({ method: v as "GET" | "POST" | "PUT" })
+            }
+          >
+            <SelectTrigger className="bg-muted">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="GET">GET</SelectItem>
+              <SelectItem value="POST">POST</SelectItem>
+              <SelectItem value="PUT">PUT</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="col-span-2">
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("httpUrlLabel")}
+          </label>
+          <Input
+            value={cfg.url ?? ""}
+            onChange={(e) => onUpdateConfig({ url: e.target.value })}
+            placeholder="https://api.example.com/..."
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+      </div>
+
+      {cfg.method && cfg.method !== "GET" && (
+        <TextRow
+          label={t("httpBodyLabel")}
+          value={cfg.body_template ?? ""}
+          onChange={(v) => onUpdateConfig({ body_template: v })}
+          rows={3}
+        />
+      )}
+
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <label className="text-xs text-muted-foreground">
+            {t("httpMappingsLabel")}
+          </label>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-xs"
+            onClick={() =>
+              onUpdateConfig({
+                response_mappings: [
+                  ...mappings,
+                  { var_key: "", json_path: "" },
+                ],
+              })
+            }
+          >
+            <Plus className="mr-1 h-3 w-3" />
+            {t("addMapping")}
+          </Button>
+        </div>
+        <div className="space-y-1.5">
+          {mappings.map((m, idx) => (
+            <div key={idx} className="flex items-center gap-1.5">
+              <Input
+                value={m.var_key}
+                onChange={(e) => {
+                  const next = mappings.map((row, i) =>
+                    i === idx ? { ...row, var_key: e.target.value } : row
+                  );
+                  onUpdateConfig({ response_mappings: next });
+                }}
+                placeholder="var_key"
+                className="bg-muted font-mono text-xs"
+              />
+              <Input
+                value={m.json_path}
+                onChange={(e) => {
+                  const next = mappings.map((row, i) =>
+                    i === idx ? { ...row, json_path: e.target.value } : row
+                  );
+                  onUpdateConfig({ response_mappings: next });
+                }}
+                placeholder="data.price"
+                className="bg-muted font-mono text-xs"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0"
+                onClick={() =>
+                  onUpdateConfig({
+                    response_mappings: mappings.filter((_, i) => i !== idx),
+                  })
+                }
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+      <NextNodeRow
+        value={cfg.error_next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ error_next_node_key: v })}
+        label={t("httpErrorBranch")}
+      />
+    </div>
+  );
+}
+
+interface FlightSearchCfg {
+  origin_var?: string;
+  destination_var?: string;
+  departure_date_var?: string;
+  passengers_var?: string;
+  prompt_text?: string;
+  button_label?: string;
+  offline_button_title?: string;
+  next_node_key?: string;
+  offline_next_node_key?: string;
+}
+
+function FlightSearchForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: FlightSearchCfg;
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <div className="space-y-3">
+      <TextRow
+        label={t("promptToCustomer")}
+        value={cfg.prompt_text ?? ""}
+        onChange={(v) => onUpdateConfig({ prompt_text: v })}
+        rows={2}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("listButtonLabel")}
+          </label>
+          <Input
+            value={cfg.button_label ?? ""}
+            onChange={(e) => onUpdateConfig({ button_label: e.target.value })}
+            className="bg-muted text-xs"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("offlineOptionLabel")}
+          </label>
+          <Input
+            value={cfg.offline_button_title ?? ""}
+            onChange={(e) =>
+              onUpdateConfig({ offline_button_title: e.target.value })
+            }
+            className="bg-muted text-xs"
+          />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("originVarLabel")}
+          </label>
+          <Input
+            value={cfg.origin_var ?? "origin"}
+            onChange={(e) => onUpdateConfig({ origin_var: e.target.value })}
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("destinationVarLabel")}
+          </label>
+          <Input
+            value={cfg.destination_var ?? "destination"}
+            onChange={(e) =>
+              onUpdateConfig({ destination_var: e.target.value })
+            }
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("departureDateVarLabel")}
+          </label>
+          <Input
+            value={cfg.departure_date_var ?? "departure_date"}
+            onChange={(e) =>
+              onUpdateConfig({ departure_date_var: e.target.value })
+            }
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("passengersVarLabel")}
+          </label>
+          <Input
+            value={cfg.passengers_var ?? "passengers"}
+            onChange={(e) =>
+              onUpdateConfig({ passengers_var: e.target.value })
+            }
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("flightSelectedBranch")}
+      />
+      <NextNodeRow
+        value={cfg.offline_next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ offline_next_node_key: v })}
+        label={t("flightOfflineBranch")}
+      />
+    </div>
+  );
+}
+
+interface TourCatalogCfg {
+  destination_filter_var?: string;
+  prompt_text?: string;
+  button_label?: string;
+  next_node_key?: string;
+  empty_next_node_key?: string;
+}
+
+function TourCatalogForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: TourCatalogCfg;
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <div className="space-y-3">
+      <TextRow
+        label={t("promptToCustomer")}
+        value={cfg.prompt_text ?? ""}
+        onChange={(v) => onUpdateConfig({ prompt_text: v })}
+        rows={2}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("listButtonLabel")}
+          </label>
+          <Input
+            value={cfg.button_label ?? ""}
+            onChange={(e) => onUpdateConfig({ button_label: e.target.value })}
+            className="bg-muted text-xs"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("destinationFilterVarLabel")}
+          </label>
+          <Input
+            value={cfg.destination_filter_var ?? ""}
+            onChange={(e) =>
+              onUpdateConfig({ destination_filter_var: e.target.value })
+            }
+            placeholder="destination"
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("tourSelectedBranch")}
+      />
+      <NextNodeRow
+        value={cfg.empty_next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ empty_next_node_key: v })}
+        label={t("tourEmptyBranch")}
+      />
+    </div>
+  );
+}
+
+interface CreatePaymentBookingCfg {
+  booking_type?: "flight" | "tour";
+  create_payment_link?: boolean;
+  create_deal?: boolean;
+  next_node_key?: string;
+}
+
+function CreatePaymentBookingForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: CreatePaymentBookingCfg;
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">
+          {t("bookingTypeLabel")}
+        </label>
+        <Select
+          value={cfg.booking_type ?? "flight"}
+          onValueChange={(v) =>
+            onUpdateConfig({ booking_type: v as "flight" | "tour" })
+          }
+        >
+          <SelectTrigger className="bg-muted">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="flight">{t("bookingTypeFlight")}</SelectItem>
+            <SelectItem value="tour">{t("bookingTypeTour")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        {t("createPaymentBookingHelp")}
+      </p>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("advancesTo")}
+      />
+    </div>
+  );
+}
+
+interface NegotiateFareCfg {
+  departure_date_var?: string;
+  passengers_var?: string;
+  next_node_key?: string;
+  fallback_next_node_key?: string;
+}
+
+function NegotiateFareForm({
+  cfg,
+  allNodes,
+  currentKey,
+  onUpdateConfig,
+  t,
+}: {
+  cfg: NegotiateFareCfg;
+  allNodes: BuilderNode[];
+  currentKey: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] text-muted-foreground">
+        {t("negotiateFareHelp")}
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("departureDateVarLabel")}
+          </label>
+          <Input
+            value={cfg.departure_date_var ?? "departure_date"}
+            onChange={(e) =>
+              onUpdateConfig({ departure_date_var: e.target.value })
+            }
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("passengersVarLabel")}
+          </label>
+          <Input
+            value={cfg.passengers_var ?? "passengers"}
+            onChange={(e) =>
+              onUpdateConfig({ passengers_var: e.target.value })
+            }
+            className="bg-muted font-mono text-xs"
+          />
+        </div>
+      </div>
+      <NextNodeRow
+        value={cfg.next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ next_node_key: v })}
+        label={t("negotiateFoundBranch")}
+      />
+      <NextNodeRow
+        value={cfg.fallback_next_node_key ?? ""}
+        allNodes={allNodes}
+        currentKey={currentKey}
+        onChange={(v) => onUpdateConfig({ fallback_next_node_key: v })}
+        label={t("negotiateFallbackBranch")}
+      />
+    </div>
   );
 }

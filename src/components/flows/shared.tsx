@@ -17,13 +17,18 @@
  */
 
 import {
+  BadgePercent,
+  Compass,
+  CreditCard,
   Flag,
   GitFork,
+  Globe,
   Inbox,
   ListChecks,
   ListPlus,
   MessageCircle,
   Paperclip,
+  Plane,
   PlayCircle,
   Tag,
   UserPlus,
@@ -49,6 +54,11 @@ export type NodeType =
   | 'collect_input'
   | 'condition'
   | 'set_tag'
+  | 'http_fetch'
+  | 'flight_search'
+  | 'negotiate_fare'
+  | 'tour_catalog'
+  | 'create_payment_booking'
   | 'handoff'
   | 'end';
 
@@ -79,10 +89,10 @@ export interface BuilderNode {
 // the canvas, so `start` is just the entry point under Flow control.
 // ------------------------------------------------------------
 
-export type NodeCategory = 'messaging' | 'logic' | 'flow';
+export type NodeCategory = 'messaging' | 'logic' | 'connectors' | 'flow';
 
 /** The order categories render in the add-step menu. */
-export const NODE_CATEGORIES: NodeCategory[] = ['messaging', 'logic', 'flow'];
+export const NODE_CATEGORIES: NodeCategory[] = ['messaging', 'logic', 'connectors', 'flow'];
 
 export const NODE_META: Record<
   NodeType,
@@ -145,6 +155,36 @@ export const NODE_META: Record<
     color: 'text-pink-400',
     category: 'logic',
   },
+  http_fetch: {
+    slugSeed: 'HTTP request',
+    icon: Globe,
+    color: 'text-violet-400',
+    category: 'connectors',
+  },
+  flight_search: {
+    slugSeed: 'Flight search',
+    icon: Plane,
+    color: 'text-sky-400',
+    category: 'connectors',
+  },
+  negotiate_fare: {
+    slugSeed: 'Negotiate fare',
+    icon: BadgePercent,
+    color: 'text-teal-400',
+    category: 'connectors',
+  },
+  tour_catalog: {
+    slugSeed: 'Tour packages',
+    icon: Compass,
+    color: 'text-emerald-400',
+    category: 'connectors',
+  },
+  create_payment_booking: {
+    slugSeed: 'Booking and payment',
+    icon: CreditCard,
+    color: 'text-amber-400',
+    category: 'connectors',
+  },
   handoff: {
     slugSeed: 'Handoff to agent',
     icon: UserPlus,
@@ -195,6 +235,11 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal — capture
   condition: { l: 0.72, c: 0.15, h: 65 }, // amber — a fork in the road
   set_tag: { l: 0.65, c: 0.15, h: 350 }, // pink
+  http_fetch: { l: 0.62, c: 0.16, h: 295 }, // purple
+  flight_search: { l: 0.64, c: 0.15, h: 225 }, // sky blue
+  negotiate_fare: { l: 0.65, c: 0.14, h: 185 }, // teal
+  tour_catalog: { l: 0.64, c: 0.14, h: 155 }, // emerald
+  create_payment_booking: { l: 0.7, c: 0.15, h: 75 }, // gold
   handoff: { l: 0.65, c: 0.17, h: 16 }, // rose — hands off
   end: { l: 0.55, c: 0.01, h: 260 }, // neutral grey — terminal
 };
@@ -409,6 +454,25 @@ export function summarizeNode(
       return tagId
         ? t ? t('tagPicked', { mode, tag: tagId.slice(0, 8) }) : `${mode} tag ${tagId.slice(0, 8)}…`
         : t ? t('tagNone', { mode }) : `${mode} tag (none picked)`;
+    }
+    case 'http_fetch': {
+      const method = typeof cfg.method === 'string' ? cfg.method : 'GET';
+      const url = typeof cfg.url === 'string' ? cfg.url : '';
+      return url ? `${method} ${truncate(url, 55)}` : `${method} (no URL)`;
+    }
+    case 'flight_search': {
+      const prompt = typeof cfg.prompt_text === 'string' ? cfg.prompt_text : '';
+      return prompt ? truncate(prompt, 65) : 'Live Flight Search → List';
+    }
+    case 'negotiate_fare':
+      return 'Lowest Net Fare (Travelogy + Net APIs)';
+    case 'tour_catalog': {
+      const prompt = typeof cfg.prompt_text === 'string' ? cfg.prompt_text : '';
+      return prompt ? truncate(prompt, 65) : 'Tour Packages → List';
+    }
+    case 'create_payment_booking': {
+      const kind = cfg.booking_type === 'tour' ? 'Tour' : 'Flight';
+      return `${kind} booking + payment link`;
     }
     case 'handoff': {
       const note = typeof cfg.note === 'string' ? cfg.note : '';

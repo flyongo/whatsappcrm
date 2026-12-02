@@ -829,6 +829,208 @@ function validateNode(
       // beyond their existence.
       break;
 
+    case "http_fetch": {
+      const cfg = node.config as {
+        url?: string;
+        next_node_key?: string;
+        error_next_node_key?: string;
+      };
+      if (!cfg.url || !cfg.url.trim()) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "url",
+          message: t("httpFetchNeedsUrl"),
+        });
+      }
+      if (!cfg.next_node_key) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("httpFetchNeedsNext"),
+        });
+      } else if (!knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("httpFetchMissingNext", { key: cfg.next_node_key }),
+        });
+      }
+      if (cfg.error_next_node_key && !knownKeys.has(cfg.error_next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "error_next_node_key",
+          message: t("httpFetchMissingErrorNext", { key: cfg.error_next_node_key }),
+        });
+      }
+      break;
+    }
+
+    case "flight_search": {
+      const cfg = node.config as {
+        prompt_text?: string;
+        next_node_key?: string;
+        offline_next_node_key?: string;
+      };
+      if (!cfg.prompt_text || !cfg.prompt_text.trim()) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "prompt_text",
+          message: t("flightSearchNeedsPrompt"),
+        });
+      }
+      if (!cfg.next_node_key) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("flightSearchNeedsNext"),
+        });
+      } else if (!knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("flightSearchMissingNext", { key: cfg.next_node_key }),
+        });
+      }
+      if (!cfg.offline_next_node_key) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "offline_next_node_key",
+          message: t("flightSearchNeedsOfflineNext"),
+        });
+      } else if (!knownKeys.has(cfg.offline_next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "offline_next_node_key",
+          message: t("flightSearchMissingOfflineNext", {
+            key: cfg.offline_next_node_key,
+          }),
+        });
+      }
+      break;
+    }
+
+    case "tour_catalog": {
+      const cfg = node.config as {
+        prompt_text?: string;
+        next_node_key?: string;
+        empty_next_node_key?: string;
+      };
+      if (!cfg.prompt_text || !cfg.prompt_text.trim()) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "prompt_text",
+          message: t("tourCatalogNeedsPrompt"),
+        });
+      }
+      if (!cfg.next_node_key) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("tourCatalogNeedsNext"),
+        });
+      } else if (!knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("tourCatalogMissingNext", { key: cfg.next_node_key }),
+        });
+      }
+      if (cfg.empty_next_node_key && !knownKeys.has(cfg.empty_next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "empty_next_node_key",
+          message: t("tourCatalogMissingEmptyNext", { key: cfg.empty_next_node_key }),
+        });
+      }
+      break;
+    }
+
+    case "create_payment_booking": {
+      const cfg = node.config as { next_node_key?: string };
+      if (!cfg.next_node_key) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("createPaymentBookingNeedsNext"),
+        });
+      } else if (!knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("createPaymentBookingMissingNext", {
+            key: cfg.next_node_key,
+          }),
+        });
+      }
+      break;
+    }
+
+    case "negotiate_fare": {
+      const cfg = node.config as {
+        next_node_key?: string;
+        fallback_next_node_key?: string;
+      };
+      if (!cfg.next_node_key) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("negotiateFareNeedsNext"),
+        });
+      } else if (!knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: t("negotiateFareMissingNext", { key: cfg.next_node_key }),
+        });
+      }
+      if (cfg.fallback_next_node_key && !knownKeys.has(cfg.fallback_next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "fallback_next_node_key",
+          message: t("negotiateFareMissingFallbackNext", {
+            key: cfg.fallback_next_node_key,
+          }),
+        });
+      }
+      break;
+    }
+
     default:
       issues.push({
         severity: "error",
@@ -873,9 +1075,50 @@ function outgoingEdges(node: NodeInput): string[] {
     case "send_message":
     case "send_media":
     case "collect_input":
-    case "set_tag": {
+    case "set_tag":
+    case "create_payment_booking": {
       const cfg = node.config as { next_node_key?: string };
       return cfg.next_node_key ? [cfg.next_node_key] : [];
+    }
+    case "http_fetch": {
+      const cfg = node.config as {
+        next_node_key?: string;
+        error_next_node_key?: string;
+      };
+      const out: string[] = [];
+      if (cfg.next_node_key) out.push(cfg.next_node_key);
+      if (cfg.error_next_node_key) out.push(cfg.error_next_node_key);
+      return out;
+    }
+    case "flight_search": {
+      const cfg = node.config as {
+        next_node_key?: string;
+        offline_next_node_key?: string;
+      };
+      const out: string[] = [];
+      if (cfg.next_node_key) out.push(cfg.next_node_key);
+      if (cfg.offline_next_node_key) out.push(cfg.offline_next_node_key);
+      return out;
+    }
+    case "tour_catalog": {
+      const cfg = node.config as {
+        next_node_key?: string;
+        empty_next_node_key?: string;
+      };
+      const out: string[] = [];
+      if (cfg.next_node_key) out.push(cfg.next_node_key);
+      if (cfg.empty_next_node_key) out.push(cfg.empty_next_node_key);
+      return out;
+    }
+    case "negotiate_fare": {
+      const cfg = node.config as {
+        next_node_key?: string;
+        fallback_next_node_key?: string;
+      };
+      const out: string[] = [];
+      if (cfg.next_node_key) out.push(cfg.next_node_key);
+      if (cfg.fallback_next_node_key) out.push(cfg.fallback_next_node_key);
+      return out;
     }
     case "condition": {
       const cfg = node.config as {

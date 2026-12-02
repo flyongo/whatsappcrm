@@ -48,7 +48,8 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
       case "send_message":
       case "send_media":
       case "collect_input":
-      case "set_tag": {
+      case "set_tag":
+      case "create_payment_booking": {
         const next = (cfg as { next_node_key?: string }).next_node_key;
         if (next && knownKeys.has(next)) {
           edges.push({
@@ -56,6 +57,106 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
             source: node.node_key,
             target: next,
             sourceHandle: "next",
+          });
+        }
+        break;
+      }
+
+      case "http_fetch": {
+        const next = (cfg as { next_node_key?: string }).next_node_key;
+        const errNext = (cfg as { error_next_node_key?: string })
+          .error_next_node_key;
+        if (next && knownKeys.has(next)) {
+          edges.push({
+            id: `${node.node_key}--next--${next}`,
+            source: node.node_key,
+            target: next,
+            sourceHandle: "next",
+            label: "success",
+          });
+        }
+        if (errNext && knownKeys.has(errNext)) {
+          edges.push({
+            id: `${node.node_key}--error--${errNext}`,
+            source: node.node_key,
+            target: errNext,
+            sourceHandle: "error",
+            label: "error",
+          });
+        }
+        break;
+      }
+
+      case "flight_search": {
+        const next = (cfg as { next_node_key?: string }).next_node_key;
+        const offline = (cfg as { offline_next_node_key?: string })
+          .offline_next_node_key;
+        if (next && knownKeys.has(next)) {
+          edges.push({
+            id: `${node.node_key}--next--${next}`,
+            source: node.node_key,
+            target: next,
+            sourceHandle: "next",
+            label: "selected",
+          });
+        }
+        if (offline && knownKeys.has(offline)) {
+          edges.push({
+            id: `${node.node_key}--offline--${offline}`,
+            source: node.node_key,
+            target: offline,
+            sourceHandle: "offline",
+            label: "offline",
+          });
+        }
+        break;
+      }
+
+      case "tour_catalog": {
+        const next = (cfg as { next_node_key?: string }).next_node_key;
+        const emptyNext = (cfg as { empty_next_node_key?: string })
+          .empty_next_node_key;
+        if (next && knownKeys.has(next)) {
+          edges.push({
+            id: `${node.node_key}--next--${next}`,
+            source: node.node_key,
+            target: next,
+            sourceHandle: "next",
+            label: "selected",
+          });
+        }
+        if (emptyNext && knownKeys.has(emptyNext)) {
+          edges.push({
+            id: `${node.node_key}--empty--${emptyNext}`,
+            source: node.node_key,
+            target: emptyNext,
+            sourceHandle: "empty",
+            label: "empty",
+          });
+        }
+        break;
+      }
+
+      case "negotiate_fare": {
+        const next = (cfg as { next_node_key?: string }).next_node_key;
+        const fallbackNext = (cfg as { fallback_next_node_key?: string })
+          .fallback_next_node_key;
+        if (next && knownKeys.has(next)) {
+          edges.push({
+            id: `${node.node_key}--next--${next}`,
+            source: node.node_key,
+            target: next,
+            sourceHandle: "next",
+            label: "negotiated",
+          });
+        }
+        if (fallbackNext && knownKeys.has(fallbackNext)) {
+          edges.push({
+            id: `${node.node_key}--fallback--${fallbackNext}`,
+            source: node.node_key,
+            target: fallbackNext,
+            sourceHandle: "fallback",
+            label: "no lower fare",
           });
         }
         break;
@@ -179,7 +280,32 @@ export function outgoingSlots(node: BuilderNode): OutgoingSlot[] {
     case "send_media":
     case "collect_input":
     case "set_tag":
+    case "create_payment_booking":
       return [{ id: "next", label: "Next" }];
+
+    case "http_fetch":
+      return [
+        { id: "next", label: "Success" },
+        { id: "error", label: "Error" },
+      ];
+
+    case "flight_search":
+      return [
+        { id: "next", label: "Flight selected" },
+        { id: "offline", label: "Offline quote" },
+      ];
+
+    case "tour_catalog":
+      return [
+        { id: "next", label: "Tour selected" },
+        { id: "empty", label: "No tours" },
+      ];
+
+    case "negotiate_fare":
+      return [
+        { id: "next", label: "Net fare found" },
+        { id: "fallback", label: "Keep quote" },
+      ];
 
     case "condition":
       return [
@@ -253,7 +379,28 @@ export function applyEdgeConnection(
     case "send_media":
     case "collect_input":
     case "set_tag":
+    case "create_payment_booking":
       if (sourceHandle === "next") return { next_node_key: targetKey };
+      return null;
+
+    case "http_fetch":
+      if (sourceHandle === "next") return { next_node_key: targetKey };
+      if (sourceHandle === "error") return { error_next_node_key: targetKey };
+      return null;
+
+    case "flight_search":
+      if (sourceHandle === "next") return { next_node_key: targetKey };
+      if (sourceHandle === "offline") return { offline_next_node_key: targetKey };
+      return null;
+
+    case "tour_catalog":
+      if (sourceHandle === "next") return { next_node_key: targetKey };
+      if (sourceHandle === "empty") return { empty_next_node_key: targetKey };
+      return null;
+
+    case "negotiate_fare":
+      if (sourceHandle === "next") return { next_node_key: targetKey };
+      if (sourceHandle === "fallback") return { fallback_next_node_key: targetKey };
       return null;
 
     case "condition":
@@ -346,10 +493,62 @@ function patchedConfigWithoutKey(
     case "send_message":
     case "send_media":
     case "collect_input":
-    case "set_tag": {
+    case "set_tag":
+    case "create_payment_booking": {
       const next = (cfg as { next_node_key?: string }).next_node_key;
       if (next !== deletedKey) return null;
       return { ...cfg, next_node_key: "" };
+    }
+
+    case "http_fetch": {
+      const c = cfg as { next_node_key?: string; error_next_node_key?: string };
+      const nextMatch = c.next_node_key === deletedKey;
+      const errMatch = c.error_next_node_key === deletedKey;
+      if (!nextMatch && !errMatch) return null;
+      return {
+        ...cfg,
+        ...(nextMatch ? { next_node_key: "" } : {}),
+        ...(errMatch ? { error_next_node_key: "" } : {}),
+      };
+    }
+
+    case "flight_search": {
+      const c = cfg as { next_node_key?: string; offline_next_node_key?: string };
+      const nextMatch = c.next_node_key === deletedKey;
+      const offMatch = c.offline_next_node_key === deletedKey;
+      if (!nextMatch && !offMatch) return null;
+      return {
+        ...cfg,
+        ...(nextMatch ? { next_node_key: "" } : {}),
+        ...(offMatch ? { offline_next_node_key: "" } : {}),
+      };
+    }
+
+    case "tour_catalog": {
+      const c = cfg as { next_node_key?: string; empty_next_node_key?: string };
+      const nextMatch = c.next_node_key === deletedKey;
+      const emptyMatch = c.empty_next_node_key === deletedKey;
+      if (!nextMatch && !emptyMatch) return null;
+      return {
+        ...cfg,
+        ...(nextMatch ? { next_node_key: "" } : {}),
+        ...(emptyMatch ? { empty_next_node_key: "" } : {}),
+      };
+    }
+
+    case "negotiate_fare": {
+      const c = cfg as {
+        next_node_key?: string;
+        fallback_next_node_key?: string;
+      };
+      const nextMatch = c.next_node_key === deletedKey;
+      const fbMatch = c.fallback_next_node_key === deletedKey;
+      if (!nextMatch && !fbMatch) return null;
+      return {
+        ...cfg,
+        ...(nextMatch ? { next_node_key: "" } : {}),
+        ...(fbMatch ? { fallback_next_node_key: "" } : {}),
+      };
     }
 
     case "condition": {

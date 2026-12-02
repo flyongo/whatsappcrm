@@ -5,6 +5,7 @@ import {
   normalizeUsage,
   providerHttpError,
   toNetworkError,
+  toOpenAiMessages,
   type ProviderArgs,
 } from './shared'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
@@ -111,9 +112,18 @@ export async function generateOpenAiCompatible(
     })
   }
 
-  let res: Response
-  try {
-    res = await fetch(endpoint, {
+  const hasMedia = messages.some(
+    (m) => Boolean(m.mediaUrl) || Boolean(m.mediaUrls?.length),
+  )
+
+  const sendCompat = async (useVision: boolean): Promise<Response> => {
+    const formatted = useVision
+      ? await toOpenAiMessages(messages)
+      : mergeConsecutive(messages).map((m) => ({
+          role: m.role,
+          content: m.content,
+        }))
+    return fetch(endpoint, {
       method: 'POST',
       redirect: 'manual',
       headers: {
@@ -122,11 +132,20 @@ export async function generateOpenAiCompatible(
       },
       body: JSON.stringify({
         model,
-        messages: [{ role: 'system', content: systemPrompt }, ...mergeConsecutive(messages)],
+        messages: [{ role: 'system', content: systemPrompt }, ...formatted],
         max_tokens: MAX_OUTPUT_TOKENS,
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })
+  }
+
+  let res: Response
+  try {
+    res = await sendCompat(hasMedia)
+    // Graceful fallback if the configured OpenAI-compatible model is text-only
+    if (!res.ok && res.status === 400 && hasMedia) {
+      res = await sendCompat(false)
+    }
   } catch (err) {
     throw toNetworkError(err)
   }

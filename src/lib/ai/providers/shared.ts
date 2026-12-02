@@ -1,4 +1,5 @@
 import { AiError, type AiUsage, type ChatMessage } from '../types'
+import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
@@ -103,12 +104,89 @@ export async function providerHttpError(
 export function mergeConsecutive(messages: ChatMessage[]): ChatMessage[] {
   const out: ChatMessage[] = []
   for (const m of messages) {
+    const mediaList = m.mediaUrls
+      ? [...m.mediaUrls]
+      : m.mediaUrl
+        ? [{ url: m.mediaUrl, mimeType: m.mediaType }]
+        : []
     const last = out[out.length - 1]
     if (last && last.role === m.role) {
       last.content = `${last.content}\n\n${m.content}`
+      if (mediaList.length > 0) {
+        last.mediaUrls = [...(last.mediaUrls ?? []), ...mediaList]
+      }
     } else {
-      out.push({ role: m.role, content: m.content })
+      out.push({
+        role: m.role,
+        content: m.content,
+        ...(mediaList.length > 0 ? { mediaUrls: mediaList } : {}),
+      })
     }
   }
   return out
+}
+
+const MAX_VISION_IMAGE_BYTES = 4 * 1024 * 1024
+
+export async function fetchImageAsBase64(
+  mediaUrl: string,
+  fallbackMime?: string | null,
+): Promise<{ dataBase64: string; mimeType: string } | null> {
+  try {
+    if (!(await isDeliverableUrl(mediaUrl))) return null
+    const res = await fetch(mediaUrl, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok) return null
+    const contentLength = Number(res.headers.get('content-length'))
+    if (Number.isFinite(contentLength) && contentLength > MAX_VISION_IMAGE_BYTES) {
+      return null
+    }
+    const buf = Buffer.from(await res.arrayBuffer())
+    if (buf.byteLength === 0 || buf.byteLength > MAX_VISION_IMAGE_BYTES) {
+      return null
+    }
+    const headerMime = res.headers.get('content-type')?.split(';')[0]?.trim()
+    const mimeType =
+      headerMime && headerMime.startsWith('image/')
+        ? headerMime
+        : fallbackMime && fallbackMime.startsWith('image/')
+          ? fallbackMime
+          : 'image/jpeg'
+    return { dataBase64: buf.toString('base64'), mimeType }
+  } catch {
+    return null
+  }
+}
+
+export async function toOpenAiMessages(
+  messages: ChatMessage[],
+): Promise<Array<{ role: 'user' | 'assistant'; content: unknown }>> {
+  const merged = mergeConsecutive(messages)
+  return Promise.all(
+    merged.map(async (m) => {
+      if (!m.mediaUrls || m.mediaUrls.length === 0) {
+        return { role: m.role, content: m.content }
+      }
+      const parts: Array<Record<string, unknown>> = [
+        { type: 'text', text: m.content },
+      ]
+      for (const att of m.mediaUrls.slice(0, 4)) {
+        const fetched = await fetchImageAsBase64(att.url, att.mimeType)
+        if (fetched) {
+          parts.push({
+            type: 'image_url',
+            image_url: {
+              url: `data:${fetched.mimeType};base64,${fetched.dataBase64}`,
+            },
+          })
+        }
+      }
+      return {
+        role: m.role,
+        content: parts.length > 1 ? parts : m.content,
+      }
+    }),
+  )
 }

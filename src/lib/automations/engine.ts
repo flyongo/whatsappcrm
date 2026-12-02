@@ -16,6 +16,8 @@ import type {
   UpdateContactFieldStepConfig,
   WaitStepConfig,
   CreateDealStepConfig,
+  CreateTravelBookingStepConfig,
+  SendPaymentLinkStepConfig,
   AssignConversationStepConfig,
 } from '@/types'
 import { supabaseAdmin } from './admin-client'
@@ -26,6 +28,7 @@ import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { getT } from '@/lib/i18n/translate'
 import { isWithinTimeWindow } from './time-of-day'
+import { createTravelBooking, generateAndAttachPaymentLink } from '@/lib/travel/bookings'
 
 /** Step errors land in automation_logs and are shown on the logs page. */
 const tErr = getT('LibErrors.engine')
@@ -959,6 +962,54 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         status: 'open',
       })
       return 'deal created'
+    }
+
+    case 'create_travel_booking': {
+      const cfg = step.step_config as CreateTravelBookingStepConfig
+      const bookingType = cfg.booking_type === 'tour' ? 'tour' : 'flight'
+      const booking = await createTravelBooking(db, args.automation.account_id, {
+        booking_type: bookingType,
+        source: 'manual',
+        created_by: args.automation.user_id,
+        contact_id: args.contactId,
+        conversation_id: args.context.conversation_id ?? null,
+        tour_package_id: cfg.tour_package_id || null,
+        origin: cfg.origin ? interpolate(cfg.origin, args) : null,
+        destination: cfg.destination ? interpolate(cfg.destination, args) : null,
+        total_amount: Number(cfg.total_amount ?? 0) || 0,
+        currency: cfg.currency || 'INR',
+        create_payment_link: Boolean(cfg.create_payment_link),
+        create_deal: Boolean(cfg.create_deal),
+      })
+      args.context.vars = {
+        ...(args.context.vars ?? {}),
+        booking_id: booking.id,
+        booking_ref: booking.booking_ref,
+        payment_link_url: booking.payment_link_url ?? '',
+      }
+      return `booking ${booking.booking_ref} created`
+    }
+
+    case 'send_payment_link': {
+      const cfg = step.step_config as SendPaymentLinkStepConfig
+      const varKey = cfg.booking_id_var || 'booking_id'
+      const bookingId = String(args.context.vars?.[varKey] ?? '')
+      if (!bookingId) throw new Error('send_payment_link requires booking_id in context vars')
+      const updated = await generateAndAttachPaymentLink(
+        db,
+        args.automation.account_id,
+        bookingId,
+        {
+          connectorId: cfg.connector_id || undefined,
+          sendWhatsApp: cfg.send_whatsapp !== false,
+          senderId: args.automation.user_id,
+        },
+      )
+      args.context.vars = {
+        ...(args.context.vars ?? {}),
+        payment_link_url: updated.payment_link_url ?? '',
+      }
+      return `payment link sent for ${updated.booking_ref}`
     }
 
     case 'send_webhook': {

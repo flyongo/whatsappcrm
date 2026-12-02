@@ -6,7 +6,7 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
-export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
+export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible' | 'gemini'
 
 /**
  * Account AI setup, decrypted and ready to use. Produced by
@@ -33,10 +33,13 @@ export interface AiConfig {
   embeddingsApiKey: string | null
 }
 
-/** A single conversation turn in the shape both providers accept. */
+/** A single conversation turn in the shape all providers accept. */
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  mediaUrl?: string | null
+  mediaType?: string | null
+  mediaUrls?: Array<{ url: string; mimeType?: string | null }>
 }
 
 /**

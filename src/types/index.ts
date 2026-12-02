@@ -201,7 +201,11 @@ export interface Conversation {
 // Notifications (migration 027)
 // ============================================================
 
-export type NotificationType = 'conversation_assigned';
+export type NotificationType =
+  | 'conversation_assigned'
+  | 'booking_paid_manual_action'
+  | 'booking_created'
+  | 'booking_payment_proof_received';
 
 export interface Notification {
   id: string;
@@ -488,7 +492,11 @@ export type AutomationTriggerType =
   | 'time_based'
   /** Customer tapped a reply button / list row whose id matches; lets
    *  multi-step menus be chained across automations. */
-  | 'interactive_reply';
+  | 'interactive_reply'
+  | 'booking_created'
+  | 'booking_payment_proof'
+  | 'booking_paid'
+  | 'booking_ticketed';
 
 export type AutomationStepType =
   | 'send_message'
@@ -500,6 +508,8 @@ export type AutomationStepType =
   | 'assign_conversation'
   | 'update_contact_field'
   | 'create_deal'
+  | 'create_travel_booking'
+  | 'send_payment_link'
   | 'wait'
   | 'condition'
   | 'send_webhook'
@@ -599,6 +609,23 @@ export interface CreateDealStepConfig {
   value?: number;
 }
 
+export interface CreateTravelBookingStepConfig {
+  booking_type: 'flight' | 'tour';
+  tour_package_id?: string;
+  origin?: string;
+  destination?: string;
+  total_amount?: number;
+  currency?: string;
+  create_payment_link?: boolean;
+  create_deal?: boolean;
+}
+
+export interface SendPaymentLinkStepConfig {
+  booking_id_var?: string;
+  connector_id?: string;
+  send_whatsapp?: boolean;
+}
+
 export interface WaitStepConfig {
   amount: number;
   unit: 'minutes' | 'hours' | 'days';
@@ -634,6 +661,8 @@ export type AutomationStepConfig =
   | AssignConversationStepConfig
   | UpdateContactFieldStepConfig
   | CreateDealStepConfig
+  | CreateTravelBookingStepConfig
+  | SendPaymentLinkStepConfig
   | WaitStepConfig
   | ConditionStepConfig
   | SendWebhookStepConfig
