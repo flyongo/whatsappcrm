@@ -51,6 +51,16 @@ function buildTemplateRow(
     // Clear stale rejection_reason whenever we re-submit; the
     // webhook will set it again if Meta still rejects.
     rejection_reason: extras.submissionError ? null : null,
+    ...(payload.parameter_format ? { parameter_format: payload.parameter_format } : {}),
+    ...(payload.template_format ? { template_format: payload.template_format } : {}),
+    ...(payload.catalog_id ? { catalog_id: payload.catalog_id } : {}),
+    ...(payload.carousel_cards?.length ? { carousel_cards: payload.carousel_cards } : {}),
+    ...((payload as { ai_review_score?: number }).ai_review_score !== undefined
+      ? { ai_review_score: (payload as { ai_review_score?: number }).ai_review_score }
+      : {}),
+    ...((payload as { ai_review_report?: Record<string, unknown> }).ai_review_report
+      ? { ai_review_report: (payload as { ai_review_report?: Record<string, unknown> }).ai_review_report }
+      : {}),
     last_submitted_at: new Date().toISOString(),
   }
 }

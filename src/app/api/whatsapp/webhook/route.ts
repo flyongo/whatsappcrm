@@ -182,8 +182,35 @@ interface WhatsAppWebhookEntry {
          * explanation. See #535.
          */
         errors?: MetaError[]
+        /** Meta v26.0 billing & free-tier telemetry (`free_tier`, `paid_exempt`). */
+        pricing?: {
+          billable?: boolean
+          pricing_model?: string
+          category?: string
+          subtype?: string
+        }
       }>
       calls?: WhatsAppCallWebhookEvent[]
+      /** Meta v27.0 WhatsApp Business app Coexistence echoed outbound messages. */
+      message_echoes?: WhatsAppMessage[]
+      /** Meta v27.0 user_preferences (marketing stop/resume opt-in state). */
+      user_preferences?: Array<{
+        wa_id?: string
+        category?: string
+        value?: string
+        detail?: string
+        timestamp?: string
+      }>
+      /** Meta v27.0 account/quality/alert/tracking events. */
+      event?: string
+      calling_quality_rating?: string
+      current_limit?: string
+      display_phone_number?: string
+      decision?: string
+      requested_verified_name?: string
+      rejection_reason?: string
+      phone_number_id?: string
+      tracking_events?: Array<Record<string, unknown>>
     }
     field: string
   }>
@@ -375,6 +402,40 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       }
 
       const value = change.value
+
+      // Meta v27.0 subscribed account, quality, name, alert, security & tracking events
+      const V27_WABA_HEALTH_FIELDS = new Set([
+        'account_alerts',
+        'account_review_update',
+        'account_settings_update',
+        'account_update',
+        'automatic_events',
+        'business_capability_update',
+        'business_status_update',
+        'business_username_updates',
+        'phone_number_name_update',
+        'phone_number_quality_update',
+        'payment_configuration_update',
+        'partner_solutions',
+        'security',
+        'tracking_events',
+      ])
+      if (V27_WABA_HEALTH_FIELDS.has(change.field)) {
+        await handleV27WabaHealthEvent(entry.id, change.field, value as Record<string, unknown>)
+        continue
+      }
+
+      // Meta v27.0 user_preferences (automatic marketing STOP / RESUME preference sync)
+      if (change.field === 'user_preferences' && Array.isArray(value.user_preferences)) {
+        await handleUserPreferencesWebhook(value.metadata?.phone_number_id, value.user_preferences)
+        continue
+      }
+
+      // Meta v27.0 smb_message_echoes (WhatsApp Business App Coexistence echoes)
+      if (change.field === 'smb_message_echoes' && Array.isArray(value.message_echoes)) {
+        await handleSmbMessageEchoes(value.metadata?.phone_number_id, value.message_echoes)
+        continue
+      }
 
       // WhatsApp Business Calling API events (inbound WebRTC offer / terminate)
       if (change.field === 'calls' && Array.isArray(value.calls)) {
@@ -759,6 +820,212 @@ async function handleReaction(
     )
   if (upsertError) {
     console.error('[webhook] reaction upsert failed:', upsertError.message)
+  }
+}
+
+async function handleV27WabaHealthEvent(
+  wabaId: string,
+  field: string,
+  value: Record<string, unknown>,
+) {
+  try {
+    const db = supabaseAdmin()
+    const metaObj = value.metadata as { phone_number_id?: string } | undefined
+    const phoneNumberId =
+      metaObj?.phone_number_id ??
+      (typeof value.phone_number_id === 'string' ? value.phone_number_id : null)
+
+    const { data: config } = await db
+      .from('whatsapp_config')
+      .select('id, account_id, waba_health_events')
+      .or(
+        phoneNumberId
+          ? `phone_number_id.eq.${phoneNumberId},waba_id.eq.${wabaId}`
+          : `waba_id.eq.${wabaId}`,
+      )
+      .limit(1)
+      .maybeSingle()
+
+    if (!config) return
+
+    const eventName = typeof value.event === 'string' ? value.event : undefined
+    const callingRating =
+      typeof value.calling_quality_rating === 'string'
+        ? value.calling_quality_rating.toUpperCase()
+        : null
+    const qualityRating =
+      typeof value.current_limit === 'string'
+        ? value.current_limit
+        : typeof value.event === 'string'
+          ? value.event
+          : null
+
+    let summary = `${field}${eventName ? `: ${eventName}` : ''}`
+    let severity: 'info' | 'warning' | 'critical' = 'info'
+
+    if (callingRating) {
+      summary = `Calling quality updated to ${callingRating}`
+      if (callingRating === 'RED') severity = 'critical'
+      else if (callingRating === 'YELLOW') severity = 'warning'
+    } else if (field === 'phone_number_quality_update' && qualityRating) {
+      summary = `Phone quality / tier update: ${qualityRating}`
+      if (qualityRating.toUpperCase().includes('FLAGGED') || qualityRating.toUpperCase().includes('RED')) {
+        severity = 'critical'
+      }
+    } else if (field === 'account_alerts' || field === 'security') {
+      severity = 'warning'
+    } else if (field === 'phone_number_name_update' && typeof value.decision === 'string') {
+      summary = `Display name review: ${value.decision}`
+    }
+
+    const existingEvents = Array.isArray(config.waba_health_events)
+      ? (config.waba_health_events as Array<Record<string, unknown>>)
+      : []
+
+    const nextEvents = [
+      {
+        field,
+        ...(eventName ? { event: eventName } : {}),
+        summary,
+        severity,
+        occurred_at: new Date().toISOString(),
+      },
+      ...existingEvents,
+    ].slice(0, 25)
+
+    const patch: Record<string, unknown> = {
+      waba_health_events: nextEvents,
+      last_v27_webhook_at: new Date().toISOString(),
+    }
+    if (callingRating) {
+      patch.calling_quality_rating = callingRating
+      patch.calling_quality_updated_at = new Date().toISOString()
+    }
+    if (field === 'phone_number_name_update' && typeof value.decision === 'string') {
+      patch.display_name_status = value.decision
+    }
+
+    await db.from('whatsapp_config').update(patch).eq('id', config.id)
+  } catch (err) {
+    console.warn(`[webhook] v27 WABA health event (${field}) failed:`, err)
+  }
+}
+
+async function handleUserPreferencesWebhook(
+  phoneNumberId: string | undefined,
+  prefs: Array<{
+    wa_id?: string
+    category?: string
+    value?: string
+    detail?: string
+    timestamp?: string
+  }>,
+) {
+  if (!phoneNumberId) return
+  try {
+    const db = supabaseAdmin()
+    const { data: cfg } = await db
+      .from('whatsapp_config')
+      .select('account_id')
+      .eq('phone_number_id', phoneNumberId)
+      .limit(1)
+      .maybeSingle()
+    if (!cfg) return
+
+    for (const p of prefs) {
+      if (!p.wa_id) continue
+      const normalized = normalizePhone(p.wa_id)
+      const val = (p.value ?? '').toLowerCase()
+      const isStop = val === 'stop' || val === 'opt_out'
+      const isResume = val === 'resume' || val === 'opt_in'
+      if (!isStop && !isResume) continue
+
+      await db
+        .from('contacts')
+        .update({
+          opted_out: isStop,
+          opted_out_at: isStop ? new Date().toISOString() : null,
+          opt_out_reason: isStop ? `Meta v27 user_preferences: ${p.detail || 'STOP'}` : null,
+        })
+        .eq('account_id', cfg.account_id)
+        .eq('phone_normalized', normalized)
+    }
+  } catch (err) {
+    console.warn('[webhook] user_preferences handler error:', err)
+  }
+}
+
+async function handleSmbMessageEchoes(
+  phoneNumberId: string | undefined,
+  echoes: WhatsAppMessage[],
+) {
+  if (!phoneNumberId || echoes.length === 0) return
+  try {
+    const db = supabaseAdmin()
+    const { data: cfg } = await db
+      .from('whatsapp_config')
+      .select('account_id, user_id')
+      .eq('phone_number_id', phoneNumberId)
+      .limit(1)
+      .maybeSingle()
+    if (!cfg) return
+
+    for (const echo of echoes) {
+      const recipientRaw = (echo as { to?: string; from?: string }).to ?? echo.from
+      if (!recipientRaw) continue
+      const phone = normalizePhone(recipientRaw)
+      if (!phone) continue
+
+      const { data: contactRow } = await db
+        .from('contacts')
+        .select('id')
+        .eq('account_id', cfg.account_id)
+        .eq('phone_normalized', phone)
+        .limit(1)
+        .maybeSingle()
+      if (!contactRow) continue
+
+      const { data: conv } = await db
+        .from('conversations')
+        .select('id')
+        .eq('account_id', cfg.account_id)
+        .eq('contact_id', contactRow.id)
+        .limit(1)
+        .maybeSingle()
+      if (!conv) continue
+
+      const textBody = echo.text?.body ?? `[Mobile app ${echo.type || 'message'}]`
+      const sentAt = echo.timestamp
+        ? new Date(parseInt(echo.timestamp, 10) * 1000).toISOString()
+        : new Date().toISOString()
+
+      await db
+        .from('messages')
+        .upsert(
+          {
+            conversation_id: conv.id,
+            sender_type: 'agent',
+            content_type: 'text',
+            content_text: textBody,
+            message_id: echo.id,
+            status: 'sent',
+            created_at: sentAt,
+          },
+          { onConflict: 'conversation_id,message_id', ignoreDuplicates: true },
+        )
+
+      await db
+        .from('conversations')
+        .update({
+          last_message_text: textBody,
+          last_message_at: sentAt,
+          last_reply_at: sentAt,
+          ai_autoreply_disabled: true,
+        })
+        .eq('id', conv.id)
+    }
+  } catch (err) {
+    console.warn('[webhook] smb_message_echoes handler error:', err)
   }
 }
 

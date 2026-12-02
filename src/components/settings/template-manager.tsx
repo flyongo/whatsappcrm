@@ -12,6 +12,10 @@ import {
   Pencil,
   RotateCcw,
   Upload,
+  Sparkles,
+  Globe,
+  ShieldCheck,
+  TrendingUp,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -52,6 +56,7 @@ import {
 import type {
   MessageTemplate,
   TemplateButton,
+  TemplateCarouselCard,
   TemplateSampleValues,
 } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
@@ -59,6 +64,11 @@ import {
   extractVariableIndices,
   TEMPLATE_LIMITS,
 } from '@/lib/whatsapp/template-validators';
+import {
+  auditTemplateDesign,
+  type TemplateAiAssistResponse,
+} from '@/lib/whatsapp/template-ai';
+import { Switch } from '@/components/ui/switch';
 
 const CATEGORIES = ['Marketing', 'Utility', 'Authentication'] as const;
 type HeaderFormat = 'none' | 'text' | 'image' | 'video' | 'document';
@@ -70,9 +80,12 @@ const categoryColors: Record<string, string> = {
   Authentication: 'bg-amber-600/20 text-amber-400 border-amber-600/30',
 };
 
+type TemplateFormat = NonNullable<MessageTemplate['template_format']>;
+
 interface TemplateFormData {
   name: string;
   category: MessageTemplate['category'];
+  template_format: TemplateFormat;
   language: string;
   header_format: HeaderFormat;
   header_content: string;
@@ -82,12 +95,14 @@ interface TemplateFormData {
   body_samples: string[];
   footer_text: string;
   buttons: TemplateButton[];
+  carousel_cards: TemplateCarouselCard[];
 }
 
 const emptyForm: TemplateFormData = {
   name: '',
   category: 'Marketing',
-  language: 'en_US',
+  template_format: 'DEFAULT',
+  language: 'en',
   header_format: 'none',
   header_content: '',
   header_media_url: '',
@@ -96,12 +111,23 @@ const emptyForm: TemplateFormData = {
   body_samples: [],
   footer_text: '',
   buttons: [],
+  carousel_cards: [],
 };
 
 const COMMON_LANGUAGE_CODES = [
+  'en',
+  'en_IN',
+  'hi',
+  'ta',
+  'te',
+  'gu',
+  'mr',
+  'bn',
+  'kn',
+  'ml',
+  'pa',
   'en_US',
   'en_GB',
-  'en',
   'es',
   'es_ES',
   'es_MX',
@@ -118,6 +144,65 @@ const COMMON_LANGUAGE_CODES = [
   'lt',
 ];
 
+const INDIA_TEMPLATE_PRESETS: Array<{
+  label: string;
+  form: Partial<TemplateFormData>;
+}> = [
+  {
+    label: 'Flight Deal Alert (INR)',
+    form: {
+      name: 'flyongo_flight_deal_inr',
+      category: 'Marketing',
+      language: 'en',
+      header_format: 'text',
+      header_content: 'Special Airfare Alert for {{1}}',
+      header_sample: 'Delhi-Dubai',
+      body_text:
+        'Namaste {{1}}, we noticed lower partner fares for {{2}} on Partner Airlines.\n\nEstimated Lowest Fare: *₹{{3}}* per adult (incl. taxes).\nReply below and our Travel Desk will lock the lowest net fare for you!',
+      body_samples: ['Rahul', 'DEL → DXB', '19,450'],
+      footer_text: 'FLYONGO Travel • Reply STOP to opt out',
+      buttons: [
+        { type: 'QUICK_REPLY', text: 'Check Lowest Fare' },
+        { type: 'URL', text: 'View Itinerary', url: 'https://flyongo.com' },
+      ],
+    },
+  },
+  {
+    label: 'UPI Payment Receipt (Utility)',
+    form: {
+      name: 'flyongo_upi_receipt_v1',
+      category: 'Utility',
+      language: 'en',
+      header_format: 'text',
+      header_content: 'Booking Confirmed: {{1}}',
+      header_sample: 'FLT-20261202',
+      body_text:
+        'Dear {{1}}, thank you! We have verified your payment of ₹{{2}} for booking ref {{3}} ({{4}}).\n\nYour e-ticket and GST invoice are being prepared by our Delhi Travel Desk.',
+      body_samples: ['Priya Sharma', '24,800', 'FLT-20261202', 'DEL → BOM'],
+      footer_text: 'FLYONGO Travel Desk Support',
+      buttons: [{ type: 'QUICK_REPLY', text: 'Send GST Details' }],
+    },
+  },
+  {
+    label: 'Hinglish Holiday Offer',
+    form: {
+      name: 'flyongo_hinglish_holiday',
+      category: 'Marketing',
+      language: 'en',
+      header_format: 'text',
+      header_content: 'Holiday Package Savings Inside',
+      body_text:
+        'Namaste {{1}} ji!\n\nAapke pasandida destination *{{2}}* ke liye FLYONGO partner rates ab ₹{{3}} se shuru ho rahe hain.\nFlights + Hotel + Transfers ek hi jagah book karein.',
+      body_samples: ['Amit', 'Dubai 4N/5D', '44,999'],
+      footer_text: 'FLYONGO • Reply STOP to opt out',
+      buttons: [
+        { type: 'QUICK_REPLY', text: 'Send Package Details' },
+        { type: 'COPY_CODE', text: 'Copy Promo Code', example: 'FLYINR1500' },
+      ],
+    },
+  },
+];
+
 function emptyButton(type: TemplateButton['type']): TemplateButton {
   switch (type) {
     case 'QUICK_REPLY':
@@ -128,6 +213,10 @@ function emptyButton(type: TemplateButton['type']): TemplateButton {
       return { type: 'PHONE_NUMBER', text: '', phone_number: '' };
     case 'COPY_CODE':
       return { type: 'COPY_CODE', text: '', example: '' };
+    case 'CATALOG':
+      return { type: 'CATALOG', text: 'View catalog' };
+    case 'FLOW':
+      return { type: 'FLOW', text: 'Open Form', flow_action: 'navigate' };
   }
 }
 
@@ -164,6 +253,37 @@ export function TemplateManager() {
   // Resumable-Upload handle.
   const [uploadingHeader, setUploadingHeader] = useState(false);
   const headerFileRef = useRef<HTMLInputElement>(null);
+
+  // AI Template Designer & Scorer state
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiIncludeSearch, setAiIncludeSearch] = useState(true);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiAssistResult, setAiAssistResult] =
+    useState<TemplateAiAssistResponse | null>(null);
+
+  const liveAudit = useMemo(
+    () =>
+      auditTemplateDesign({
+        name: form.name,
+        category: form.category,
+        language: form.language,
+        header_type: form.header_format === 'none' ? undefined : form.header_format,
+        header_content: form.header_content,
+        body_text: form.body_text,
+        footer_text: form.footer_text,
+        buttons: form.buttons,
+      }),
+    [
+      form.name,
+      form.category,
+      form.language,
+      form.header_format,
+      form.header_content,
+      form.body_text,
+      form.footer_text,
+      form.buttons,
+    ],
+  );
 
   // Body variable indices — `[1, 2, 3]` for "{{1}} {{2}} {{3}}". We
   // re-run the extractor on every render to keep the sample-value rows
@@ -225,7 +345,8 @@ export function TemplateManager() {
     return {
       name: form.name.trim(),
       category: form.category,
-      language: form.language.trim() || 'en_US',
+      template_format: form.template_format,
+      language: form.language.trim() || 'en',
       header_type: form.header_format === 'none' ? undefined : form.header_format,
       header_content:
         form.header_format === 'text' ? form.header_content.trim() : undefined,
@@ -236,17 +357,92 @@ export function TemplateManager() {
       body_text: form.body_text.trim(),
       footer_text: form.footer_text.trim() || undefined,
       buttons: form.buttons.length > 0 ? form.buttons : undefined,
+      carousel_cards:
+        form.template_format === 'CAROUSEL' && form.carousel_cards.length > 0
+          ? form.carousel_cards
+          : undefined,
       sample_values:
         Object.keys(sample_values).length > 0 ? sample_values : undefined,
+      ai_review_score: (aiAssistResult?.audit ?? liveAudit).overall_score,
+      ai_review_report: (aiAssistResult?.audit ?? liveAudit) as unknown as Record<
+        string,
+        unknown
+      >,
     };
+  }
+
+  async function runAiAssist(mode: 'design' | 'score') {
+    setAiBusy(true);
+    try {
+      const res = await fetch('/api/whatsapp/templates/ai-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode,
+          prompt: aiPrompt.trim() || undefined,
+          category: form.category,
+          language: form.language || 'en',
+          includeSearch: aiIncludeSearch,
+          template:
+            mode === 'score'
+              ? {
+                  name: form.name,
+                  category: form.category,
+                  language: form.language,
+                  header_type:
+                    form.header_format === 'none' ? undefined : form.header_format,
+                  header_content: form.header_content,
+                  body_text: form.body_text,
+                  footer_text: form.footer_text,
+                  buttons: form.buttons,
+                }
+              : undefined,
+        }),
+      });
+      const data = (await res.json()) as TemplateAiAssistResponse & { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? 'AI assist failed');
+        return;
+      }
+      setAiAssistResult(data);
+      if (mode === 'design' && data.proposal) {
+        applyAiProposal(data.proposal);
+        toast.success('AI designed & scored your Meta v26 template draft');
+      } else {
+        toast.success(
+          `Template scored ${data.audit.overall_score}/100 (${data.audit.approval_probability} approval)`,
+        );
+      }
+    } catch {
+      toast.error('Failed to contact AI template studio');
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  function applyAiProposal(proposal: NonNullable<TemplateAiAssistResponse['proposal']>) {
+    setForm((prev) => ({
+      ...prev,
+      ...(editingId ? {} : { name: proposal.name, language: proposal.language }),
+      ...(categoryLocked ? {} : { category: proposal.category }),
+      header_format: proposal.header_type === 'text' ? 'text' : prev.header_format,
+      header_content: proposal.header_content ?? '',
+      header_sample: proposal.sample_values?.header?.[0] ?? '',
+      body_text: proposal.body_text,
+      body_samples: proposal.sample_values?.body ?? [],
+      footer_text: proposal.footer_text ?? '',
+      buttons: proposal.buttons ?? [],
+    }));
   }
 
   function openEdit(template: MessageTemplate) {
     setEditingId(template.id);
+    setAiAssistResult(null);
     setForm({
       name: template.name,
       category: template.category,
-      language: template.language || 'en_US',
+      template_format: template.template_format ?? 'DEFAULT',
+      language: template.language || 'en',
       header_format: (template.header_type ?? 'none') as HeaderFormat,
       header_content: template.header_content ?? '',
       header_media_url: template.header_media_url ?? '',
@@ -255,6 +451,7 @@ export function TemplateManager() {
       body_samples: template.sample_values?.body ?? [],
       footer_text: template.footer_text ?? '',
       buttons: template.buttons ?? [],
+      carousel_cards: template.carousel_cards ?? [],
     });
     setDialogOpen(true);
   }
@@ -388,6 +585,8 @@ export function TemplateManager() {
     url?: string;
     phone_number?: string;
     example?: string;
+    flow_id?: string;
+    flow_name?: string;
   };
   function updateButton(index: number, patch: ButtonPatch) {
     setForm((prev) => {
@@ -425,6 +624,20 @@ export function TemplateManager() {
             ...current,
             ...(patch.text !== undefined && { text: patch.text }),
             ...(patch.example !== undefined && { example: patch.example }),
+          };
+          break;
+        case 'CATALOG':
+          next[index] = {
+            ...current,
+            ...(patch.text !== undefined && { text: patch.text }),
+          };
+          break;
+        case 'FLOW':
+          next[index] = {
+            ...current,
+            ...(patch.text !== undefined && { text: patch.text }),
+            ...(patch.flow_id !== undefined && { flow_id: patch.flow_id }),
+            ...(patch.flow_name !== undefined && { flow_name: patch.flow_name }),
           };
           break;
       }
@@ -590,6 +803,11 @@ export function TemplateManager() {
                           {template.quality_score}
                         </span>
                       )}
+                      {typeof template.ai_review_score === 'number' && (
+                        <Badge variant="outline" className="text-[10px]">
+                          AI {template.ai_review_score}/100
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-sm text-muted-foreground line-clamp-2">
                       {template.body_text}
@@ -696,6 +914,294 @@ export function TemplateManager() {
           )}
 
           <div className="space-y-4 py-2">
+            {/* India-First Quick Presets + AI Template Studio & Scorer (Meta v27.0) */}
+            <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Sparkles className="size-4 text-primary" />
+                  <span>AI Template Studio &amp; Meta v27.0 Scorer</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <Badge
+                    variant={
+                      (aiAssistResult?.audit ?? liveAudit).overall_score >= 80
+                        ? 'default'
+                        : 'secondary'
+                    }
+                  >
+                    Score {(aiAssistResult?.audit ?? liveAudit).overall_score}/100
+                  </Badge>
+                  <Badge variant="outline">
+                    Read {(aiAssistResult?.audit ?? liveAudit).predicted_read_rate}
+                  </Badge>
+                  <Badge variant="outline">
+                    Reply {(aiAssistResult?.audit ?? liveAudit).predicted_reply_rate}
+                  </Badge>
+                </div>
+              </div>
+
+              {!editingId && (
+                <div className="flex flex-wrap gap-1.5">
+                  {INDIA_TEMPLATE_PRESETS.map((preset) => (
+                    <Button
+                      key={preset.label}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...emptyForm,
+                          ...preset.form,
+                          header_format:
+                            (preset.form.header_format as HeaderFormat) ?? prev.header_format,
+                        }))
+                      }
+                    >
+                      {preset.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="Describe goal (e.g. Delhi-Dubai INR deal in Hinglish with GST receipt CTA)"
+                  className="bg-background border-border text-xs h-8 flex-1"
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 text-xs"
+                    disabled={aiBusy}
+                    onClick={() => void runAiAssist('design')}
+                  >
+                    {aiBusy ? (
+                      <Loader2 className="size-3.5 animate-spin mr-1" />
+                    ) : (
+                      <Sparkles className="size-3.5 mr-1" />
+                    )}
+                    Design with AI
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs"
+                    disabled={aiBusy || !form.body_text.trim()}
+                    onClick={() => void runAiAssist('score')}
+                  >
+                    <TrendingUp className="size-3.5 mr-1" />
+                    Score Draft
+                  </Button>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                <Switch
+                  checked={aiIncludeSearch}
+                  onCheckedChange={setAiIncludeSearch}
+                />
+                <Globe className="size-3.5" />
+                Enrich with Live Web Search points (SearXNG / Tavily / DuckDuckGo)
+              </label>
+
+              {((aiAssistResult?.audit ?? liveAudit).risks.length > 0 ||
+                (aiAssistResult?.audit ?? liveAudit).india_tips.length > 0 ||
+                (aiAssistResult?.search_insights?.length ?? 0) > 0 ||
+                aiAssistResult?.proposal) && (
+                <div className="space-y-2 border-t border-border/60 pt-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                    <ShieldCheck className="size-3.5 text-emerald-500" />
+                    <span>
+                      Approval:{' '}
+                      <strong className="text-foreground">
+                        {(aiAssistResult?.audit ?? liveAudit).approval_probability}
+                      </strong>
+                    </span>
+                    <span>
+                      Recommended Category:{' '}
+                      <strong className="text-foreground">
+                        {(aiAssistResult?.audit ?? liveAudit).category_recommendation}
+                      </strong>
+                    </span>
+                  </div>
+
+                  {(aiAssistResult?.audit ?? liveAudit).risks.map((risk, idx) => (
+                    <p key={idx} className="text-rose-400">
+                      • {risk}
+                    </p>
+                  ))}
+                  {(aiAssistResult?.audit ?? liveAudit).india_tips
+                    .slice(0, 2)
+                    .map((tip, idx) => (
+                      <p key={idx} className="text-muted-foreground">
+                        • {tip}
+                      </p>
+                    ))}
+                  {aiAssistResult?.search_insights &&
+                    aiAssistResult.search_insights.length > 0 && (
+                      <div className="rounded bg-muted/50 p-2 space-y-1">
+                        <p className="font-medium text-foreground">
+                          Search Points ({aiAssistResult.search_provider}):
+                        </p>
+                        {aiAssistResult.search_insights.slice(0, 3).map((s, idx) => (
+                          <p key={idx} className="text-muted-foreground truncate">
+                            • {s.title}: {s.snippet}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  {aiAssistResult?.proposal && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => applyAiProposal(aiAssistResult.proposal!)}
+                    >
+                      Apply AI Rewrite
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-muted-foreground">Template Setup Type (Meta v27.0)</Label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(
+                  [
+                    { id: 'DEFAULT', label: 'Default' },
+                    { id: 'CATALOG', label: 'Catalog' },
+                    { id: 'CALL_PERMISSION_REQUEST', label: 'Calling Permission' },
+                    { id: 'CAROUSEL', label: 'Carousel (≤10)' },
+                  ] as const
+                ).map((fmt) => (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    disabled={editingId !== null}
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        template_format: fmt.id,
+                        ...(fmt.id === 'CALL_PERMISSION_REQUEST' && !prev.body_text
+                          ? {
+                              body_text:
+                                'Namaste {{1}}, may we call you on WhatsApp regarding your travel inquiry with FLYONGO?',
+                            }
+                          : {}),
+                        ...(fmt.id === 'CAROUSEL' && prev.carousel_cards.length === 0
+                          ? {
+                              carousel_cards: [
+                                {
+                                  header_type: 'image',
+                                  header_media_url: '',
+                                  body_text: 'Dubai 4N/5D • From ₹44,999',
+                                  buttons: [
+                                    { type: 'URL', text: 'Book Now', url: 'https://flyongo.com' },
+                                  ],
+                                },
+                              ],
+                            }
+                          : {}),
+                      }))
+                    }
+                    className={`rounded-md border px-2.5 py-2 text-xs font-medium text-left transition ${
+                      form.template_format === fmt.id
+                        ? 'border-primary bg-primary/15 text-foreground'
+                        : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
+                    }`}
+                  >
+                    {fmt.label}
+                  </button>
+                ))}
+              </div>
+              {form.template_format === 'CAROUSEL' && (
+                <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-foreground">
+                      Carousel Media Cards ({form.carousel_cards.length}/10)
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      disabled={form.carousel_cards.length >= 10}
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          carousel_cards: [
+                            ...prev.carousel_cards,
+                            {
+                              header_type: 'image',
+                              header_media_url: '',
+                              body_text: '',
+                              buttons: [{ type: 'QUICK_REPLY', text: 'Interested' }],
+                            },
+                          ],
+                        }))
+                      }
+                    >
+                      <Plus className="size-3 mr-1" /> Add Card
+                    </Button>
+                  </div>
+                  {form.carousel_cards.map((card, cIdx) => (
+                    <div key={cIdx} className="rounded border border-border bg-background/60 p-2 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          Card #{cIdx + 1}
+                        </span>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="size-6 text-muted-foreground hover:text-destructive"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              carousel_cards: prev.carousel_cards.filter((_, j) => j !== cIdx),
+                            }))
+                          }
+                        >
+                          <X className="size-3" />
+                        </Button>
+                      </div>
+                      <Input
+                        placeholder="Image URL (https://...)"
+                        value={card.header_media_url ?? ''}
+                        onChange={(e) =>
+                          setForm((prev) => {
+                            const cards = [...prev.carousel_cards];
+                            cards[cIdx] = { ...cards[cIdx], header_media_url: e.target.value };
+                            return { ...prev, carousel_cards: cards };
+                          })
+                        }
+                        className="h-7 text-xs bg-muted border-border"
+                      />
+                      <Input
+                        placeholder="Card caption (e.g. Goa Beach Package ₹18,999)"
+                        value={card.body_text}
+                        onChange={(e) =>
+                          setForm((prev) => {
+                            const cards = [...prev.carousel_cards];
+                            cards[cIdx] = { ...cards[cIdx], body_text: e.target.value };
+                            return { ...prev, carousel_cards: cards };
+                          })
+                        }
+                        className="h-7 text-xs bg-muted border-border"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2">
               <Label className="text-muted-foreground">{t('templateName')}</Label>
               <Input
@@ -751,7 +1257,7 @@ export function TemplateManager() {
                 <Label className="text-muted-foreground">{t('language')}</Label>
                 <Input
                   list="template-language-codes"
-                  placeholder="en_US"
+                  placeholder="en"
                   value={form.language}
                   onChange={(e) =>
                     setForm({ ...form, language: e.target.value })
@@ -1027,6 +1533,18 @@ export function TemplateManager() {
                             >
                               {t('btnCopyCode')}
                             </SelectItem>
+                            <SelectItem
+                              value="CATALOG"
+                              className="text-popover-foreground focus:bg-muted focus:text-popover-foreground"
+                            >
+                              Catalog Button
+                            </SelectItem>
+                            <SelectItem
+                              value="FLOW"
+                              className="text-popover-foreground focus:bg-muted focus:text-popover-foreground"
+                            >
+                              WhatsApp Flow (v27)
+                            </SelectItem>
                           </SelectContent>
                         </Select>
                         <Input
@@ -1086,6 +1604,16 @@ export function TemplateManager() {
                           value={btn.example}
                           onChange={(e) =>
                             updateButton(i, { example: e.target.value })
+                          }
+                          className="bg-muted border-border text-foreground placeholder:text-muted-foreground h-8 text-xs"
+                        />
+                      )}
+                      {btn.type === 'FLOW' && (
+                        <Input
+                          placeholder="Meta Flow ID or Flow Name (optional)"
+                          value={btn.flow_id ?? btn.flow_name ?? ''}
+                          onChange={(e) =>
+                            updateButton(i, { flow_id: e.target.value })
                           }
                           className="bg-muted border-border text-foreground placeholder:text-muted-foreground h-8 text-xs"
                         />

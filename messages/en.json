@@ -626,7 +626,7 @@
       "namePlaceholder": "Jane Doe",
       "phoneLabel": "Phone Number",
       "phonePlaceholder": "+1234567890",
-      "phoneHint": "Include country code, e.g. +1 for US",
+      "phoneHint": "Include country code (e.g. +91 for India) or type a 10-digit Indian mobile number",
       "emailLabel": "Email",
       "emailPlaceholder": "jane@example.com",
       "companyLabel": "Company",
@@ -1937,7 +1937,7 @@
       "btnLabelPlaceholder": "Button label",
       "urlPlaceholder": "https://example.com/path or with {{1}} suffix",
       "urlSamplePlaceholder": "Example value for {{1}} (required when URL has a variable)",
-      "phonePlaceholder": "+15551234567",
+      "phonePlaceholder": "+919876543210",
       "codePlaceholder": "Example code (e.g. SUMMER20)",
       "cancel": "Cancel",
       "saving": "Saving…",
@@ -2093,7 +2093,7 @@
       "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app — inbound webhooks can be delivered.",
       "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it.",
       "callingSaved": "WhatsApp Calling API settings updated",
-      "callingTitle": "WhatsApp Business Calling API (v25.0)",
+      "callingTitle": "WhatsApp Business Calling API (v27.0)",
       "callingDesc": "Enable native WebRTC voice calling, call button visibility, and Delhi IST operating hours.",
       "callingLoading": "Loading calling settings from Meta...",
       "callingEnableLabel": "Enable WhatsApp Calling API",
@@ -2101,7 +2101,10 @@
       "callingHoursLabel": "Enforce Business Call Hours (Mon–Sat, IST)",
       "callingOpenTime": "Open Time (HHMM, e.g. 0930)",
       "callingCloseTime": "Close Time (HHMM, e.g. 2030)",
-      "callingSave": "Save Calling Settings"
+      "callingSave": "Save Calling Settings",
+      "mmLiteTitle": "Marketing Messages API (MM Lite v27.0)",
+      "mmLiteDesc": "Route Marketing broadcasts via Meta v27 /marketing_messages with delivery optimization & Cloud API fallback (helps mitigate India frequency capping).",
+      "mmLiteSaveFailed": "Could not update MM Lite API setting"
     },
     "sections": {
       "overview": "Overview",

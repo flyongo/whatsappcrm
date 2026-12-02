@@ -116,6 +116,8 @@ export function WhatsAppConfig() {
   // a viewer's toggle would match zero rows and appear to work.
   const [mirrorMedia, setMirrorMedia] = useState(true);
   const [savingMirror, setSavingMirror] = useState(false);
+  const [useMmLite, setUseMmLite] = useState(false);
+  const [savingMmLite, setSavingMmLite] = useState(false);
 
   // True once /register has succeeded on Meta's side (timestamp set
   // in the row). When false, the saved config is metadata-only and
@@ -175,6 +177,7 @@ export function WhatsAppConfig() {
         // Undefined on a row read before migration 039 — treat that as
         // on, matching the webhook's own default.
         setMirrorMedia(data.mirror_inbound_media !== false);
+        setUseMmLite(Boolean(data.use_mm_lite_api));
       } else {
         setConfig(null);
         setPhoneNumberId('');
@@ -185,6 +188,7 @@ export function WhatsAppConfig() {
         setTokenEdited(false);
         setVerifyEdited(false);
         setMirrorMedia(true);
+        setUseMmLite(false);
       }
       // Clear any stale probe result when reloading the row.
       setRegistrationProbe(null);
@@ -264,6 +268,26 @@ export function WhatsAppConfig() {
       toast.error(t('mirrorInboundSaveFailed'));
     } finally {
       setSavingMirror(false);
+    }
+  }
+
+  async function handleToggleMmLite(next: boolean) {
+    if (!config || !accountId || savingMmLite) return;
+    const prev = useMmLite;
+    setUseMmLite(next);
+    setSavingMmLite(true);
+    try {
+      const { error } = await supabase
+        .from('whatsapp_config')
+        .update({ use_mm_lite_api: next })
+        .eq('account_id', accountId);
+      if (error) throw new Error(error.message);
+      setConfig({ ...config, use_mm_lite_api: next });
+    } catch {
+      setUseMmLite(prev);
+      toast.error(t('mmLiteSaveFailed'));
+    } finally {
+      setSavingMmLite(false);
     }
   }
 
@@ -912,6 +936,89 @@ export function WhatsAppConfig() {
                   disabled={savingMirror || !canEditSettings}
                   aria-label={t('mirrorInbound')}
                 />
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-4 rounded-md border border-border p-3">
+                <div>
+                  <p className="text-sm font-medium text-foreground">
+                    {t('mmLiteTitle')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('mmLiteDesc')}
+                  </p>
+                </div>
+                <Switch
+                  checked={useMmLite}
+                  onCheckedChange={handleToggleMmLite}
+                  disabled={savingMmLite || !canEditSettings}
+                  aria-label={t('mmLiteTitle')}
+                />
+              </div>
+
+              {/* Meta Graph API v27.0 Webhook Health + WhatsApp Business Tools MCP */}
+              <div className="mt-3 rounded-md border border-primary/25 bg-primary/5 p-3 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    Meta Graph API v27.0 • Subscribed Signals &amp; Official MCP
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {config?.calling_quality_rating && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">
+                        Calling Quality: {config.calling_quality_rating}
+                      </span>
+                    )}
+                    {config?.display_name_status && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">
+                        Display Name: {config.display_name_status}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <p className="text-muted-foreground">
+                  Handles v27.0 events: <code className="text-foreground">smb_message_echoes</code> (mobile Coexistence sync),{' '}
+                  <code className="text-foreground">user_preferences</code> (auto STOP/RESUME),{' '}
+                  <code className="text-foreground">template_category_update</code>,{' '}
+                  <code className="text-foreground">phone_number_quality_update</code> &amp;{' '}
+                  <code className="text-foreground">account_alerts</code>.
+                </p>
+                {Array.isArray(config?.waba_health_events) && config.waba_health_events.length > 0 && (
+                  <div className="rounded border border-border/60 bg-background/60 p-2 space-y-1 max-h-28 overflow-y-auto">
+                    {config.waba_health_events.slice(0, 4).map((ev, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate text-foreground">{ev.summary}</span>
+                        <span className="shrink-0 text-muted-foreground">
+                          {new Date(ev.occurred_at).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <a
+                    href="https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                  >
+                    <ExternalLink className="size-3" /> Meta WhatsApp Business Tools MCP Docs
+                  </a>
+                  <a
+                    href="https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/overview"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                  >
+                    <ExternalLink className="size-3" /> Marketing Messages API v27 Overview
+                  </a>
+                  <a
+                    href="https://business.facebook.com/latest/whatsapp_manager/template_library"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                  >
+                    <ExternalLink className="size-3" /> Meta Template Library
+                  </a>
+                </div>
               </div>
             </CardContent>
           </Card>

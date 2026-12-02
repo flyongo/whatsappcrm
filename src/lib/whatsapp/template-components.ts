@@ -14,10 +14,11 @@ import type { TemplatePayload } from './template-validators';
 import type { TemplateButton } from '@/types';
 
 export interface MetaComponent {
-  type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS';
+  type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS' | 'CAROUSEL' | 'CALL_PERMISSION_REQUEST';
   format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT';
   text?: string;
   buttons?: MetaButtonPayload[];
+  cards?: Array<{ components: MetaComponent[] }>;
   example?: {
     header_text?: string[];
     header_url?: string[];
@@ -27,11 +28,15 @@ export interface MetaComponent {
 }
 
 interface MetaButtonPayload {
-  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE';
+  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE' | 'CATALOG' | 'FLOW';
   text: string;
   url?: string;
   phone_number?: string;
   example?: string[];
+  flow_id?: string;
+  flow_name?: string;
+  flow_action?: string;
+  navigate_screen?: string;
 }
 
 function buildHeaderComponent(payload: TemplatePayload): MetaComponent | null {
@@ -103,6 +108,17 @@ function buildButtonPayload(b: TemplateButton): MetaButtonPayload {
       return { type: 'PHONE_NUMBER', text: b.text, phone_number: b.phone_number };
     case 'COPY_CODE':
       return { type: 'COPY_CODE', text: b.text, example: [b.example] };
+    case 'CATALOG':
+      return { type: 'CATALOG', text: b.text || 'View catalog' };
+    case 'FLOW':
+      return {
+        type: 'FLOW',
+        text: b.text,
+        ...(b.flow_id ? { flow_id: b.flow_id } : {}),
+        ...(b.flow_name ? { flow_name: b.flow_name } : {}),
+        ...(b.flow_action ? { flow_action: b.flow_action } : {}),
+        ...(b.navigate_screen ? { navigate_screen: b.navigate_screen } : {}),
+      };
   }
 }
 
@@ -118,6 +134,7 @@ export interface MetaTemplateSubmitPayload {
   name: string;
   category: 'MARKETING' | 'UTILITY' | 'AUTHENTICATION';
   language: string;
+  parameter_format?: 'POSITIONAL' | 'NAMED';
   components: MetaComponent[];
 }
 
@@ -143,13 +160,57 @@ export function buildMetaTemplatePayload(
   components.push(buildBodyComponent(payload));
   const footer = buildFooterComponent(payload);
   if (footer) components.push(footer);
-  const buttons = buildButtonsComponent(payload);
-  if (buttons) components.push(buttons);
+
+  if (payload.template_format === 'CALL_PERMISSION_REQUEST') {
+    components.push({ type: 'CALL_PERMISSION_REQUEST' });
+  }
+
+  let effectiveButtons = payload.buttons ? [...payload.buttons] : [];
+  if (
+    payload.template_format === 'CATALOG' &&
+    !effectiveButtons.some((b) => b.type === 'CATALOG')
+  ) {
+    effectiveButtons = [{ type: 'CATALOG', text: 'View catalog' }, ...effectiveButtons];
+  }
+  if (effectiveButtons.length > 0) {
+    components.push({
+      type: 'BUTTONS',
+      buttons: effectiveButtons.map(buildButtonPayload),
+    });
+  }
+
+  if (payload.template_format === 'CAROUSEL' && payload.carousel_cards?.length) {
+    components.push({
+      type: 'CAROUSEL',
+      cards: payload.carousel_cards.slice(0, 10).map((card) => {
+        const cardComponents: MetaComponent[] = [
+          {
+            type: 'HEADER',
+            format: card.header_type === 'video' ? 'VIDEO' : 'IMAGE',
+            ...(card.header_handle
+              ? { example: { header_handle: [card.header_handle] } }
+              : card.header_media_url
+                ? { example: { header_url: [card.header_media_url] } }
+                : {}),
+          },
+          { type: 'BODY', text: card.body_text },
+        ];
+        if (card.buttons && card.buttons.length > 0) {
+          cardComponents.push({
+            type: 'BUTTONS',
+            buttons: card.buttons.map(buildButtonPayload),
+          });
+        }
+        return { components: cardComponents };
+      }),
+    });
+  }
 
   return {
     name: payload.name,
     category: CATEGORY_TO_META[payload.category],
     language: payload.language,
+    ...(payload.parameter_format ? { parameter_format: payload.parameter_format } : {}),
     components,
   };
 }

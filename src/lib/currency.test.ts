@@ -7,14 +7,19 @@ import {
 } from "./currency";
 
 describe("formatCurrency", () => {
-  it("formats whole amounts with no minor units", () => {
-    // Use a non-breaking-space-tolerant check: Intl may insert NBSP.
-    const out = formatCurrency(1234, "USD");
-    expect(out).toContain("1,234");
-    expect(out).not.toContain(".00");
+  it("formats whole amounts with INR en-IN Lakh/Crore grouping", () => {
+    const inr = formatCurrency(125000, "INR");
+    expect(inr).toContain("₹");
+    expect(inr).toContain("1,25,000");
+    expect(inr).not.toContain(".00");
+
+    const usd = formatCurrency(1234, "USD");
+    expect(usd).toContain("1,234");
+    expect(usd).not.toContain(".00");
   });
 
-  it("defaults to USD when no currency is given", () => {
+  it("defaults to INR when no currency is given", () => {
+    expect(DEFAULT_CURRENCY).toBe("INR");
     expect(formatCurrency(10)).toBe(formatCurrency(10, DEFAULT_CURRENCY));
   });
 

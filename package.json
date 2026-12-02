@@ -1,17 +1,16 @@
 {
-  "name": "wacrm",
+  "name": "flyongo-whatsapp-crm",
   "version": "0.8.0",
   "private": true,
-  "description": "Self-hostable CRM template for WhatsApp built on Next.js and Supabase — shared inbox, contacts, sales pipelines, broadcasts, and no-code automations.",
+  "description": "FLYONGO Travel & WhatsApp Business Platform CRM built on Next.js and Supabase — shared inbox, Meta v27.0 Calling & Marketing Messages, AI Sales Agents, and travel connectors.",
   "license": "MIT",
-  "author": "Arnas Donauskas",
-  "homepage": "https://github.com/ArnasDon/wacrm",
+  "homepage": "https://github.com/flyongo/whatsappcrm",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ArnasDon/wacrm.git"
+    "url": "git+https://github.com/flyongo/whatsappcrm.git"
   },
   "bugs": {
-    "url": "https://github.com/ArnasDon/wacrm/issues"
+    "url": "https://github.com/flyongo/whatsappcrm/issues"
   },
   "keywords": [
     "crm",

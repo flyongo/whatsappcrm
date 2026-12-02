@@ -196,6 +196,8 @@ function buttonNeedsSendParam(
       return true;
     case 'QUICK_REPLY':
     case 'PHONE_NUMBER':
+    case 'CATALOG':
+    case 'FLOW':
       return override !== undefined;
   }
 }
@@ -243,8 +245,9 @@ function buildButtonComponent(
       };
     }
     case 'PHONE_NUMBER':
-      // PHONE_NUMBER buttons never accept send-time params per Meta —
-      // return null even if an override snuck through.
+    case 'CATALOG':
+    case 'FLOW':
+      // PHONE_NUMBER, CATALOG & FLOW buttons do not take flat text send-time overrides here.
       return null;
   }
 }

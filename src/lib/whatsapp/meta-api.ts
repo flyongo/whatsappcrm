@@ -14,7 +14,7 @@ import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
 
-export const META_API_VERSION = 'v25.0'
+export const META_API_VERSION = 'v27.0'
 export const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
 
 export interface MetaSendResult {
@@ -26,12 +26,14 @@ export interface MetaPhoneInfo {
   display_phone_number: string
   verified_name?: string
   quality_rating?: string
+  calling_quality_rating?: string
 }
 
 export interface MetaPhoneHealth {
   id: string
   display_phone_number?: string
   quality_rating?: string
+  calling_quality_rating?: string
   whatsapp_business_manager_messaging_limit?: string
 }
 
@@ -149,7 +151,7 @@ export async function getPhoneNumberHealth(
   const { phoneNumberId, accessToken } = args
   const headers = { Authorization: `Bearer ${accessToken}` }
   const [response, limitResponse] = await Promise.all([
-    fetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,quality_rating`, { headers }),
+    fetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,quality_rating,calling_quality_rating`, { headers }),
     fetch(`${META_API_BASE}/${phoneNumberId}?fields=whatsapp_business_manager_messaging_limit`, { headers }).catch(
       () => null
     ),
@@ -520,6 +522,22 @@ export interface SendTemplateMessageArgs {
   messageParams?: SendTimeParams
   /** Meta's message_id of the message being replied to. */
   contextMessageId?: string
+  /** Route through Meta v26 Marketing Messages API (MM Lite) when enabled. */
+  useMmLite?: boolean
+  /** Optional Marketing Messages TTL in seconds (e.g. 43200 = 12h). */
+  ttlSeconds?: number
+}
+
+/** Detect Meta India frequency capping / rate-throttle errors (131026 / 131049). */
+export function isFrequencyCapError(message: string | null | undefined): boolean {
+  if (!message) return false
+  const lower = message.toLowerCase()
+  return (
+    lower.includes('131026') ||
+    lower.includes('131049') ||
+    lower.includes('frequency cap') ||
+    lower.includes('too many marketing')
+  )
 }
 
 /**
@@ -546,8 +564,11 @@ export async function sendTemplateMessage(
     template,
     messageParams,
     contextMessageId,
+    useMmLite,
+    ttlSeconds,
   } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const endpoint = useMmLite ? 'marketing_messages' : 'messages'
+  const url = `${META_API_BASE}/${phoneNumberId}/${endpoint}`
 
   const templatePayload: Record<string, unknown> = {
     name: templateName,
@@ -585,6 +606,12 @@ export async function sendTemplateMessage(
   }
   if (contextMessageId) {
     body.context = { message_id: contextMessageId }
+  }
+  if (useMmLite) {
+    body.product_policy = 'CLOUD_API_FALLBACK'
+    if (typeof ttlSeconds === 'number' && ttlSeconds >= 60) {
+      body.ttl = Math.round(ttlSeconds)
+    }
   }
 
   const response = await fetch(url, {

@@ -3,6 +3,7 @@ import {
   isRecipientNotAllowedError,
   isValidE164,
   normalizePhone,
+  parseContactPhoneInput,
   parseInternationalPhone,
   phoneVariants,
   phonesMatch,
@@ -179,6 +180,20 @@ describe("parseInternationalPhone", () => {
     for (const s of ["+1 (415) 555-1212", "+370 639 49836"]) {
       expect(parseInternationalPhone(s)).toBe(normalizePhone(s));
     }
+  });
+});
+
+describe("parseContactPhoneInput (India-first + international)", () => {
+  it("auto-prefixes 10-digit Indian mobile numbers (6-9) with 91", () => {
+    expect(parseContactPhoneInput("9876543210")).toBe("919876543210");
+    expect(parseContactPhoneInput("098765 43210")).toBe("919876543210");
+    expect(parseContactPhoneInput("919876543210")).toBe("919876543210");
+    expect(parseContactPhoneInput("+91 98765-43210")).toBe("919876543210");
+  });
+
+  it("preserves explicit international numbers while rejecting ambiguous non-Indian national digits", () => {
+    expect(parseContactPhoneInput("+1 (415) 555-1212")).toBe("14155551212");
+    expect(parseContactPhoneInput("4155551212")).toBeNull();
   });
 });
 

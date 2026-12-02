@@ -1,14 +1,13 @@
 {
-  "name": "wacrm-mcp",
+  "name": "flyongo-crm-mcp",
   "version": "0.1.1",
-  "mcpName": "io.github.ArnasDon/wacrm-mcp",
-  "description": "Model Context Protocol (MCP) server for wacrm — drive your self-hosted WhatsApp CRM from Claude, Cursor, and other MCP clients.",
+  "mcpName": "io.github.flyongo/flyongo-crm-mcp",
+  "description": "Model Context Protocol (MCP) server for FLYONGO WhatsApp CRM — drive your WhatsApp CRM from Claude, Cursor, and other MCP clients.",
   "license": "MIT",
-  "author": "Arnas Donauskas",
-  "homepage": "https://github.com/ArnasDon/wacrm",
+  "homepage": "https://github.com/flyongo/whatsappcrm",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ArnasDon/wacrm.git",
+    "url": "git+https://github.com/flyongo/whatsappcrm.git",
     "directory": "mcp-server"
   },
   "keywords": [

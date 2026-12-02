@@ -84,6 +84,8 @@ const TEMPLATE_BUTTON_ICONS: Record<TemplateButton["type"], LucideIcon> = {
   URL: ExternalLink,
   PHONE_NUMBER: Phone,
   COPY_CODE: Copy,
+  CATALOG: LayoutTemplate,
+  FLOW: LayoutTemplate,
 };
 
 function TemplateHeader({

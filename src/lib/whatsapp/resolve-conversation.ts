@@ -21,7 +21,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
-import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { parseContactPhoneInput } from '@/lib/whatsapp/phone-utils';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
 
@@ -48,11 +48,11 @@ export async function resolveConversationByPhone(
   // Raw integrator input: the leading `+` is required so the country
   // code is explicit — "4155551212" would otherwise be delivered to
   // Switzerland, not the US (issue #586).
-  const sanitized = parseInternationalPhone(phone);
+  const sanitized = parseContactPhoneInput(phone);
   if (!sanitized) {
     throw new SendMessageError(
       'bad_request',
-      "'to' must be an international phone number with a leading + and country code (e.g. +14155550123)",
+      "'to' must be an international number with + (e.g. +919876543210) or a 10-digit Indian mobile number",
       400
     );
   }

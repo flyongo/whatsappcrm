@@ -167,7 +167,7 @@ async function createStripeCheckoutLink(
     client_reference_id: input.booking_id,
     success_url: input.success_url || `${appUrl}/travel?paid=${input.booking_ref}`,
     cancel_url: input.cancel_url || `${appUrl}/travel?cancelled=${input.booking_ref}`,
-    'line_items[0][price_data][currency]': (input.currency || 'USD').toLowerCase(),
+    'line_items[0][price_data][currency]': (input.currency || 'INR').toLowerCase(),
     'line_items[0][price_data][product_data][name]': input.description.slice(0, 120),
     'line_items[0][price_data][unit_amount]': String(
       Math.max(50, Math.round(input.amount * 100)),

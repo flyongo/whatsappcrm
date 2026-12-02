@@ -1,5 +1,5 @@
 /**
- * Meta WhatsApp Business Calling API (Graph API v25.0)
+ * Meta WhatsApp Business Calling API (Graph API v27.0)
  *
  * Implements permission checks, permission-request messages, calling settings
  * (status, icon visibility, business hours), outbound call initiation, and

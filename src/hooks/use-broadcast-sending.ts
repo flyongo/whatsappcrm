@@ -358,7 +358,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           account_id: accountId,
           name: payload.name,
           template_name: payload.template.name,
-          template_language: payload.template.language ?? 'en_US',
+          template_language: payload.template.language ?? 'en',
           template_variables: payload.variables,
           media_header_url: resolvedMediaHeaderUrl,
           send_settings: payload.sendSettings ?? {

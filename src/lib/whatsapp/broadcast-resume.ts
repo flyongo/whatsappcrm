@@ -157,7 +157,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, template_name, template_language, media_header_url, send_settings')
+    .select('id, template_name, template_language, media_header_url, send_settings, use_mm_lite_api, ttl_seconds')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -290,6 +290,12 @@ export async function planBroadcastResume(
       ? broadcast.media_header_url.trim()
       : undefined;
 
+  const isMarketing = (resolvedTemplate.row?.category ?? 'Marketing') === 'Marketing';
+  const useMmLite = Boolean(
+    (broadcast.use_mm_lite_api || (config as { use_mm_lite_api?: boolean }).use_mm_lite_api) &&
+      isMarketing,
+  );
+
   const plan: BroadcastPlan = {
     broadcastId,
     templateName: broadcast.template_name,
@@ -298,6 +304,8 @@ export async function planBroadcastResume(
     accessToken: decrypt(config.access_token),
     templateRow: resolvedTemplate.row,
     throttleMs: typeof sendSettings.throttle_ms === 'number' ? sendSettings.throttle_ms : 150,
+    useMmLite,
+    ttlSeconds: typeof broadcast.ttl_seconds === 'number' ? broadcast.ttl_seconds : undefined,
     planned: slice.map((row) => {
       const c = joinedContact(row);
       const rvars = row.recipient_vars ?? {};

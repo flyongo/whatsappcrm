@@ -78,7 +78,7 @@ describe('parseBroadcastCsv', () => {
   // not silently dropped, so a whole-file export from a spreadsheet that
   // stripped the `+` is visible to the user before anything is sent
   // (issue #586).
-  it('rejects rows without a leading + and reports them as invalid', () => {
+  it('accepts 10-digit Indian mobiles (auto +91) while rejecting non-Indian national numbers without +', () => {
     const result = parseBroadcastCsv(
       `phone,name
 4155551212,National US
@@ -89,8 +89,11 @@ describe('parseBroadcastCsv', () => {
     expect(result).toEqual({
       ok: true,
       duplicates: 0,
-      invalid: 2,
-      contacts: [{ phone: '+14155551212', name: 'Ada' }],
+      invalid: 1,
+      contacts: [
+        { phone: '+14155551212', name: 'Ada' },
+        { phone: '9876543210', name: 'National IN' },
+      ],
     });
   });
 

@@ -1,12 +1,11 @@
-# wacrm MCP server
+# FLYONGO CRM MCP server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for
-**[wacrm](https://github.com/ArnasDon/wacrm)** — the self-hostable
-WhatsApp CRM. It lets MCP clients (Claude Desktop, Claude Code, Cursor,
+**[FLYONGO WhatsApp CRM](https://github.com/flyongo/whatsappcrm)** — your Indian Travel & WhatsApp Business Platform CRM. It lets MCP clients (Claude Desktop, Claude Code, Cursor,
 and others) drive your CRM in natural language:
 
 > "How many conversations are still open?"
-> "Find the contact for +1 415 555 0123 and show the last few messages."
+> "Find the contact for +91 98765 43210 and show the last few messages."
 > "Draft and send an order-update template to Jane."
 
 It's a thin wrapper over wacrm's public [`/api/v1`](../docs/public-api.md)

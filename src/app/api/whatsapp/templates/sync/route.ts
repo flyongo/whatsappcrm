@@ -33,6 +33,10 @@ interface MetaButton {
   url?: string
   phone_number?: string
   example?: string[] | string
+  flow_id?: string
+  flow_name?: string
+  flow_action?: string
+  navigate_screen?: string
 }
 
 interface MetaTemplateComponent {
@@ -62,6 +66,8 @@ interface MetaTemplate {
   category: string
   components?: MetaTemplateComponent[]
   quality_score?: { score?: string } | string
+  parameter_format?: string
+  rejected_reason?: string
 }
 
 function normalizeCategory(
@@ -115,7 +121,18 @@ function parseButtons(metaButtons: MetaButton[] | undefined): TemplateButton[] {
           example: Array.isArray(b.example) ? b.example[0] ?? '' : b.example ?? '',
         })
         break
-      // OTP, FLOW, etc — out of scope for v1; drop silently.
+      case 'CATALOG':
+        out.push({ type: 'CATALOG', text: b.text || 'View catalog' })
+        break
+      case 'FLOW':
+        out.push({
+          type: 'FLOW',
+          text: b.text,
+          ...(b.flow_id ? { flow_id: b.flow_id } : {}),
+          ...(b.flow_name ? { flow_name: b.flow_name } : {}),
+        })
+        break
+      // OTP variants — drop safely if unsupported.
     }
   }
   return out
@@ -178,7 +195,7 @@ export async function POST() {
     const metaTemplates: MetaTemplate[] = []
     let nextUrl:
       | string
-      | null = `${META_API_BASE}/${config.waba_id}/message_templates?limit=100&fields=id,name,language,status,category,components,quality_score`
+      | null = `${META_API_BASE}/${config.waba_id}/message_templates?limit=100&fields=id,name,language,status,category,components,quality_score,parameter_format,rejected_reason`
     const PAGE_CAP = 20
     let pageCount = 0
 
@@ -268,10 +285,19 @@ export async function POST() {
         buttons: parsedButtons.length ? parsedButtons : null,
         carousel_cards: carouselCards,
         limited_time_offer: limitedTimeOffer,
+        template_format: carouselCards?.length
+          ? 'CAROUSEL'
+          : parsedButtons.some((b) => b.type === 'CATALOG')
+            ? 'CATALOG'
+            : (t.components ?? []).some((c) => c.type === 'CALL_PERMISSION_REQUEST')
+              ? 'CALL_PERMISSION_REQUEST'
+              : 'DEFAULT',
         sample_values: sampleValues,
         status: normalizeStatus(t.status),
         meta_template_id: t.id,
         quality_score: normalizeQualityScore(t.quality_score),
+        parameter_format: t.parameter_format?.toUpperCase() === 'NAMED' ? 'NAMED' : 'POSITIONAL',
+        ...(t.rejected_reason ? { rejection_reason: t.rejected_reason } : {}),
         updated_at: new Date().toISOString(),
       }
 

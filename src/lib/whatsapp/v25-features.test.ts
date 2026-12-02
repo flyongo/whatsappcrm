@@ -23,9 +23,9 @@ import type { MessageTemplate } from '@/types'
 import type { TravelBooking } from '@/lib/travel/types'
 
 describe('WhatsApp v25 API, opt-out, interactive CTA & template extensions', () => {
-  it('uses Graph API v25.0', () => {
-    expect(META_API_VERSION).toBe('v25.0')
-    expect(META_API_BASE).toBe('https://graph.facebook.com/v25.0')
+  it('uses Graph API v27.0', () => {
+    expect(META_API_VERSION).toBe('v27.0')
+    expect(META_API_BASE).toBe('https://graph.facebook.com/v27.0')
   })
 
   it('detects STOP / START opt-out and opt-in keywords accurately', () => {

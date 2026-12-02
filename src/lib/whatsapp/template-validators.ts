@@ -18,6 +18,7 @@
 import type {
   MessageTemplate,
   TemplateButton,
+  TemplateCarouselCard,
   TemplateSampleValues,
 } from '@/types';
 import { getT } from '@/lib/i18n/translate';
@@ -33,6 +34,7 @@ export const TEMPLATE_LIMITS = {
   maxUrlButtons: 2,
   maxPhoneButtons: 1,
   maxCopyCodeButtons: 1,
+  maxCarouselCards: 10,
   /** Meta: lowercase a-z, digits, underscore. Up to 512 chars. */
   nameRegex: /^[a-z0-9_]{1,512}$/,
 } as const;
@@ -41,6 +43,9 @@ export interface TemplatePayload {
   name: string;
   category: MessageTemplate['category'];
   language: string;
+  parameter_format?: 'POSITIONAL' | 'NAMED';
+  template_format?: MessageTemplate['template_format'];
+  catalog_id?: string | null;
   header_type?: MessageTemplate['header_type'];
   header_content?: string;
   header_media_url?: string;
@@ -48,6 +53,7 @@ export interface TemplatePayload {
   body_text: string;
   footer_text?: string;
   buttons?: TemplateButton[];
+  carousel_cards?: TemplateCarouselCard[];
   sample_values?: TemplateSampleValues;
 }
 
@@ -206,6 +212,8 @@ function countButtonsByType(
     URL: 0,
     PHONE_NUMBER: 0,
     COPY_CODE: 0,
+    CATALOG: 0,
+    FLOW: 0,
   };
   for (const b of buttons) counts[b.type]++;
   return counts;
@@ -310,6 +318,13 @@ export function validateButtons(buttons: TemplateButton[] | undefined): void {
           throw new Error(
             t('copyCodeButtonMissingExample', { n: i + 1 }),
           );
+        }
+        break;
+      case 'CATALOG':
+        break;
+      case 'FLOW':
+        if (!b.text?.trim()) {
+          throw new Error(t('buttonMissingText', { n: i + 1 }));
         }
         break;
     }

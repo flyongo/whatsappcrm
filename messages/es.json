@@ -626,7 +626,7 @@
       "namePlaceholder": "María Pérez",
       "phoneLabel": "Número de teléfono",
       "phonePlaceholder": "+1234567890",
-      "phoneHint": "Incluye el código de país, p. ej. +52 para México",
+      "phoneHint": "Incluye el código de país (ej. +91 India) o ingresa un móvil indio de 10 dígitos",
       "emailLabel": "Correo electrónico",
       "emailPlaceholder": "maria@example.com",
       "companyLabel": "Empresa",
@@ -1937,7 +1937,7 @@
       "btnLabelPlaceholder": "Texto del botón",
       "urlPlaceholder": "https://example.com/path o con sufijo {{1}}",
       "urlSamplePlaceholder": "Valor de ejemplo para {{1}} (obligatorio cuando la URL tiene una variable)",
-      "phonePlaceholder": "+15551234567",
+      "phonePlaceholder": "+919876543210",
       "codePlaceholder": "Código de ejemplo (p. ej. VERANO20)",
       "cancel": "Cancelar",
       "saving": "Guardando…",
@@ -2093,7 +2093,7 @@
       "wabaSubscribed": "La cuenta de WhatsApp Business está suscrita a esta app: los webhooks entrantes pueden entregarse.",
       "wabaNotSubscribed": "La cuenta de WhatsApp Business no está suscrita a esta app, así que Meta no entregará webhooks entrantes. Vuelve a ingresar el token de acceso y guarda de nuevo para suscribirla.",
       "callingSaved": "Configuración de llamadas WhatsApp actualizada",
-      "callingTitle": "API de Llamadas WhatsApp Business (v25.0)",
+      "callingTitle": "API de Llamadas de WhatsApp Business (v27.0)",
       "callingDesc": "Activa llamadas de voz WebRTC, visibilidad del botón e historial horario (IST).",
       "callingLoading": "Cargando configuración de llamadas...",
       "callingEnableLabel": "Activar API de Llamadas WhatsApp",
@@ -2101,7 +2101,10 @@
       "callingHoursLabel": "Horario comercial de llamadas (Lun–Sáb, IST)",
       "callingOpenTime": "Hora apertura (HHMM, ej. 0930)",
       "callingCloseTime": "Hora cierre (HHMM, ej. 2030)",
-      "callingSave": "Guardar llamadas"
+      "callingSave": "Guardar llamadas",
+      "mmLiteTitle": "Marketing Messages API (MM Lite v27.0)",
+      "mmLiteDesc": "Enruta difusiones de marketing por /marketing_messages v27 de Meta con optimización y respaldo Cloud API.",
+      "mmLiteSaveFailed": "No se pudo actualizar la configuración MM Lite API"
     },
     "sections": {
       "overview": "Resumen",

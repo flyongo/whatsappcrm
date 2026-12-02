@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   normalizePhone,
-  parseInternationalPhone,
+  parseContactPhoneInput,
   phonesMatch,
   phoneVariants,
 } from "@/lib/whatsapp/phone-utils";
@@ -107,7 +107,7 @@ export function dedupeByPhone<T extends { phone: string }>(
   let invalid = 0;
 
   for (const row of rows) {
-    const key = parseInternationalPhone(row.phone);
+    const key = parseContactPhoneInput(row.phone);
     if (!key) {
       invalid++;
       continue;

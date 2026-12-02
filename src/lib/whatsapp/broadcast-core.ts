@@ -18,10 +18,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
+import { sendTemplateMessage, isFrequencyCapError } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import {
-  parseInternationalPhone,
+  parseContactPhoneInput,
   phoneVariants,
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
@@ -80,6 +80,10 @@ export interface BroadcastPlan {
   rejected: number;
   /** Optional pacing delay between sends (ms) to respect Meta throughput tiers. */
   throttleMs?: number;
+  /** Route Marketing sends via Meta v26 Marketing Messages (MM Lite) API. */
+  useMmLite?: boolean;
+  /** Optional Marketing Message TTL in seconds. */
+  ttlSeconds?: number;
 }
 
 export interface CreatedBroadcastPlan extends BroadcastPlan {
@@ -162,7 +166,7 @@ export async function createBroadcast(
   let rejected = 0;
   for (const r of recipients) {
     const to = typeof r.to === 'string' ? r.to : '';
-    const sanitized = parseInternationalPhone(to);
+    const sanitized = parseContactPhoneInput(to);
     if (!sanitized) {
       rejected++;
       continue;
@@ -277,6 +281,8 @@ export async function deliverBroadcast(
   plan: BroadcastPlan
 ): Promise<void> {
   const sentContactIds: string[] = [];
+  let freqCapSkips = 0;
+
   for (let i = 0; i < plan.planned.length; i++) {
     const recipient = plan.planned[i];
     const variants = recipient.phone
@@ -298,6 +304,8 @@ export async function deliverBroadcast(
           template: plan.templateRow ?? undefined,
           params: recipient.params,
           messageParams: recipient.messageParams,
+          useMmLite: plan.useMmLite,
+          ttlSeconds: plan.ttlSeconds,
         });
         sentMessageId = result.messageId;
         lastError = null;
@@ -322,6 +330,7 @@ export async function deliverBroadcast(
         .eq('id', recipient.recipientRowId);
       if (recipient.contactId) sentContactIds.push(recipient.contactId);
     } else {
+      if (isFrequencyCapError(lastError)) freqCapSkips++;
       await db
         .from('broadcast_recipients')
         .update({
@@ -334,6 +343,13 @@ export async function deliverBroadcast(
     if (plan.throttleMs && plan.throttleMs > 0 && i + 1 < plan.planned.length) {
       await new Promise((r) => setTimeout(r, Math.min(plan.throttleMs!, 5000)));
     }
+  }
+
+  if (freqCapSkips > 0) {
+    await db
+      .from('broadcasts')
+      .update({ frequency_cap_skipped_count: freqCapSkips })
+      .eq('id', plan.broadcastId);
   }
 
   if (sentContactIds.length > 0) {

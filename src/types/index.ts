@@ -343,6 +343,17 @@ export interface WhatsAppConfig {
    * inbound attachments expire. Migration 039.
    */
   mirror_inbound_media?: boolean;
+  calling_quality_rating?: string | null;
+  use_mm_lite_api?: boolean;
+  display_name_status?: string | null;
+  waba_health_events?: Array<{
+    field: string;
+    event?: string;
+    summary: string;
+    severity?: 'info' | 'warning' | 'critical';
+    occurred_at: string;
+  }>;
+  last_v27_webhook_at?: string | null;
 }
 
 // Raw Meta status enum. We persist this verbatim from Meta (sync + webhook)
@@ -363,7 +374,16 @@ export type TemplateButton =
   | { type: 'QUICK_REPLY'; text: string }
   | { type: 'URL'; text: string; url: string; example?: string }
   | { type: 'PHONE_NUMBER'; text: string; phone_number: string }
-  | { type: 'COPY_CODE'; text: string; example: string };
+  | { type: 'COPY_CODE'; text: string; example: string }
+  | { type: 'CATALOG'; text: string }
+  | {
+      type: 'FLOW';
+      text: string;
+      flow_id?: string;
+      flow_name?: string;
+      flow_action?: 'navigate' | 'data_exchange';
+      navigate_screen?: string;
+    };
 
 export interface TemplateSampleValues {
   body?: string[];
@@ -403,6 +423,12 @@ export interface MessageTemplate {
   meta_template_id?: string;
   rejection_reason?: string;
   quality_score?: 'GREEN' | 'YELLOW' | 'RED';
+  parameter_format?: 'POSITIONAL' | 'NAMED';
+  template_format?: 'DEFAULT' | 'CATALOG' | 'CALL_PERMISSION_REQUEST' | 'CAROUSEL';
+  catalog_id?: string | null;
+  previous_category?: string | null;
+  ai_review_score?: number | null;
+  ai_review_report?: Record<string, unknown> | null;
   submission_error?: string;
   last_submitted_at?: string;
   created_at: string;
@@ -488,6 +514,9 @@ export interface Broadcast {
   retarget_segment?: string | null;
   conversions_count?: number;
   conversion_revenue?: number;
+  use_mm_lite_api?: boolean;
+  ttl_seconds?: number | null;
+  frequency_cap_skipped_count?: number;
   created_at: string;
 }
 

@@ -626,7 +626,7 @@
       "namePlaceholder": "Maria Silva",
       "phoneLabel": "Número de telefone",
       "phonePlaceholder": "+5511999990000",
-      "phoneHint": "Inclua o código do país, ex.: +55 para o Brasil",
+      "phoneHint": "Inclua o DDI (ex: +91 Índia) ou digite um celular indiano de 10 dígitos",
       "emailLabel": "E-mail",
       "emailPlaceholder": "maria@example.com",
       "companyLabel": "Empresa",
@@ -1937,7 +1937,7 @@
       "btnLabelPlaceholder": "Rótulo do botão",
       "urlPlaceholder": "https://example.com/path ou com sufixo {{1}}",
       "urlSamplePlaceholder": "Valor de exemplo para {{1}} (obrigatório quando a URL tem uma variável)",
-      "phonePlaceholder": "+5511999990000",
+      "phonePlaceholder": "+919876543210",
       "codePlaceholder": "Código de exemplo (ex.: VERAO20)",
       "cancel": "Cancelar",
       "saving": "Salvando…",
@@ -2093,7 +2093,7 @@
       "wabaSubscribed": "A conta do WhatsApp Business está inscrita neste app — os webhooks de entrada podem ser entregues.",
       "wabaNotSubscribed": "A conta do WhatsApp Business não está inscrita neste app, então a Meta não entregará webhooks de entrada. Informe novamente o token de acesso e salve de novo para inscrevê-la.",
       "callingSaved": "Configurações de chamadas WhatsApp atualizadas",
-      "callingTitle": "API de Chamadas WhatsApp Business (v25.0)",
+      "callingTitle": "API de Chamadas do WhatsApp Business (v27.0)",
       "callingDesc": "Ative chamadas de voz WebRTC, visibilidade do ícone e horário comercial (IST).",
       "callingLoading": "Carregando configurações da Meta...",
       "callingEnableLabel": "Ativar API de Chamadas WhatsApp",
@@ -2101,7 +2101,10 @@
       "callingHoursLabel": "Aplicar horário comercial (Seg–Sáb, IST)",
       "callingOpenTime": "Abertura (HHMM, ex.: 0930)",
       "callingCloseTime": "Fechamento (HHMM, ex.: 2030)",
-      "callingSave": "Salvar chamadas"
+      "callingSave": "Salvar chamadas",
+      "mmLiteTitle": "Marketing Messages API (MM Lite v27.0)",
+      "mmLiteDesc": "Envie campanhas pelo endpoint /marketing_messages da Meta com otimização e fallback na Cloud API.",
+      "mmLiteSaveFailed": "Não foi possível atualizar a configuração MM Lite API"
     },
     "sections": {
       "overview": "Visão geral",

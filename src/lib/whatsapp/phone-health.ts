@@ -8,6 +8,7 @@ export interface PhoneHealth {
   state: 'connected' | 'disconnected' | 'unavailable'
   displayPhoneNumber: string | null
   quality: QualityRating
+  callingQuality?: QualityRating
   limit: MessagingLimit | null
 }
 

@@ -86,6 +86,37 @@ export function parseInternationalPhone(raw: string | null | undefined): string 
 }
 
 /**
+ * India-first contact phone parser:
+ *  - Accepts any valid explicit international number with `+` (`+91 98765 43210`, `+1 415...`).
+ *  - Auto-prefixes Indian 10-digit mobile numbers starting with `[6-9]` (with optional
+ *    leading `0` or bare `91` + `[6-9]\d{9}`) to canonical WhatsApp `91XXXXXXXXXX`.
+ *  - Still rejects ambiguous foreign national numbers without `+` (e.g. `"4155551212"`).
+ */
+export function parseContactPhoneInput(
+  raw: string | null | undefined,
+): string | null {
+  if (!raw) return null
+  const explicit = parseInternationalPhone(raw)
+  if (explicit) return explicit
+
+  const digitsOnly = raw.trim().replace(/[\s().-]/g, '')
+  if (!/^\d+$/.test(digitsOnly)) return null
+
+  const strippedZero =
+    digitsOnly.length === 11 && digitsOnly.startsWith('0')
+      ? digitsOnly.slice(1)
+      : digitsOnly
+
+  if (/^[6-9]\d{9}$/.test(strippedZero)) {
+    return `91${strippedZero}`
+  }
+  if (/^91[6-9]\d{9}$/.test(strippedZero)) {
+    return strippedZero
+  }
+  return null
+}
+
+/**
  * Generate plausible phone number variants for retry when Meta's
  * sandbox rejects a number with error #131030 ("not in allowed list").
  *

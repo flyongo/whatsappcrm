@@ -18,6 +18,7 @@ function reply(body: PhoneHealth) {
 const EMPTY: Omit<PhoneHealth, 'state'> = {
   displayPhoneNumber: null,
   quality: 'UNKNOWN',
+  callingQuality: 'UNKNOWN',
   limit: null,
 }
 
@@ -47,6 +48,7 @@ export async function GET() {
         state: 'connected',
         displayPhoneNumber: info.display_phone_number ?? null,
         quality: parseQualityRating(info.quality_rating),
+        callingQuality: parseQualityRating(info.calling_quality_rating),
         limit: parseMessagingLimit(info.whatsapp_business_manager_messaging_limit),
       })
     } catch (err) {

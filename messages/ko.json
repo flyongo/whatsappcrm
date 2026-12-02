@@ -626,7 +626,7 @@
       "namePlaceholder": "홍길동",
       "phoneLabel": "전화번호",
       "phonePlaceholder": "+1234567890",
-      "phoneHint": "국가 코드를 포함하세요. 예: 미국은 +1",
+      "phoneHint": "국가 코드(+91 등)를 포함하거나 인도 10자리 휴대폰 번호를 입력하세요",
       "emailLabel": "이메일",
       "emailPlaceholder": "jane@example.com",
       "companyLabel": "회사",
@@ -1937,7 +1937,7 @@
       "btnLabelPlaceholder": "버튼 라벨",
       "urlPlaceholder": "https://example.com/path 또는 {{1}} 접미사 포함",
       "urlSamplePlaceholder": "{{1}}의 예시 값 (URL에 변수가 있을 때 필요)",
-      "phonePlaceholder": "+15551234567",
+      "phonePlaceholder": "+919876543210",
       "codePlaceholder": "예시 코드 (예: SUMMER20)",
       "cancel": "취소",
       "saving": "저장 중…",
@@ -2093,7 +2093,7 @@
       "wabaSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있어 수신 웹훅을 받을 수 있습니다.",
       "wabaNotSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있지 않아 Meta가 수신 웹훅을 전달하지 않습니다. 액세스 토큰을 다시 입력하고 저장해 구독하세요.",
       "callingSaved": "WhatsApp 통화 API 설정이 저장되었습니다",
-      "callingTitle": "WhatsApp Business 통화 API (v25.0)",
+      "callingTitle": "WhatsApp 비즈니스 통화 API (v27.0)",
       "callingDesc": "WebRTC 음성 통화, 통화 아이콘 표시 및 운영 시간(IST)을 설정합니다.",
       "callingLoading": "Meta에서 통화 설정을 불러오는 중...",
       "callingEnableLabel": "WhatsApp 통화 API 사용",
@@ -2101,7 +2101,10 @@
       "callingHoursLabel": "통화 운영 시간 적용 (월–토, IST)",
       "callingOpenTime": "시작 시간 (HHMM, 예: 0930)",
       "callingCloseTime": "종료 시간 (HHMM, 예: 2030)",
-      "callingSave": "통화 설정 저장"
+      "callingSave": "통화 설정 저장",
+      "mmLiteTitle": "Marketing Messages API (MM Lite v27.0)",
+      "mmLiteDesc": "Meta v27 /marketing_messages 경로와 Cloud API 폴백으로 마케팅 발송 최적화",
+      "mmLiteSaveFailed": "MM Lite API 설정 저장 실패"
     },
     "sections": {
       "overview": "개요",
