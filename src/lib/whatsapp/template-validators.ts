@@ -55,6 +55,7 @@ export interface TemplatePayload {
   buttons?: TemplateButton[];
   carousel_cards?: TemplateCarouselCard[];
   sample_values?: TemplateSampleValues;
+  ttl_seconds?: number | null;
 }
 
 export function validateTemplateName(name: string): void {

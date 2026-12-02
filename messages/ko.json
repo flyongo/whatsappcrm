@@ -42,7 +42,9 @@
     "menuProfile": "프로필",
     "menuSettings": "설정",
     "menuSignOut": "로그아웃",
-    "travelDesk": "여행 데스크"
+    "travelDesk": "여행 데스크",
+    "adsManager": "광고 관리자",
+    "analytics": "분석"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -60,7 +62,9 @@
     "menuProfile": "프로필",
     "menuSettings": "설정",
     "menuSignOut": "로그아웃",
-    "travelDesk": "여행 데스크"
+    "travelDesk": "여행 데스크",
+    "adsManager": "광고 관리자",
+    "analytics": "분석"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -1675,6 +1679,18 @@
         "negotiate_fare": {
           "label": "네트 운임 협상",
           "blurb": "Travelogy Net 및 활성 Net API에서 최저 운임을 비교합니다"
+        },
+        "delay": {
+          "label": "지연 설정 (PRO)",
+          "blurb": "다음 노드 전 지정 시간 대기"
+        },
+        "set_attribute": {
+          "label": "속성 설정",
+          "blurb": "연락처 필드 또는 속성 업데이트"
+        },
+        "meta_capi": {
+          "label": "Meta CAPI 이벤트",
+          "blurb": "Meta 광고에 전환 이벤트 전송"
         }
       }
     },
@@ -2119,7 +2135,9 @@
       "inbox": "인박스",
       "members": "팀원",
       "api": "API 키",
-      "connectors": "커넥터"
+      "connectors": "커넥터",
+      "optin": "수신 동의 및 DND",
+      "billing": "캠페인 및 WA Pay"
     },
     "groups": {
       "account": "계정",

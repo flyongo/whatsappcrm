@@ -37,7 +37,10 @@ import {
   RotateCcw,
   Repeat,
   CalendarClock,
+  MousePointerClick,
+  Link2,
 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import {
   getBroadcastStatus,
@@ -577,7 +580,27 @@ export default function BroadcastDetailPage() {
         />
       </div>
 
-      <FunnelChart steps={funnelSteps} />
+      {/* Funnel & Click Tracking (PRO) */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <FunnelChart steps={funnelSteps} />
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+              <MousePointerClick className="h-4 w-4 text-primary" />
+              Click Tracking (PRO)
+            </h3>
+            <span className="text-lg font-bold text-primary">
+              {(broadcast.clicks_count ?? 0).toLocaleString()} clicks
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Generate a tracked short URL for CTA buttons or carousel cards so clicks attribute back to this campaign.
+          </p>
+          <TrackedLinkCreator broadcastId={broadcastId} />
+        </div>
+      </div>
 
       {/* Recipients Table */}
       <div className="rounded-xl border border-border bg-card">
@@ -708,6 +731,57 @@ export default function BroadcastDetailPage() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function TrackedLinkCreator({ broadcastId }: { broadcastId: string }) {
+  const [urlInput, setUrlInput] = useState('https://flyongo.com');
+  const [creating, setCreating] = useState(false);
+  const [shortUrl, setShortUrl] = useState<string | null>(null);
+
+  async function handleCreate() {
+    if (!urlInput.trim()) return;
+    setCreating(true);
+    try {
+      const res = await fetch('/api/tracked-links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_url: urlInput.trim(), broadcast_id: broadcastId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Failed to create tracked link');
+        return;
+      }
+      const built = `${window.location.origin}/r/${data.link.short_code}`;
+      setShortUrl(built);
+      await navigator.clipboard?.writeText(built).catch(() => undefined);
+      toast.success('Tracked URL created & copied!');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-1.5">
+        <Input
+          value={urlInput}
+          onChange={(e) => setUrlInput(e.target.value)}
+          placeholder="https://flyongo.com/offer"
+          className="h-8 text-xs"
+        />
+        <Button type="button" size="sm" className="h-8 text-xs shrink-0" onClick={() => void handleCreate()} disabled={creating}>
+          {creating ? <Loader2 className="size-3.5 animate-spin" /> : <Link2 className="mr-1 size-3.5" />}
+          Create
+        </Button>
+      </div>
+      {shortUrl && (
+        <p className="truncate rounded bg-muted px-2 py-1 text-[11px] font-mono text-primary">
+          {shortUrl}
+        </p>
+      )}
     </div>
   );
 }

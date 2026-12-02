@@ -15,6 +15,13 @@ export type CrmConnectorProvider =
   | 'airtable'
   | 'shopify'
   | 'woocommerce'
+  | 'opencart'
+  | 'payu'
+  | 'clevertap'
+  | 'webengage'
+  | 'moengage'
+  | 'leadsquared'
+  | 'callkaro_ai'
   | 'n8n'
   | 'zapier'
   | 'make'
@@ -163,6 +170,99 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
     secretFields: [
       { key: 'consumer_key', label: 'Consumer Key', placeholder: 'ck_...', required: true },
       { key: 'consumer_secret', label: 'Consumer Secret', placeholder: 'cs_...', required: true },
+    ],
+  },
+  {
+    provider: 'opencart',
+    category: 'ecommerce',
+    label: 'OpenCart Store',
+    openSource: true,
+    description: 'Sync OpenCart order status & WhatsApp abandoned-cart reminders.',
+    configFields: [
+      { key: 'store_url', label: 'OpenCart Store URL', placeholder: 'https://store.example.in', required: true },
+    ],
+    secretFields: [
+      { key: 'api_key', label: 'REST API Key', placeholder: 'oc_api_...', required: true },
+    ],
+  },
+  {
+    provider: 'payu',
+    category: 'ecommerce',
+    label: 'PayU India Payments',
+    description: 'Accept UPI, cards & netbanking via PayU India inside WhatsApp flows.',
+    defaultBaseUrl: 'https://info.payu.in',
+    configFields: [
+      { key: 'merchant_key', label: 'Merchant Key', placeholder: 'gtKFFx', required: true },
+    ],
+    secretFields: [
+      { key: 'merchant_salt', label: 'Merchant Salt', placeholder: 'salt_...', required: true },
+    ],
+  },
+  {
+    provider: 'leadsquared',
+    category: 'crm',
+    label: 'LeadSquared CRM',
+    description: 'Two-way sync of Indian high-intent WhatsApp leads & activity scores into LeadSquared.',
+    defaultBaseUrl: 'https://api-in21.leadsquared.com/v2',
+    configFields: [
+      { key: 'base_url', label: 'API Host', placeholder: 'https://api-in21.leadsquared.com/v2' },
+      { key: 'access_key', label: 'Access Key', placeholder: 'u$...', required: true },
+    ],
+    secretFields: [
+      { key: 'secret_key', label: 'Secret Key', placeholder: 'lsq_secret...', required: true },
+    ],
+  },
+  {
+    provider: 'clevertap',
+    category: 'crm',
+    label: 'CleverTap',
+    description: 'Trigger event-driven WhatsApp journeys from CleverTap mobile & web funnels.',
+    defaultBaseUrl: 'https://in1.api.clevertap.com/1',
+    configFields: [
+      { key: 'base_url', label: 'Region Endpoint', placeholder: 'https://in1.api.clevertap.com/1' },
+      { key: 'account_id', label: 'CleverTap Account ID', placeholder: 'W9R-...', required: true },
+    ],
+    secretFields: [
+      { key: 'passcode', label: 'Account Passcode', placeholder: 'ct_passcode', required: true },
+    ],
+  },
+  {
+    provider: 'webengage',
+    category: 'crm',
+    label: 'WebEngage',
+    description: 'Connect WebEngage retention journeys directly to WhatsApp Cloud templates.',
+    defaultBaseUrl: 'https://api.webengage.com/v1',
+    configFields: [
+      { key: 'license_code', label: 'License Code', placeholder: 'in~~...', required: true },
+    ],
+    secretFields: [
+      { key: 'api_key', label: 'API Key', placeholder: 'we_api_...', required: true },
+    ],
+  },
+  {
+    provider: 'moengage',
+    category: 'crm',
+    label: 'MoEngage',
+    description: 'Power omnichannel Indian lifecycle campaigns via MoEngage + WhatsApp.',
+    defaultBaseUrl: 'https://api-03.moengage.com',
+    configFields: [
+      { key: 'workspace_id', label: 'Workspace ID', placeholder: 'APP_ID', required: true },
+    ],
+    secretFields: [
+      { key: 'api_key', label: 'Data API Secret', placeholder: 'moe_secret', required: true },
+    ],
+  },
+  {
+    provider: 'callkaro_ai',
+    category: 'automation',
+    label: 'CallKaro AI Voice Agents',
+    description: 'Combine outbound/inbound AI Voice Calls with automated WhatsApp follow-ups.',
+    defaultBaseUrl: 'https://api.callkaro.ai/v1',
+    configFields: [
+      { key: 'agent_id', label: 'CallKaro Voice Agent ID', placeholder: 'ck_agent_...' },
+    ],
+    secretFields: [
+      { key: 'api_key', label: 'CallKaro API Key', placeholder: 'ck_...', required: true },
     ],
   },
 

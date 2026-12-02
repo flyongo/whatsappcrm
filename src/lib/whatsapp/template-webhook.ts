@@ -174,13 +174,55 @@ async function handleCategoryUpdate(
   const prevCat = normalizeCategoryFromMeta(value.previous_category)
   if (prevCat) update.previous_category = prevCat
 
-  const { error } = await supabase
+  const { data: updatedRows, error } = await supabase
     .from('message_templates')
     .update(update)
     .eq('meta_template_id', metaTemplateId)
+    .select('id, account_id, name')
 
   if (error) {
     console.warn('[template-webhook] category update failed:', error.message)
+    return
+  }
+
+  // Auto-pause / auto-resume scheduled campaigns on Utility <-> Marketing reclassification
+  for (const row of (updatedRows ?? []) as Array<{ id: string; account_id: string; name: string }>) {
+    try {
+      const { data: acct } = await supabase
+        .from('accounts')
+        .select('campaign_settings')
+        .eq('id', row.account_id)
+        .maybeSingle()
+      const settings = (acct?.campaign_settings ?? {}) as {
+        auto_pause_on_utility_to_marketing?: boolean
+        auto_resume_on_marketing_to_utility?: boolean
+      }
+      if (prevCat === 'Utility' && nextCategory === 'Marketing' && settings.auto_pause_on_utility_to_marketing !== false) {
+        await supabase
+          .from('broadcasts')
+          .update({
+            status: 'draft',
+            paused_reason: 'Auto-paused: Meta reclassified template from Utility to Marketing',
+          })
+          .eq('account_id', row.account_id)
+          .eq('template_name', row.name)
+          .eq('status', 'scheduled')
+      } else if (prevCat === 'Marketing' && nextCategory === 'Utility' && settings.auto_resume_on_marketing_to_utility !== false) {
+        await supabase
+          .from('broadcasts')
+          .update({
+            status: 'scheduled',
+            paused_reason: null,
+          })
+          .eq('account_id', row.account_id)
+          .eq('template_name', row.name)
+          .eq('status', 'draft')
+          .not('paused_reason', 'is', null)
+          .not('scheduled_at', 'is', null)
+      }
+    } catch (campaignErr) {
+      console.warn('[template-webhook] auto-pause/resume skipped:', campaignErr)
+    }
   }
 }
 

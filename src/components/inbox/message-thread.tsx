@@ -64,6 +64,7 @@ import {
   templateNamesInMessages,
 } from "@/lib/whatsapp/template-message-view";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
+import { maskPhoneNumber } from "@/lib/settings/workspace-settings";
 import { resolveAssignmentResult } from "@/lib/inbox/assignment";
 import {
   businessReactionOn,
@@ -195,7 +196,7 @@ export function MessageThread({
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
 
-  const { user, accountId, accountRole } = useAuth();
+  const { user, accountId, accountRole, maskPhones } = useAuth();
   const canCall = accountRole ? canSendMessages(accountRole) : false;
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
@@ -994,7 +995,10 @@ export function MessageThread({
     );
   }
 
-  const displayName = contact.name || contactHandle(contact);
+  const safeHandle = contact.phone
+    ? maskPhoneNumber(contact.phone, maskPhones)
+    : contactHandle(contact);
+  const displayName = contact.name || safeHandle;
   const messageGroups = groupMessagesByDate(messages);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
@@ -1037,7 +1041,7 @@ export function MessageThread({
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
             <p className="truncate text-xs text-muted-foreground">
-              {contactHandle(contact)}
+              {safeHandle}
             </p>
           </div>
           {/* Session timer badge — hidden on the narrowest phones so

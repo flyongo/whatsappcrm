@@ -359,6 +359,9 @@ function sanitizeTemplateName(raw: string): string {
   return (clean || 'flyongo_promo_v1').slice(0, 120)
 }
 
+export type TemplateAiStyle = 'normal' | 'poetic' | 'exciting' | 'funny'
+export type TemplateAiOptimizeFor = 'click_rate' | 'reply_rate'
+
 export async function generateOrReviewTemplateWithAi(
   db: SupabaseClient,
   accountId: string,
@@ -367,6 +370,8 @@ export async function generateOrReviewTemplateWithAi(
     prompt?: string
     category?: MessageTemplate['category']
     language?: string
+    style?: TemplateAiStyle
+    optimizeFor?: TemplateAiOptimizeFor
     includeSearch?: boolean
     searchQuery?: string
     template?: {
@@ -432,12 +437,28 @@ Return STRICT VALID JSON ONLY (no markdown fences) with this exact schema:
   "notes": ["Short prediction or improvement explanation"]
 }`
 
+  const style = input.style ?? 'normal'
+  const optimizeFor = input.optimizeFor ?? 'click_rate'
+  const styleInstruction: Record<TemplateAiStyle, string> = {
+    normal: 'Crisp, trustworthy Indian business tone.',
+    poetic: 'Rhythmic, evocative, lyrical storytelling with warm travel imagery.',
+    exciting: 'High-energy, urgent, festive Indian launch tone (without spammy all-caps).',
+    funny: 'Clever, lighthearted wit tailored to Indian travellers while staying Meta policy compliant.',
+  }
+  const optimizeInstruction =
+    optimizeFor === 'reply_rate'
+      ? 'Maximize REPLY RATE: end with an easy conversational question and include QUICK_REPLY buttons.'
+      : 'Maximize CLICK RATE: build strong value curiosity and include a compelling URL call-to-action button.'
+
   const userPrompt =
     input.mode === 'design'
       ? `Design a high-converting Meta v27.0 compliant WhatsApp template for an Indian travel & tourism CRM (FLYONGO).
 Category preference: ${input.category || 'Marketing'}. Language code: ${input.language || 'en'}.
+Message Style (${style.toUpperCase()}): ${styleInstruction[style]}
+Optimization Goal: ${optimizeInstruction}
 Goal: ${input.prompt || 'Flight deal / tour offer with INR pricing and strong call to action'}.${searchContextBlock}`
-      : `Improve and score this WhatsApp template for Meta Graph API v27.0 approval, zero 131026 frequency-cap friction in India, and high reply rate.
+      : `Improve and score this WhatsApp template for Meta Graph API v27.0 approval, zero 131026 frequency-cap friction in India, and high response.
+Optimization Goal: ${optimizeInstruction}
 Goal: ${input.prompt || 'Maximize approval and customer response in India'}.
 Current draft: ${JSON.stringify(baseTemplate)}.${searchContextBlock}`
 

@@ -27,6 +27,10 @@ export function resolveQuickReplyPatch(
     update.title = title
   }
 
+  if (typeof body.is_favourite === 'boolean') {
+    update.is_favourite = body.is_favourite
+  }
+
   let kind = stored.kind
   if ('kind' in body) {
     if (body.kind !== 'text' && body.kind !== 'interactive') {

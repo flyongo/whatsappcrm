@@ -23,13 +23,16 @@ import {
   Flag,
   GitFork,
   Globe,
+  Hourglass,
   Inbox,
   ListChecks,
   ListPlus,
+  Megaphone,
   MessageCircle,
   Paperclip,
   Plane,
   PlayCircle,
+  Sliders,
   Tag,
   UserPlus,
   Workflow,
@@ -54,6 +57,9 @@ export type NodeType =
   | 'collect_input'
   | 'condition'
   | 'set_tag'
+  | 'set_attribute'
+  | 'delay'
+  | 'meta_capi'
   | 'http_fetch'
   | 'flight_search'
   | 'negotiate_fare'
@@ -155,6 +161,24 @@ export const NODE_META: Record<
     color: 'text-pink-400',
     category: 'logic',
   },
+  set_attribute: {
+    slugSeed: 'Set attribute',
+    icon: Sliders,
+    color: 'text-cyan-400',
+    category: 'logic',
+  },
+  delay: {
+    slugSeed: 'Delay',
+    icon: Hourglass,
+    color: 'text-amber-400',
+    category: 'logic',
+  },
+  meta_capi: {
+    slugSeed: 'Meta CAPI Event',
+    icon: Megaphone,
+    color: 'text-blue-400',
+    category: 'connectors',
+  },
   http_fetch: {
     slugSeed: 'HTTP request',
     icon: Globe,
@@ -235,6 +259,9 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal — capture
   condition: { l: 0.72, c: 0.15, h: 65 }, // amber — a fork in the road
   set_tag: { l: 0.65, c: 0.15, h: 350 }, // pink
+  set_attribute: { l: 0.65, c: 0.13, h: 205 }, // cyan
+  delay: { l: 0.72, c: 0.14, h: 80 }, // amber
+  meta_capi: { l: 0.62, c: 0.17, h: 255 }, // meta blue
   http_fetch: { l: 0.62, c: 0.16, h: 295 }, // purple
   flight_search: { l: 0.64, c: 0.15, h: 225 }, // sky blue
   negotiate_fare: { l: 0.65, c: 0.14, h: 185 }, // teal
@@ -473,6 +500,18 @@ export function summarizeNode(
     case 'create_payment_booking': {
       const kind = cfg.booking_type === 'tour' ? 'Tour' : 'Flight';
       return `${kind} booking + payment link`;
+    }
+    case 'delay': {
+      const sec = Number(cfg.delay_seconds) || 60;
+      return `Wait ${sec >= 3600 ? `${Math.round(sec / 3600)}h` : sec >= 60 ? `${Math.round(sec / 60)}m` : `${sec}s`}`;
+    }
+    case 'set_attribute': {
+      const attr = typeof cfg.attribute === 'string' ? cfg.attribute : '';
+      return attr ? `Set ${attr}` : 'Set contact attribute';
+    }
+    case 'meta_capi': {
+      const ev = typeof cfg.event_name === 'string' ? cfg.event_name : 'Lead';
+      return `Send Meta CAPI ${ev} event`;
     }
     case 'handoff': {
       const note = typeof cfg.note === 'string' ? cfg.note : '';

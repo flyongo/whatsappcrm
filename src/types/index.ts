@@ -144,6 +144,10 @@ export interface Tag {
   user_id: string;
   name: string;
   color: string;
+  category?: string;
+  track_customer_journey?: boolean;
+  auto_tag_first_message?: boolean;
+  match_keywords?: string[];
   created_at: string;
 }
 
@@ -429,6 +433,7 @@ export interface MessageTemplate {
   previous_category?: string | null;
   ai_review_score?: number | null;
   ai_review_report?: Record<string, unknown> | null;
+  ttl_seconds?: number | null;
   submission_error?: string;
   last_submitted_at?: string;
   created_at: string;
@@ -517,6 +522,23 @@ export interface Broadcast {
   use_mm_lite_api?: boolean;
   ttl_seconds?: number | null;
   frequency_cap_skipped_count?: number;
+  campaign_kind?: 'broadcast' | 'campaign_agent' | 'api' | 'scheduled';
+  agent_goal?: string | null;
+  followup_config?: {
+    enabled?: boolean;
+    delay_hours?: number;
+    message_text?: string;
+  } | null;
+  ab_variants?: Array<{
+    template_name: string;
+    template_language?: string;
+    weight?: number;
+  }> | null;
+  winning_variant_index?: number | null;
+  retry_count?: number;
+  allow_duplicate_contacts?: boolean;
+  paused_reason?: string | null;
+  clicks_count?: number;
   created_at: string;
 }
 
@@ -576,6 +598,9 @@ export interface BroadcastRecipient {
     waUserId?: string;
   } | null;
   clicked_at?: string | null;
+  variant_index?: number;
+  retry_attempts?: number;
+  last_retry_at?: string | null;
   created_at: string;
   contact?: Contact;
 }
@@ -843,6 +868,146 @@ export interface QuickReply {
   content_text?: string | null;
   /** Set when `kind === 'interactive'`. */
   interactive_payload?: InteractiveMessagePayload | null;
+  is_favourite?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+// ============================================================
+// AiSensy PRO / PREMIUM Workspace Settings, Ads, Credits (067)
+// ============================================================
+
+export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface WorkingHoursDay {
+  open: boolean;
+  start: string;
+  end: string;
+}
+
+export interface WorkspaceOptinSettings {
+  api_campaign_opt_out: boolean;
+  opt_out_keywords: string[];
+  opt_out_reply_enabled: boolean;
+  opt_out_reply_text: string;
+  opt_in_keywords: string[];
+  opt_in_reply_enabled: boolean;
+  opt_in_reply_text: string;
+}
+
+export interface WorkspaceChatSettings {
+  auto_resolve_enabled: boolean;
+  auto_resolve_hours: number;
+  manage_read_receipts: boolean;
+  show_typing_indicators: boolean;
+  number_masking_for_agents: boolean;
+  welcome_message_enabled: boolean;
+  welcome_message_text: string;
+  off_hours_message_enabled: boolean;
+  off_hours_message_text: string;
+  working_hours: {
+    timezone: string;
+  } & Record<DayKey, WorkingHoursDay>;
+}
+
+export interface WorkspaceCampaignSettings {
+  auto_pause_on_utility_to_marketing: boolean;
+  auto_resume_on_marketing_to_utility: boolean;
+  auto_retry_failed_messages: boolean;
+  auto_retry_max_attempts: number;
+  paused_template_names: string[];
+}
+
+export interface WorkspaceWaPayConfig {
+  enabled: boolean;
+  payment_configuration_id: string;
+  gateway: 'upi' | 'razorpay' | 'payu';
+  zero_fee_india: boolean;
+  order_confirmation_text: string;
+}
+
+export interface OptConsentEvent {
+  id: string;
+  account_id: string;
+  contact_id: string | null;
+  phone: string;
+  contact_name: string | null;
+  action: 'opt_in' | 'opt_out';
+  keyword: string | null;
+  source: 'inbound' | 'manual' | 'import' | 'api';
+  created_at: string;
+}
+
+export interface ContactSegment {
+  id: string;
+  account_id: string;
+  name: string;
+  description: string | null;
+  filter_config: {
+    search?: string;
+    tag_ids?: string[];
+    lead_stage?: string;
+    opted_in_only?: boolean;
+    ctwa_only?: boolean;
+  };
+  created_at: string;
+}
+
+export interface ContactList {
+  id: string;
+  account_id: string;
+  name: string;
+  description: string | null;
+  member_count?: number;
+  created_at: string;
+}
+
+export interface TemplateAiPromptHistory {
+  id: string;
+  account_id: string;
+  prompt: string;
+  category: string;
+  language: string;
+  style: string;
+  optimize_for: string;
+  generated_body: string | null;
+  ai_score: number | null;
+  created_at: string;
+}
+
+export interface AdsCampaign {
+  id: string;
+  account_id: string;
+  name: string;
+  ad_type: 'click_to_whatsapp' | 'whatsapp_status' | 'lead_form' | 'website_to_whatsapp';
+  status: 'draft' | 'active' | 'paused' | 'completed';
+  meta_ad_id: string | null;
+  website_url: string | null;
+  target_audience: string | null;
+  headline: string | null;
+  primary_text: string | null;
+  cta_label: string | null;
+  media_type: 'image' | 'video';
+  aspect_ratio: string | null;
+  image_prompt: string | null;
+  trigger_flow_id: string | null;
+  trigger_agent_id: string | null;
+  daily_budget_inr: number;
+  spend_inr: number;
+  leads_count: number;
+  conversions_count: number;
+  created_at: string;
+}
+
+export interface ConversationCreditLog {
+  id: string;
+  account_id: string;
+  contact_id: string | null;
+  broadcast_id: string | null;
+  category: 'MC' | 'MLC' | 'UC' | 'AC' | 'SC' | 'SC_FREE' | 'WA_PAY';
+  direction: 'BIC' | 'UIC';
+  country_code: string;
+  cost_inr: number;
+  wamid: string | null;
+  created_at: string;
 }

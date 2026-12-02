@@ -298,8 +298,14 @@ function TriggerPanel({
               <SelectItem value="keyword">
                 {t('triggerKeywordTitle')}
               </SelectItem>
+              <SelectItem value="ai_keywords">
+                AI Intent Keywords (Smart Match)
+              </SelectItem>
               <SelectItem value="first_inbound_message">
                 {t('triggerFirstInboundTitle')}
+              </SelectItem>
+              <SelectItem value="ad_referral">
+                Meta CTWA / Status Ad Trigger (PREMIUM)
               </SelectItem>
               <SelectItem value="manual">
                 {t('triggerManualTitle')}
@@ -307,7 +313,7 @@ function TriggerPanel({
             </SelectContent>
           </Select>
         </div>
-        {state.trigger_type === 'keyword' && (
+        {(state.trigger_type === 'keyword' || state.trigger_type === 'ai_keywords') && (
           <div>
             <label className="text-muted-foreground mb-1 block text-xs">
               {t('keywordsLabel')}
@@ -325,6 +331,34 @@ function TriggerPanel({
                 }))
               }
               t={t}
+            />
+          </div>
+        )}
+        {state.trigger_type === 'ad_referral' && (
+          <div>
+            <label className="text-muted-foreground mb-1 block text-xs">
+              Meta Ad IDs (comma separated — leave empty to trigger on all CTWA Ads)
+            </label>
+            <Input
+              value={
+                Array.isArray(state.trigger_config.meta_ad_ids)
+                  ? (state.trigger_config.meta_ad_ids as string[]).join(', ')
+                  : ''
+              }
+              onChange={(e) =>
+                setState((s) => ({
+                  ...s,
+                  trigger_config: {
+                    ...s.trigger_config,
+                    meta_ad_ids: e.target.value
+                      .split(',')
+                      .map((v) => v.trim())
+                      .filter(Boolean),
+                  },
+                }))
+              }
+              placeholder="e.g. 1202145982341, 1202145989999"
+              className="bg-muted text-xs"
             />
           </div>
         )}
@@ -589,6 +623,9 @@ function AddNodeButton({ onAdd, t }: { onAdd: (type: NodeType) => void; t: Retur
     'collect_input',
     'condition',
     'set_tag',
+    'set_attribute',
+    'delay',
+    'meta_capi',
     'http_fetch',
     'flight_search',
     'negotiate_fare',

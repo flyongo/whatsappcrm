@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, MessageSquare, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Loader2, MessageSquare, Pencil, Plus, Search, Star, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -49,6 +49,8 @@ export function QuickRepliesManager() {
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
+  const [onlyFavourites, setOnlyFavourites] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,6 +127,35 @@ export function QuickRepliesManager() {
     [load, t],
   );
 
+  const toggleFavourite = useCallback(
+    async (qr: QuickReply) => {
+      const next = !qr.is_favourite;
+      setItems((prev) =>
+        prev.map((row) => (row.id === qr.id ? { ...row, is_favourite: next } : row)),
+      );
+      const res = await fetch(`/api/quick-replies/${qr.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_favourite: next }),
+      });
+      if (!res.ok) {
+        toast.error(t("saveError"));
+        await load();
+      }
+    },
+    [load, t],
+  );
+
+  const filteredItems = items.filter((qr) => {
+    if (onlyFavourites && !qr.is_favourite) return false;
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      qr.title.toLowerCase().includes(q) ||
+      (qr.content_text ?? "").toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div>
       <SettingsPanelHead
@@ -138,17 +169,38 @@ export function QuickRepliesManager() {
         }
       />
 
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search canned messages..."
+            className="pl-8"
+          />
+        </div>
+        <Button
+          type="button"
+          variant={onlyFavourites ? "default" : "outline"}
+          size="sm"
+          onClick={() => setOnlyFavourites((v) => !v)}
+        >
+          <Star className={`mr-1.5 h-3.5 w-3.5 ${onlyFavourites ? "fill-current" : ""}`} />
+          Favourites
+        </Button>
+      </div>
+
       {loading ? (
         <div className="flex justify-center py-10">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
-      ) : items.length === 0 ? (
+      ) : filteredItems.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
           {t("empty")}
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {items.map((qr) => (
+          {filteredItems.map((qr) => (
             <li
               key={qr.id}
               className="flex items-start gap-3 rounded-lg border border-border bg-card p-3"
@@ -167,6 +219,20 @@ export function QuickRepliesManager() {
                 </p>
               </div>
               <div className="flex shrink-0 gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => void toggleFavourite(qr)}
+                  title={qr.is_favourite ? "Unfavourite" : "Mark favourite"}
+                >
+                  <Star
+                    className={`h-4 w-4 ${
+                      qr.is_favourite
+                        ? "fill-amber-400 text-amber-400"
+                        : "text-muted-foreground"
+                    }`}
+                  />
+                </Button>
                 <Button variant="ghost" size="icon-sm" onClick={() => openEdit(qr)}>
                   <Pencil className="h-4 w-4" />
                 </Button>

@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ModeToggle } from "@/components/layout/mode-toggle";
+import { AiAssistantDrawer } from "@/components/layout/ai-assistant-drawer";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
@@ -26,6 +27,8 @@ const pageTitles: Record<string, string> = {
   "/pipelines": "pipelines",
   "/travel": "travelDesk",
   "/broadcasts": "broadcasts",
+  "/ads": "adsManager",
+  "/analytics": "analytics",
   "/automations": "automations",
   "/settings": "settings",
 };
@@ -75,6 +78,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
+        <AiAssistantDrawer />
         <ModeToggle />
 
         <DropdownMenu>

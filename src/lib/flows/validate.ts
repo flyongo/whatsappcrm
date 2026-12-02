@@ -41,7 +41,7 @@ export interface ValidationIssue {
 
 interface FlowInput {
   name: string;
-  trigger_type: "keyword" | "first_inbound_message" | "manual";
+  trigger_type: "keyword" | "ai_keywords" | "first_inbound_message" | "ad_referral" | "manual";
   trigger_config: Record<string, unknown>;
   entry_node_id: string | null;
 }
@@ -256,7 +256,7 @@ function validateTrigger(
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
-  if (trigger_type === "keyword") {
+  if (trigger_type === "keyword" || trigger_type === "ai_keywords") {
     const keywords = Array.isArray(trigger_config.keywords)
       ? (trigger_config.keywords as unknown[])
       : null;
@@ -995,6 +995,39 @@ function validateNode(
       break;
     }
 
+    case "delay":
+    case "set_attribute":
+    case "meta_capi": {
+      const cfg = node.config as { next_node_key?: string; delay_seconds?: number };
+      if (!cfg.next_node_key) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: "Select a next node for this step.",
+        });
+      } else if (!knownKeys.has(cfg.next_node_key)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "next_node_key",
+          message: `Target node "${cfg.next_node_key}" does not exist.`,
+        });
+      }
+      if (node.node_type === "delay" && (!cfg.delay_seconds || cfg.delay_seconds < 5)) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "delay_seconds",
+          message: "Delay must be at least 5 seconds.",
+        });
+      }
+      break;
+    }
+
     case "negotiate_fare": {
       const cfg = node.config as {
         next_node_key?: string;
@@ -1076,6 +1109,9 @@ function outgoingEdges(node: NodeInput): string[] {
     case "send_media":
     case "collect_input":
     case "set_tag":
+    case "set_attribute":
+    case "delay":
+    case "meta_capi":
     case "create_payment_booking": {
       const cfg = node.config as { next_node_key?: string };
       return cfg.next_node_key ? [cfg.next_node_key] : [];

@@ -43,6 +43,7 @@ import { format } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
+import { maskPhoneNumber } from "@/lib/settings/workspace-settings";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 
 interface ContactSidebarProps {
@@ -54,7 +55,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
 
-  const { accountId, accountRole } = useAuth();
+  const { accountId, accountRole, maskPhones } = useAuth();
   const canManageContactTags = accountRole ? canSendMessages(accountRole) : false;
   const [copied, setCopied] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
@@ -160,17 +161,16 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   }, [contact, fetchContactData, savingTags, tags, tSidebar]);
 
   const handleCopyPhone = useCallback(async () => {
-    // Copies whatever the row displays — a BSUID-only contact has no
-    // phone number to copy, but its @username still identifies them.
+    if (maskPhones) {
+      toast.info("Phone number masked by workspace privacy policy");
+      return;
+    }
     const handle = contact ? contactHandle(contact) : '';
     if (!handle) return;
     await navigator.clipboard.writeText(handle);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-    // Dep is the whole `contact` object (not `contact?.phone`) so the
-    // React Compiler's inference agrees with the manual dep list —
-    // fixes the `preserve-manual-memoization` lint error.
-  }, [contact]);
+  }, [contact, maskPhones]);
 
   const handleAddNote = useCallback(async () => {
     if (!contact || !newNote.trim()) return;
@@ -258,7 +258,12 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
     );
   }
 
-  const displayName = contact.name || contactHandle(contact);
+  const safeHandle = maskPhones
+    ? contact.phone
+      ? maskPhoneNumber(contact.phone, true)
+      : contactHandle(contact)
+    : contactHandle(contact);
+  const displayName = contact.name || safeHandle;
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
@@ -295,7 +300,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
             >
               <Phone className="h-4 w-4 text-muted-foreground" />
               <span className="flex-1 text-left">
-                {contactHandle(contact)}
+                {safeHandle}
               </span>
               {copied ? (
                 <Check className="h-3 w-3 text-primary" />

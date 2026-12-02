@@ -171,6 +171,30 @@ export function NodeConfigForm({
             onChange={(v) => onUpdateConfig({ next_node_key: v })}
             label={t("advanceAfterCapture")}
           />
+          <div className="mt-2 rounded border border-border bg-muted/30 p-2.5 space-y-2">
+            <label className="block text-[11px] font-medium text-foreground">
+              Timeout Fallback (PRO)
+            </label>
+            <Input
+              type="number"
+              min={0}
+              placeholder="Timeout seconds (e.g. 1800 = 30 min)"
+              value={(cfg as { timeout_seconds?: number }).timeout_seconds ?? ""}
+              onChange={(e) =>
+                onUpdateConfig({
+                  timeout_seconds: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+              className="h-8 bg-background text-xs"
+            />
+            <NextNodeRow
+              value={(cfg as { timeout_next_node_key?: string }).timeout_next_node_key ?? ""}
+              allNodes={allNodes}
+              currentKey={node.node_key}
+              onChange={(v) => onUpdateConfig({ timeout_next_node_key: v })}
+              label="If no reply before timeout, go to"
+            />
+          </div>
         </>
       );
 
@@ -259,6 +283,105 @@ export function NodeConfigForm({
           onChange={(v) => onUpdateConfig({ note: v })}
           rows={2}
         />
+      );
+
+    case "delay":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">
+              Delay Duration (seconds — e.g. 60 = 1m, 3600 = 1h)
+            </label>
+            <Input
+              type="number"
+              min={5}
+              value={(cfg as { delay_seconds?: number }).delay_seconds ?? 300}
+              onChange={(e) => onUpdateConfig({ delay_seconds: Math.max(5, Number(e.target.value) || 60) })}
+              className="bg-muted text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "set_attribute":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">
+              Attribute / Column Name (name, email, company, lead_stage, or custom field UUID)
+            </label>
+            <Input
+              value={(cfg as { attribute?: string }).attribute ?? ""}
+              onChange={(e) => onUpdateConfig({ attribute: e.target.value })}
+              placeholder="lead_stage"
+              className="bg-muted text-xs"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">
+              Value (supports {"{{vars.*}}"})
+            </label>
+            <Input
+              value={(cfg as { value?: string }).value ?? ""}
+              onChange={(e) => onUpdateConfig({ value: e.target.value })}
+              placeholder="qualified"
+              className="bg-muted text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "meta_capi":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">
+              Meta Conversions API Event
+            </label>
+            <select
+              className="h-9 w-full rounded-md border border-input bg-muted px-3 text-xs"
+              value={(cfg as { event_name?: string }).event_name ?? "Lead"}
+              onChange={(e) => onUpdateConfig({ event_name: e.target.value })}
+            >
+              <option value="Lead">Lead</option>
+              <option value="Purchase">Purchase</option>
+              <option value="CompleteRegistration">CompleteRegistration</option>
+              <option value="ViewContent">ViewContent</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">
+              Value Variable Key (optional, e.g. booking_total)
+            </label>
+            <Input
+              value={(cfg as { value_var?: string }).value_var ?? ""}
+              onChange={(e) => onUpdateConfig({ value_var: e.target.value })}
+              placeholder="booking_total"
+              className="bg-muted text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
       );
 
     case "end":

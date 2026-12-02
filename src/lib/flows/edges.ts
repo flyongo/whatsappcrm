@@ -49,6 +49,9 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
       case "send_media":
       case "collect_input":
       case "set_tag":
+      case "set_attribute":
+      case "delay":
+      case "meta_capi":
       case "create_payment_booking": {
         const next = (cfg as { next_node_key?: string }).next_node_key;
         if (next && knownKeys.has(next)) {
@@ -280,6 +283,9 @@ export function outgoingSlots(node: BuilderNode): OutgoingSlot[] {
     case "send_media":
     case "collect_input":
     case "set_tag":
+    case "set_attribute":
+    case "delay":
+    case "meta_capi":
     case "create_payment_booking":
       return [{ id: "next", label: "Next" }];
 
@@ -379,6 +385,9 @@ export function applyEdgeConnection(
     case "send_media":
     case "collect_input":
     case "set_tag":
+    case "set_attribute":
+    case "delay":
+    case "meta_capi":
     case "create_payment_booking":
       if (sourceHandle === "next") return { next_node_key: targetKey };
       return null;
@@ -494,6 +503,9 @@ function patchedConfigWithoutKey(
     case "send_media":
     case "collect_input":
     case "set_tag":
+    case "set_attribute":
+    case "delay":
+    case "meta_capi":
     case "create_payment_booking": {
       const next = (cfg as { next_node_key?: string }).next_node_key;
       if (next !== deletedKey) return null;

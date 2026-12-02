@@ -54,6 +54,9 @@ function buildTemplateRow(
     ...(payload.parameter_format ? { parameter_format: payload.parameter_format } : {}),
     ...(payload.template_format ? { template_format: payload.template_format } : {}),
     ...(payload.catalog_id ? { catalog_id: payload.catalog_id } : {}),
+    ...(typeof payload.ttl_seconds === 'number' && payload.ttl_seconds > 0
+      ? { ttl_seconds: Math.round(payload.ttl_seconds) }
+      : { ttl_seconds: null }),
     ...(payload.carousel_cards?.length ? { carousel_cards: payload.carousel_cards } : {}),
     ...((payload as { ai_review_score?: number }).ai_review_score !== undefined
       ? { ai_review_score: (payload as { ai_review_score?: number }).ai_review_score }

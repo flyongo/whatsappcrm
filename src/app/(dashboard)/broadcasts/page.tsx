@@ -13,7 +13,20 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Radio, Plus, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Radio,
+  Plus,
+  Loader2,
+  Bot,
+  Sparkles,
+  Megaphone,
+  Download,
+  Search,
+  ArrowRight,
+} from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
@@ -66,6 +79,52 @@ export default function BroadcastsPage() {
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [kindTab, setKindTab] = useState<'all' | 'campaign_agent' | 'broadcast' | 'api' | 'scheduled'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredBroadcasts = useMemo(() => {
+    return broadcasts.filter((b) => {
+      if (kindTab === 'campaign_agent' && b.campaign_kind !== 'campaign_agent') return false;
+      if (kindTab === 'broadcast' && b.campaign_kind && b.campaign_kind !== 'broadcast') return false;
+      if (kindTab === 'api' && b.campaign_kind !== 'api') return false;
+      if (kindTab === 'scheduled' && b.status !== 'scheduled' && b.campaign_kind !== 'scheduled') return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          b.name.toLowerCase().includes(q) ||
+          b.template_name.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [broadcasts, kindTab, searchQuery]);
+
+  function downloadOverviewCsv() {
+    const header = ['Name', 'Kind', 'Template', 'Status', 'Total', 'Sent', 'Delivered', 'Read', 'Replied', 'Failed', 'Clicks', 'Created At'];
+    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredBroadcasts.map((b) => [
+      b.name,
+      b.campaign_kind ?? 'broadcast',
+      b.template_name,
+      b.status,
+      b.total_recipients,
+      b.sent_count,
+      b.delivered_count,
+      b.read_count,
+      b.replied_count,
+      b.failed_count,
+      b.clicks_count ?? 0,
+      b.created_at,
+    ]);
+    const csv = [header, ...rows].map((r) => r.map(escape).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `campaigns-overview-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   // Used to kick off polling only while something is actively sending.
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -181,25 +240,155 @@ export default function BroadcastsPage() {
         </div>
       )}
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('subtitle')}
           </p>
         </div>
-        <GatedButton
-          canAct={canCreate}
-          gateReason={tGate('reasons.createBroadcasts')}
-          onClick={() => router.push('/broadcasts/new')}
-          className="bg-primary text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="h-4 w-4" />
-          {t('newBroadcast')}
-        </GatedButton>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/broadcasts/campaign-agent">
+            <Button variant="outline" className="border-primary/40">
+              <Sparkles className="mr-1.5 size-4 text-primary" />
+              Try Campaign Agent
+            </Button>
+          </Link>
+          <GatedButton
+            canAct={canCreate}
+            gateReason={tGate('reasons.createBroadcasts')}
+            onClick={() => router.push('/broadcasts/new')}
+            className="bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="h-4 w-4" />
+            {t('newBroadcast')}
+          </GatedButton>
+        </div>
       </div>
 
-      {broadcasts.length === 0 ? (
+      {/* AiSensy Campaign Agent Banner + Quick Launch Cards */}
+      <div className="rounded-xl border border-primary/30 bg-gradient-to-r from-primary/15 via-violet-500/10 to-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Bot className="size-5 text-primary" />
+              <span className="font-semibold text-foreground">
+                Meet Campaign Agent, your AI campaign manager
+              </span>
+              <Badge className="text-[10px]">NEW</Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Tell it your goal once — AI picks templates, sends, A/B tests, follows up, and auto-retries undelivered messages.
+            </p>
+          </div>
+          <Link href="/broadcasts/campaign-agent">
+            <Button size="sm">
+              Try Campaign Agent <ArrowRight className="ml-1.5 size-4" />
+            </Button>
+          </Link>
+        </div>
+
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <Link
+            href="/agents"
+            className="rounded-lg border border-border bg-card/80 p-3 transition hover:border-primary/50"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground">Create AI Agent</span>
+              <Badge variant="secondary" className="text-[10px]">AI</Badge>
+            </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Qualify leads, quote fares &amp; close sales 24/7 automatically.
+            </p>
+          </Link>
+          <Link
+            href="/settings?tab=templates"
+            className="rounded-lg border border-border bg-card/80 p-3 transition hover:border-primary/50"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground">Generate AI Template</span>
+              <Badge variant="secondary" className="text-[10px]">AI</Badge>
+            </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Create Poetic, Exciting or Funny Meta v27 templates with TTL.
+            </p>
+          </Link>
+          <Link
+            href="/ads?type=whatsapp_status"
+            className="rounded-lg border border-border bg-card/80 p-3 transition hover:border-primary/50"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground">Launch WhatsApp Status Ad</span>
+              <Badge className="text-[10px]">NEW</Badge>
+            </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Publish offers to WhatsApp Status &amp; connect instant flows.
+            </p>
+          </Link>
+          <Link
+            href="/ads?type=lead_form"
+            className="rounded-lg border border-border bg-card/80 p-3 transition hover:border-primary/50"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground">Launch Lead Form Ads</span>
+              <Megaphone className="size-3.5 text-primary" />
+            </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Capture high-intent leads &amp; follow up instantly on WhatsApp.
+            </p>
+          </Link>
+        </div>
+      </div>
+
+      {/* Filter Tabs + Search + Overview CSV Export */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: 'all', label: 'All' },
+              { id: 'campaign_agent', label: 'AI Campaign Agent' },
+              { id: 'broadcast', label: 'Broadcast' },
+              { id: 'api', label: 'API' },
+              { id: 'scheduled', label: 'Scheduled' },
+            ] as const
+          ).map((tab) => (
+            <Button
+              key={tab.id}
+              type="button"
+              size="sm"
+              variant={kindTab === tab.id ? 'default' : 'outline'}
+              onClick={() => setKindTab(tab.id)}
+              className="h-8 text-xs"
+            >
+              {tab.label}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by campaign name..."
+              className="h-8 w-52 pl-8 text-xs"
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs"
+            onClick={downloadOverviewCsv}
+            disabled={filteredBroadcasts.length === 0}
+          >
+            <Download className="mr-1.5 size-3.5" />
+            Overview Report CSV
+          </Button>
+        </div>
+      </div>
+
+      {filteredBroadcasts.length === 0 ? (
         <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-border bg-card">
           <Radio className="mb-3 h-10 w-10 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">{t('noBroadcastsYet')}</p>
@@ -233,7 +422,7 @@ export default function BroadcastsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {broadcasts.map((broadcast) => {
+              {filteredBroadcasts.map((broadcast) => {
                 const status = getBroadcastStatus(broadcast.status);
                 return (
                   <TableRow
@@ -242,7 +431,12 @@ export default function BroadcastsPage() {
                     onClick={() => router.push(`/broadcasts/${broadcast.id}`)}
                   >
                     <TableCell className="font-medium text-foreground">
-                      {broadcast.name}
+                      <div className="flex items-center gap-2">
+                        <span>{broadcast.name}</span>
+                        {broadcast.campaign_kind === 'campaign_agent' && (
+                          <Badge variant="secondary" className="text-[10px]">AI Agent</Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground md:table-cell">
                       {broadcast.template_name}

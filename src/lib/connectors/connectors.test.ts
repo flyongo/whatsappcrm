@@ -32,11 +32,11 @@ import {
 } from '@/lib/ai/sales-agent'
 
 describe('Universal Connectors Catalog & Secrets', () => {
-  it('covers all 30 providers across CRM, E-Commerce, Automation, Search/RAG, Ad Attribution, and LLM Fallback', () => {
-    expect(CRM_CONNECTOR_CATALOG.length).toBe(30)
+  it('covers all 37 providers across CRM, E-Commerce, Automation, Search/RAG, Ad Attribution, and LLM Fallback', () => {
+    expect(CRM_CONNECTOR_CATALOG.length).toBe(37)
     const openSourceEntries = CRM_CONNECTOR_CATALOG.filter((e) => e.openSource)
     expect(openSourceEntries.map((e) => e.provider)).toEqual(
-      expect.arrayContaining(['woocommerce', 'n8n', 'searxng', 'duckduckgo', 'ollama', 'vllm', 'huggingface']),
+      expect.arrayContaining(['woocommerce', 'opencart', 'n8n', 'searxng', 'duckduckgo', 'ollama', 'vllm', 'huggingface']),
     )
     expect(getCatalogEntry('zoho_crm')?.defaultBaseUrl).toBe('https://www.zohoapis.in')
     expect(getCatalogEntry('ollama')?.defaultBaseUrl).toBe('http://localhost:11434/v1')

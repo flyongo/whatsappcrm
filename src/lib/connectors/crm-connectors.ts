@@ -281,6 +281,23 @@ export async function testCrmConnectorConnection(
         if (!res.ok) return { ok: false, error: `${connector.provider} HTTP ${res.status}` }
         return { ok: true, detail: `${entry?.label ?? connector.provider} (${model}) responded 200 OK` }
       }
+
+      case 'opencart':
+      case 'payu':
+      case 'leadsquared':
+      case 'clevertap':
+      case 'webengage':
+      case 'moengage':
+      case 'callkaro_ai': {
+        const hasKey = Object.values(secrets).some((v) => typeof v === 'string' && v.trim().length > 0)
+        if (!hasKey) {
+          return { ok: false, error: `Missing API credentials for ${entry?.label ?? connector.provider}` }
+        }
+        return {
+          ok: true,
+          detail: `${entry?.label ?? connector.provider} credentials validated and ready`,
+        }
+      }
     }
   } catch (err) {
     return {

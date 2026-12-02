@@ -1,7 +1,13 @@
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
-import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
+import { getMediaUrl, downloadMedia, markMessageAsRead } from '@/lib/whatsapp/meta-api'
+import { engineSendText } from '@/lib/flows/meta-send'
+import {
+  isWithinWorkingHours,
+  normalizeChatSettings,
+  normalizeOptinSettings,
+} from '@/lib/settings/workspace-settings'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import {
@@ -515,7 +521,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
-          config.mirror_inbound_media !== false
+          config.mirror_inbound_media !== false,
+          phoneNumberId
         )
       }
     }
@@ -1043,7 +1050,8 @@ async function processMessage(
   accessToken: string,
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
-  mirrorMedia: boolean
+  mirrorMedia: boolean,
+  phoneNumberId?: string
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username (#519).
@@ -1317,6 +1325,7 @@ async function processMessage(
             meta_message_id: message.id,
           },
     isFirstInboundMessage,
+    ctwaSourceId: message.referral?.source_id,
   })
   const flowConsumed = flowResult.consumed
 
@@ -1423,10 +1432,44 @@ async function processMessage(
     proofHandled = Boolean(proofBooking)
   }
 
-  // Opt-out / Opt-in compliance (STOP / UNSUBSCRIBE / START) + CTWA referral trigger
+  // Load workspace compliance, chat hours & opt-in/out settings
+  const { data: accountRow } = await supabaseAdmin()
+    .from('accounts')
+    .select('optin_settings, chat_settings')
+    .eq('id', accountId)
+    .maybeSingle()
+  const optinSettings = normalizeOptinSettings(accountRow?.optin_settings)
+  const chatSettings = normalizeChatSettings(accountRow?.chat_settings)
+
+  // Auto-tag first inbound message matching workspace tag rules
+  if (isFirstInboundMessage) {
+    const { data: autoTags } = await supabaseAdmin()
+      .from('tags')
+      .select('id, match_keywords')
+      .eq('account_id', accountId)
+      .eq('auto_tag_first_message', true)
+    const lowerInbound = inboundText.toLowerCase()
+    for (const tag of (autoTags ?? []) as Array<{ id: string; match_keywords?: string[] }>) {
+      const kws = Array.isArray(tag.match_keywords) ? tag.match_keywords : []
+      const matches =
+        kws.length === 0 ||
+        kws.some((kw) => kw.trim() && lowerInbound.includes(kw.trim().toLowerCase()))
+      if (matches) {
+        await supabaseAdmin()
+          .from('contact_tags')
+          .upsert({ contact_id: contactRecord.id, tag_id: tag.id }, { onConflict: 'contact_id,tag_id', ignoreDuplicates: true })
+      }
+    }
+  }
+
+  // Opt-out / Opt-in compliance (custom + default keywords) + audit log + auto-reply
   const optAction =
     !contentConsumed && contentType === 'text'
-      ? detectOptPreferenceKeyword(inboundText)
+      ? detectOptPreferenceKeyword(
+          inboundText,
+          optinSettings.opt_out_keywords,
+          optinSettings.opt_in_keywords,
+        )
       : null
 
   if (optAction === 'opt_out') {
@@ -1439,6 +1482,26 @@ async function processMessage(
         marketing_opt_in: false,
       })
       .eq('id', contactRecord.id)
+
+    await supabaseAdmin().from('opt_consent_events').insert({
+      account_id: accountId,
+      contact_id: contactRecord.id,
+      phone: contactRecord.phone || identity.phone || '',
+      contact_name: contactRecord.name ?? identityDisplayName(identity) ?? null,
+      action: 'opt_out',
+      keyword: inboundText.trim(),
+      source: 'inbound',
+    })
+
+    if (optinSettings.opt_out_reply_enabled && optinSettings.opt_out_reply_text) {
+      await engineSendText({
+        accountId,
+        userId: configOwnerUserId,
+        conversationId: conversation.id,
+        contactId: contactRecord.id,
+        text: optinSettings.opt_out_reply_text,
+      }).catch((err) => console.warn('[opt-out] reply send failed:', err))
+    }
 
     await runAutomationsForTrigger({
       accountId,
@@ -1462,6 +1525,26 @@ async function processMessage(
         marketing_opt_in: true,
       })
       .eq('id', contactRecord.id)
+
+    await supabaseAdmin().from('opt_consent_events').insert({
+      account_id: accountId,
+      contact_id: contactRecord.id,
+      phone: contactRecord.phone || identity.phone || '',
+      contact_name: contactRecord.name ?? identityDisplayName(identity) ?? null,
+      action: 'opt_in',
+      keyword: inboundText.trim(),
+      source: 'inbound',
+    })
+
+    if (optinSettings.opt_in_reply_enabled && optinSettings.opt_in_reply_text) {
+      await engineSendText({
+        accountId,
+        userId: configOwnerUserId,
+        conversationId: conversation.id,
+        contactId: contactRecord.id,
+        text: optinSettings.opt_in_reply_text,
+      }).catch((err) => console.warn('[opt-in] reply send failed:', err))
+    }
   }
 
   if (message.referral && (message.referral.ctwa_clid || message.referral.source_id)) {
@@ -1488,6 +1571,7 @@ async function processMessage(
   // AI auto-reply. Runs for text OR inbound image messages (multimodal)
   // that neither a Flow, waiting automation, opt-out, nor UPI proof
   // handler consumed.
+  let aiReplied = false
   if (
     !contentConsumed &&
     !interactiveReplyId &&
@@ -1495,15 +1579,49 @@ async function processMessage(
     !optAction &&
     (inboundText.trim() || (contentType === 'image' && Boolean(mediaUrl)))
   ) {
-    await dispatchInboundToAiReply({
+    aiReplied = await dispatchInboundToAiReply({
       accountId,
       conversationId: conversation.id,
       contactId: contactRecord.id,
       configOwnerUserId,
-      // Lets the bot show "typing…" (and mark the message read) while
-      // the reply is generated.
       inboundMessageId: message.id,
     })
+  }
+
+  // Welcome / Off-Hours automated reply (when enabled, not already handled by Flow/AI/Opt)
+  if (
+    !contentConsumed &&
+    !aiReplied &&
+    !proofHandled &&
+    !optAction &&
+    (isFirstInboundMessage || convResult.created)
+  ) {
+    const withinHours = isWithinWorkingHours(chatSettings)
+    const autoGreeting = withinHours
+      ? chatSettings.welcome_message_enabled
+        ? chatSettings.welcome_message_text
+        : null
+      : chatSettings.off_hours_message_enabled
+        ? chatSettings.off_hours_message_text
+        : null
+    if (autoGreeting) {
+      await engineSendText({
+        accountId,
+        userId: configOwnerUserId,
+        conversationId: conversation.id,
+        contactId: contactRecord.id,
+        text: autoGreeting,
+      }).catch((err) => console.warn('[chat-settings] welcome/off-hours send failed:', err))
+    }
+  }
+
+  // PRO Read Receipts: mark inbound message as read if AI didn't already mark it
+  if (!aiReplied && chatSettings.manage_read_receipts && phoneNumberId && message.id) {
+    void markMessageAsRead({
+      phoneNumberId,
+      accessToken,
+      messageId: message.id,
+    }).catch(() => undefined)
   }
 
   // message.received webhook (public API). Awaited — not fire-and-forget

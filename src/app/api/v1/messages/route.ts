@@ -117,6 +117,30 @@ export async function POST(request: Request) {
       );
     }
 
+    // Opt-in compliance: enforce "API Campaign Opt-out" setting
+    const [{ data: acctOpt }, { data: contactOpt }] = await Promise.all([
+      ctx.supabase
+        .from('accounts')
+        .select('optin_settings')
+        .eq('id', ctx.accountId)
+        .maybeSingle(),
+      ctx.supabase
+        .from('contacts')
+        .select('opted_out')
+        .eq('id', resolved.contactId)
+        .maybeSingle(),
+    ]);
+    const apiOptOutEnabled =
+      (acctOpt?.optin_settings as { api_campaign_opt_out?: boolean } | null)
+        ?.api_campaign_opt_out !== false;
+    if (apiOptOutEnabled && contactOpt?.opted_out) {
+      return fail(
+        'contact_opted_out',
+        'Contact has opted out of API/campaign messages (Optin Management)',
+        403
+      );
+    }
+
     const result = await sendMessageToConversation(
       ctx.supabase,
       ctx.accountId,

@@ -20,6 +20,10 @@ import {
   isAccountRole,
   type AccountRole,
 } from "@/lib/auth/roles";
+import {
+  normalizeChatSettings,
+  shouldMaskPhones,
+} from "@/lib/settings/workspace-settings";
 
 interface Profile {
   id: string;
@@ -43,6 +47,7 @@ interface AccountSummary {
   /** Default deal currency (ISO-4217). NOT NULL DEFAULT 'USD' in the
    *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
   default_currency: string;
+  number_masking_for_agents?: boolean;
 }
 
 /**
@@ -130,6 +135,8 @@ interface AuthContextValue {
   canEditSettings: boolean;
   /** True if the caller can send messages and edit operational data (agent+). */
   canSendMessages: boolean;
+  /** AiSensy PREMIUM: True if agent/viewer phone masking is active. */
+  maskPhones: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -239,7 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .from("accounts")
             // default_currency added in migration 021; narrowed to the
             // USD fallback below for older schemas where it reads null.
-            .select("id, name, default_currency")
+            .select("id, name, default_currency, chat_settings")
             .eq("id", data.account_id)
             .maybeSingle();
           if (accountErr) {
@@ -250,10 +257,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               code: accountErr.code,
             });
           } else if (account) {
+            const chatCfg = normalizeChatSettings(
+              (account as { chat_settings?: unknown }).chat_settings,
+            );
             accountRow = {
               id: account.id,
               name: account.name,
               default_currency: account.default_currency ?? DEFAULT_CURRENCY,
+              number_masking_for_agents: chatCfg.number_masking_for_agents,
             };
           }
         }
@@ -438,6 +449,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
         accountStatus,
         accountStatusDetail: statusDetail,
+        maskPhones: shouldMaskPhones(derived.accountRole ?? undefined, {
+          number_masking_for_agents: Boolean(account?.number_masking_for_agents),
+        }),
         ...derived,
       }}
     >
@@ -481,6 +495,7 @@ export function useAuth(): AuthContextValue {
       canManageMembers: false,
       canEditSettings: false,
       canSendMessages: false,
+      maskPhones: false,
     };
   }
   return ctx;

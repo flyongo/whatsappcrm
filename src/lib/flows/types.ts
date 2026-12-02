@@ -132,7 +132,31 @@ export interface CollectInputNodeConfig {
   validation?: "any" | "email" | "phone" | "regex";
   /** Used only when `validation === 'regex'`. */
   regex?: string;
+  /** PRO: optional seconds before timing out to timeout_next_node_key. */
+  timeout_seconds?: number;
+  timeout_next_node_key?: string;
   /** Node to advance to after capture. */
+  next_node_key: string;
+}
+
+export interface DelayNodeConfig {
+  /** Wait duration in seconds before resuming at next_node_key. */
+  delay_seconds: number;
+  next_node_key: string;
+}
+
+export interface SetAttributeNodeConfig {
+  /** Contact field ('name' | 'email' | 'company' | 'lead_stage' | custom field id). */
+  attribute: string;
+  /** Value or {{vars.*}} template expression. */
+  value: string;
+  next_node_key: string;
+}
+
+export interface MetaCapiNodeConfig {
+  event_name: 'Lead' | 'Purchase' | 'CompleteRegistration' | 'ViewContent' | string;
+  value_var?: string;
+  currency?: string;
   next_node_key: string;
 }
 
@@ -237,6 +261,9 @@ export type FlowNodeConfig =
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "condition"; config: ConditionNodeConfig }
   | { node_type: "set_tag"; config: SetTagNodeConfig }
+  | { node_type: "set_attribute"; config: SetAttributeNodeConfig }
+  | { node_type: "delay"; config: DelayNodeConfig }
+  | { node_type: "meta_capi"; config: MetaCapiNodeConfig }
   | { node_type: "http_fetch"; config: HttpFetchNodeConfig }
   | { node_type: "flight_search"; config: FlightSearchNodeConfig }
   | { node_type: "negotiate_fare"; config: NegotiateFareNodeConfig }
@@ -263,10 +290,24 @@ export interface KeywordTriggerConfig {
 // the no-empty-object-type lint rule.
 export type FirstInboundTriggerConfig = Record<string, never>;
 
+export interface AdReferralTriggerConfig {
+  /** Optional list of Meta Ad IDs (ctwa_source_id). Empty matches any CTWA ad. */
+  meta_ad_ids?: string[];
+}
+
 export type FlowTriggerConfig =
   | { trigger_type: "keyword"; config: KeywordTriggerConfig }
+  | { trigger_type: "ai_keywords"; config: KeywordTriggerConfig }
   | { trigger_type: "first_inbound_message"; config: FirstInboundTriggerConfig }
+  | { trigger_type: "ad_referral"; config: AdReferralTriggerConfig }
   | { trigger_type: "manual"; config: Record<string, never> };
+
+export type FlowTriggerType =
+  | "keyword"
+  | "ai_keywords"
+  | "first_inbound_message"
+  | "ad_referral"
+  | "manual";
 
 // ============================================================
 // DB-row shapes (read by the engine via supabaseAdmin)
@@ -283,8 +324,8 @@ export interface FlowRow {
   name: string;
   description: string | null;
   status: "draft" | "active" | "archived";
-  trigger_type: "keyword" | "first_inbound_message" | "manual";
-  trigger_config: KeywordTriggerConfig | FirstInboundTriggerConfig | Record<string, unknown>;
+  trigger_type: FlowTriggerType;
+  trigger_config: KeywordTriggerConfig | FirstInboundTriggerConfig | AdReferralTriggerConfig | Record<string, unknown>;
   entry_node_id: string | null;
   fallback_policy: FlowFallbackPolicy;
   execution_count: number;
@@ -392,6 +433,8 @@ export interface DispatchInboundInput {
   contactId: string;
   conversationId: string;
   message: ParsedInbound;
+  /** Meta CTWA Ad ID (`referral.source_id`) when arriving from Click-to-WhatsApp Ad. */
+  ctwaSourceId?: string;
 }
 
 export interface DispatchInboundResult {
@@ -429,6 +472,8 @@ export const AUTO_ADVANCING_NODE_TYPES: ReadonlySet<string> = new Set([
   "send_media",
   "condition",
   "set_tag",
+  "set_attribute",
+  "meta_capi",
   "http_fetch",
   "negotiate_fare",
   "create_payment_booking",

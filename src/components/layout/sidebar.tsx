@@ -9,12 +9,14 @@ import { FlyongoLogo } from "@/components/brand/flyongo-logo";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import {
+  BarChart3,
   Bell,
   Bot,
   Crown,
   GitBranch,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   MessageSquare,
   Plane,
   Radio,
@@ -99,6 +101,8 @@ const navItems: NavItem[] = [
   { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
   { href: "/travel", labelKey: "travelDesk", icon: Plane },
   { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
+  { href: "/ads", labelKey: "adsManager", icon: Megaphone },
+  { href: "/analytics", labelKey: "analytics", icon: BarChart3 },
   { href: "/automations", labelKey: "automations", icon: Zap },
   { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
   { href: "/agents", labelKey: "aiAgents", icon: Bot },

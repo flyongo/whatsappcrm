@@ -10,8 +10,9 @@ import {
   engineSendText,
   loadAccountMetaCredentials,
 } from '@/lib/flows/meta-send'
-import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
+import { sendTypingIndicator, markMessageAsRead } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
+import { normalizeChatSettings } from '@/lib/settings/workspace-settings'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -48,7 +49,7 @@ interface DispatchArgs {
  */
 export async function dispatchInboundToAiReply(
   args: DispatchArgs,
-): Promise<void> {
+): Promise<boolean> {
   const {
     accountId,
     conversationId,
@@ -61,7 +62,14 @@ export async function dispatchInboundToAiReply(
     const db = supabaseAdmin()
 
     const config = await loadAiConfig(db, accountId)
-    if (!config || !config.autoReplyEnabled) return
+    if (!config || !config.autoReplyEnabled) return false
+
+    const { data: acctSettings } = await db
+      .from('accounts')
+      .select('chat_settings')
+      .eq('id', accountId)
+      .maybeSingle()
+    const chatSettings = normalizeChatSettings(acctSettings?.chat_settings)
 
     // Deterministic, user-configured responders win over the LLM — the
     // caller already excludes messages a Flow consumed. Message-level
@@ -78,28 +86,23 @@ export async function dispatchInboundToAiReply(
       .eq('is_active', true)
       .in('trigger_type', ['new_message_received', 'keyword_match'])
       .limit(1)
-    if (autoResponders && autoResponders.length > 0) return
+    if (autoResponders && autoResponders.length > 0) return false
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
       .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, active_ai_agent_id')
       .eq('id', conversationId)
       .maybeSingle()
-    if (convErr || !conv) return
-    if (conv.assigned_agent_id) return // a human owns this thread
-    if (conv.ai_autoreply_disabled) return // handed off / turned off here
+    if (convErr || !conv) return false
+    if (conv.assigned_agent_id) return false // a human owns this thread
+    if (conv.ai_autoreply_disabled) return false // handed off / turned off here
     // Cheap early-out; the authoritative cap check is the atomic claim
     // below (this read can race a concurrent inbound).
-    if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
+    if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return false
 
     const messages = await buildConversationContext(db, conversationId)
-    if (messages.length === 0) return
+    if (messages.length === 0) return false
 
-    // Account-wide throttle on the shared BYO key. The per-conversation
-    // cap bounds one thread; this bounds a burst across many threads (a
-    // marketing blast landing 200 replies at once) so we never run the
-    // owner's key past the provider's rate limit. Over the limit → skip
-    // the auto-reply; the inbound still sits in the inbox for a human.
     const acctLimit = checkRateLimit(
       `ai-autoreply:${accountId}`,
       RATE_LIMITS.aiAutoReplyAccount,
@@ -108,17 +111,16 @@ export async function dispatchInboundToAiReply(
       console.warn(
         `[ai auto-reply] account ${accountId} hit the per-account rate limit — skipping this inbound.`,
       )
-      return
+      return false
     }
 
-    // Every gate has passed — we're committed to attempting a reply, so
-    // show the customer "typing…" (and mark their message read) while the
-    // retrieval + LLM round trips run. Meta clears the indicator after
-    // 25 s or when our reply lands, whichever is first, so there's
-    // nothing to undo on the handoff / no-text path. Strictly
-    // best-effort: a failed indicator must never cost us the reply.
-    if (inboundMessageId) {
-      await showTypingIndicator(db, accountId, inboundMessageId)
+    if (inboundMessageId && chatSettings.manage_read_receipts) {
+      await showTypingIndicator(
+        db,
+        accountId,
+        inboundMessageId,
+        chatSettings.show_typing_indicators,
+      )
     }
 
     // Ground the reply in the account's knowledge base (best-effort).
@@ -181,21 +183,16 @@ export async function dispatchInboundToAiReply(
           .eq('id', conversationId)
           .is('assigned_agent_id', null)
       }
-      return
+      return false
     }
 
     if (
       inboundMessageId &&
       (await hasNewerInbound(db, conversationId, inboundMessageId))
     ) {
-      return
+      return false
     }
 
-    // Atomically claim a reply slot: the cap check + increment happen in
-    // one UPDATE, so concurrent inbounds can never overshoot the cap. If
-    // another inbound just took the last slot, `claimed` is false and we
-    // skip the send. (We consume a slot slightly before the send lands —
-    // fail-safe: under-reply rather than over-reply.)
     const { data: claimed, error: claimErr } = await db.rpc(
       'claim_ai_reply_slot',
       {
@@ -204,14 +201,10 @@ export async function dispatchInboundToAiReply(
       },
     )
     if (claimErr) {
-      // A real error here (vs. losing the cap race) is almost always a
-      // deploy issue — e.g. `claim_ai_reply_slot` not EXECUTE-able by the
-      // service role, or the migration not applied. Log it loudly: a
-      // silent return makes "auto-reply never fires" undiagnosable.
       console.error('[ai auto-reply] claim_ai_reply_slot failed:', claimErr)
-      return
+      return false
     }
-    if (claimed !== true) return
+    if (claimed !== true) return false
 
     await engineSendText({
       accountId,
@@ -221,8 +214,10 @@ export async function dispatchInboundToAiReply(
       text,
       aiGenerated: true,
     })
+    return true
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed:', err)
+    return false
   }
 }
 
@@ -243,25 +238,33 @@ async function hasNewerInbound(
 }
 
 /**
- * Best-effort "typing…" for the inbound we're about to answer. Swallows
- * every failure (no WhatsApp config, bad token, Meta 4xx) with a warning
- * — the indicator is cosmetic, the reply is not.
+ * Best-effort "typing…" (or read-receipt-only when typing indicators are toggled off)
+ * for the inbound we're about to answer.
  */
 async function showTypingIndicator(
   db: ReturnType<typeof supabaseAdmin>,
   accountId: string,
   inboundMessageId: string,
+  withTyping = true,
 ): Promise<void> {
   try {
     const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(
       db,
       accountId,
     )
-    await sendTypingIndicator({
-      phoneNumberId,
-      accessToken,
-      messageId: inboundMessageId,
-    })
+    if (withTyping) {
+      await sendTypingIndicator({
+        phoneNumberId,
+        accessToken,
+        messageId: inboundMessageId,
+      })
+    } else {
+      await markMessageAsRead({
+        phoneNumberId,
+        accessToken,
+        messageId: inboundMessageId,
+      })
+    }
   } catch (err) {
     console.warn('[ai auto-reply] typing indicator failed (continuing):', err)
   }

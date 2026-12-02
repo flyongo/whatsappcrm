@@ -49,7 +49,10 @@ export type ParseBroadcastCsvResult =
     }
   | { ok: false; error: BroadcastCsvError };
 
-export function parseBroadcastCsv(text: string): ParseBroadcastCsvResult {
+export function parseBroadcastCsv(
+  text: string,
+  options?: { allowDuplicates?: boolean },
+): ParseBroadcastCsvResult {
   const { rows, hasPhoneColumn } = parseContactCsv(text);
 
   if (!hasPhoneColumn) return { ok: false, error: 'missing_phone_column' };
@@ -57,14 +60,18 @@ export function parseBroadcastCsv(text: string): ParseBroadcastCsvResult {
   const { unique, duplicates, invalid } = dedupeByPhone(rows);
   if (unique.length === 0) return { ok: false, error: 'no_valid_rows' };
 
+  const finalContacts = options?.allowDuplicates
+    ? rows
+        .filter((r) => Boolean(r.phone && r.phone.trim().startsWith('+')))
+        .map(({ phone, name }) => (name ? { phone, name } : { phone }))
+    : unique.map(({ phone, name }) => (name ? { phone, name } : { phone }));
+
+  if (finalContacts.length === 0) return { ok: false, error: 'no_valid_rows' };
+
   return {
     ok: true,
-    // Drop email/company/tags: the broadcast audience only addresses
-    // people, and `name` is the sole field template variables can map.
-    contacts: unique.map(({ phone, name }) =>
-      name ? { phone, name } : { phone }
-    ),
-    duplicates,
+    contacts: finalContacts,
+    duplicates: options?.allowDuplicates ? 0 : duplicates,
     invalid,
   };
 }

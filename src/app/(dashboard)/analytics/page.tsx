@@ -1,0 +1,261 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  BarChart3,
+  Download,
+  Loader2,
+  Megaphone,
+  MessageSquare,
+  MousePointerClick,
+  Users,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+
+interface TimelineDay {
+  date: string;
+  customerMessages: number;
+  botMessages: number;
+  agentMessages: number;
+  closedConversations: number;
+  assignedConversations: number;
+}
+
+interface AnalyticsPayload {
+  days: number;
+  timeline: TimelineDay[];
+  broadcastSummary: {
+    campaigns: number;
+    recipients: number;
+    delivered: number;
+    read: number;
+    replied: number;
+    clicks: number;
+    revenueInr: number;
+  };
+  contactSummary: {
+    total: number;
+    optedOut: number;
+    ctwaLeads: number;
+    hotOrConverted: number;
+  };
+}
+
+export default function AnalyticsPage() {
+  const [days, setDays] = useState(14);
+  const [data, setData] = useState<AnalyticsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async (d = days) => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/analytics/overview?days=${d}`, { cache: 'no-store' });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.timeline) setData(json as AnalyticsPayload);
+    } finally {
+      setLoading(false);
+    }
+  }, [days]);
+
+  useEffect(() => {
+    void load(days);
+  }, [load, days]);
+
+  function exportCsv() {
+    if (!data) return;
+    const header = ['Date', 'User Messages', 'AI/Chatbot Messages', 'Agent Business Messages', 'Closed Chats', 'Assigned Chats'];
+    const rows = data.timeline.map((t) => [
+      t.date,
+      t.customerMessages,
+      t.botMessages,
+      t.agentMessages,
+      t.closedConversations,
+      t.assignedConversations,
+    ]);
+    const csv = [header, ...rows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `flyongo-analytics-${days}d.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const maxMsgs = Math.max(
+    1,
+    ...(data?.timeline ?? []).map(
+      (d) => d.customerMessages + d.botMessages + d.agentMessages,
+    ),
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Analytics &amp; Performance</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Daily chats, AI &amp; agent responsiveness, campaign clicks, CTWA attribution &amp; INR ROI.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+          >
+            <option value={7}>Last 7 days</option>
+            <option value={14}>Last 14 days</option>
+            <option value={30}>Last 30 days</option>
+            <option value={90}>Last 90 days</option>
+          </select>
+          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!data}>
+            <Download className="mr-1.5 size-4" />
+            Download Report
+          </Button>
+        </div>
+      </div>
+
+      {loading || !data ? (
+        <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground justify-center">
+          <Loader2 className="size-5 animate-spin text-primary" /> Loading analytics...
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center gap-1.5">
+                  <Users className="size-3.5 text-primary" /> Total / Opted-in Contacts
+                </CardDescription>
+                <CardTitle className="text-2xl">
+                  {(data.contactSummary.total - data.contactSummary.optedOut).toLocaleString('en-IN')}{' '}
+                  <span className="text-xs font-normal text-muted-foreground">
+                    / {data.contactSummary.total.toLocaleString('en-IN')}
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {data.contactSummary.hotOrConverted} Hot / Converted · {data.contactSummary.optedOut} DND
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center gap-1.5">
+                  <MessageSquare className="size-3.5 text-primary" /> Broadcast Delivery &amp; Read
+                </CardDescription>
+                <CardTitle className="text-2xl">
+                  {data.broadcastSummary.delivered.toLocaleString('en-IN')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {data.broadcastSummary.read} read · {data.broadcastSummary.replied} replied ({data.broadcastSummary.campaigns} campaigns)
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center gap-1.5">
+                  <MousePointerClick className="size-3.5 text-primary" /> Tracked Link Clicks (PRO)
+                </CardDescription>
+                <CardTitle className="text-2xl">
+                  {data.broadcastSummary.clicks.toLocaleString('en-IN')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                Revenue attributed: ₹{data.broadcastSummary.revenueInr.toLocaleString('en-IN')}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center gap-1.5">
+                  <Megaphone className="size-3.5 text-primary" /> Click-to-WhatsApp Ad Leads
+                </CardDescription>
+                <CardTitle className="text-2xl">
+                  {data.contactSummary.ctwaLeads.toLocaleString('en-IN')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                Attributed via Meta CTWA &amp; Status Ads
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* Chats per day */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <BarChart3 className="size-4 text-primary" />
+                  Chats (per day)
+                </CardTitle>
+                <CardDescription>User messages vs Chatbot/AI vs Agent replies</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {data.timeline.map((row) => {
+                  const sum = row.customerMessages + row.botMessages + row.agentMessages;
+                  return (
+                    <div key={row.date} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-muted-foreground">{row.date}</span>
+                        <span className="font-medium text-foreground">
+                          {sum} total ({row.customerMessages} user · {row.botMessages} AI · {row.agentMessages} agent)
+                        </span>
+                      </div>
+                      <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="bg-emerald-500"
+                          style={{ width: `${(row.customerMessages / maxMsgs) * 100}%` }}
+                        />
+                        <div
+                          className="bg-violet-500"
+                          style={{ width: `${(row.botMessages / maxMsgs) * 100}%` }}
+                        />
+                        <div
+                          className="bg-primary"
+                          style={{ width: `${(row.agentMessages / maxMsgs) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+
+            {/* Agent Activity per day */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Users className="size-4 text-primary" />
+                  Agent Activity (per day)
+                </CardTitle>
+                <CardDescription>Closed conversations vs Assigned / Intervened threads</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {data.timeline.map((row) => (
+                  <div
+                    key={row.date}
+                    className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs"
+                  >
+                    <span className="text-muted-foreground">{row.date}</span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-emerald-400 font-medium">
+                        {row.closedConversations} closed
+                      </span>
+                      <span className="text-primary font-medium">
+                        {row.assignedConversations} assigned
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

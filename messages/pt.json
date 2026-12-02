@@ -42,7 +42,9 @@
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
     "menuSignOut": "Sair",
-    "travelDesk": "Mesa de Viagens"
+    "travelDesk": "Mesa de Viagens",
+    "adsManager": "Gerenciador de Anúncios",
+    "analytics": "Análises"
   },
   "Header": {
     "dashboard": "Painel",
@@ -60,7 +62,9 @@
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
     "menuSignOut": "Sair",
-    "travelDesk": "Mesa de Viagens"
+    "travelDesk": "Mesa de Viagens",
+    "adsManager": "Gerenciador de Anúncios",
+    "analytics": "Análises"
   },
   "ModeToggle": {
     "switchMode": "Mudar para o modo {mode}"
@@ -1675,6 +1679,18 @@
         "negotiate_fare": {
           "label": "Negociar tarifa líquida",
           "blurb": "Compara Travelogy Net e APIs líquidas ativas pela menor tarifa"
+        },
+        "delay": {
+          "label": "Atraso (PRO)",
+          "blurb": "Aguardar segundos antes do próximo nó"
+        },
+        "set_attribute": {
+          "label": "Definir Atributo",
+          "blurb": "Atualizar campo ou atributo do contato"
+        },
+        "meta_capi": {
+          "label": "Evento Meta CAPI",
+          "blurb": "Enviar evento de conversão para Meta Ads"
         }
       }
     },
@@ -2119,7 +2135,9 @@
       "inbox": "Caixa de entrada",
       "members": "Membros da equipe",
       "api": "Chaves de API",
-      "connectors": "Conectores"
+      "connectors": "Conectores",
+      "optin": "Opt-in e DND",
+      "billing": "Campanhas e WA Pay"
     },
     "groups": {
       "account": "Conta",

@@ -62,7 +62,7 @@ import { NODE_META, slugify, type BuilderNode, type NodeType } from "./shared";
 export interface BuilderState {
   name: string;
   description: string;
-  trigger_type: "keyword" | "first_inbound_message" | "manual";
+  trigger_type: "keyword" | "ai_keywords" | "first_inbound_message" | "ad_referral" | "manual";
   trigger_config: Record<string, unknown>;
   entry_node_id: string | null;
   status: FlowRow["status"];
@@ -204,6 +204,12 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
       };
     case "set_tag":
       return { mode: "add", tag_id: "", next_node_key: "" };
+    case "set_attribute":
+      return { attribute: "lead_stage", value: "qualifying", next_node_key: "" };
+    case "delay":
+      return { delay_seconds: 300, next_node_key: "" };
+    case "meta_capi":
+      return { event_name: "Lead", value_var: "", currency: "INR", next_node_key: "" };
     case "http_fetch":
       return {
         method: "GET",

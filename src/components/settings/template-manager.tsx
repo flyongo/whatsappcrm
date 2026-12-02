@@ -96,6 +96,8 @@ interface TemplateFormData {
   footer_text: string;
   buttons: TemplateButton[];
   carousel_cards: TemplateCarouselCard[];
+  ttl_enabled: boolean;
+  ttl_seconds: number;
 }
 
 const emptyForm: TemplateFormData = {
@@ -112,6 +114,8 @@ const emptyForm: TemplateFormData = {
   footer_text: '',
   buttons: [],
   carousel_cards: [],
+  ttl_enabled: false,
+  ttl_seconds: 3600,
 };
 
 const COMMON_LANGUAGE_CODES = [
@@ -256,6 +260,10 @@ export function TemplateManager() {
 
   // AI Template Designer & Scorer state
   const [aiPrompt, setAiPrompt] = useState('');
+  const [aiStyle, setAiStyle] = useState<'normal' | 'poetic' | 'exciting' | 'funny'>('normal');
+  const [aiOptimizeFor, setAiOptimizeFor] = useState<'click_rate' | 'reply_rate'>('click_rate');
+  const [previousPrompts, setPreviousPrompts] = useState<Array<{ id: string; prompt: string; style: string; optimize_for: string }>>([]);
+  const [showPrevPrompts, setShowPrevPrompts] = useState(false);
   const [aiIncludeSearch, setAiIncludeSearch] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiAssistResult, setAiAssistResult] =
@@ -361,6 +369,7 @@ export function TemplateManager() {
         form.template_format === 'CAROUSEL' && form.carousel_cards.length > 0
           ? form.carousel_cards
           : undefined,
+      ttl_seconds: form.ttl_enabled && form.ttl_seconds > 0 ? form.ttl_seconds : null,
       sample_values:
         Object.keys(sample_values).length > 0 ? sample_values : undefined,
       ai_review_score: (aiAssistResult?.audit ?? liveAudit).overall_score,
@@ -382,6 +391,8 @@ export function TemplateManager() {
           prompt: aiPrompt.trim() || undefined,
           category: form.category,
           language: form.language || 'en',
+          style: aiStyle,
+          optimizeFor: aiOptimizeFor,
           includeSearch: aiIncludeSearch,
           template:
             mode === 'score'
@@ -452,14 +463,30 @@ export function TemplateManager() {
       footer_text: template.footer_text ?? '',
       buttons: template.buttons ?? [],
       carousel_cards: template.carousel_cards ?? [],
+      ttl_enabled: typeof template.ttl_seconds === 'number' && template.ttl_seconds > 0,
+      ttl_seconds: template.ttl_seconds ?? 3600,
     });
     setDialogOpen(true);
+    void loadPreviousPrompts();
+  }
+
+  async function loadPreviousPrompts() {
+    try {
+      const res = await fetch('/api/whatsapp/templates/ai-assist');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.prompts)) {
+        setPreviousPrompts(data.prompts);
+      }
+    } catch {
+      // ignore
+    }
   }
 
   function openCreate() {
     setEditingId(null);
     setForm(emptyForm);
     setDialogOpen(true);
+    void loadPreviousPrompts();
   }
 
   async function handleSubmit() {
@@ -972,6 +999,17 @@ export function TemplateManager() {
                   className="bg-background border-border text-xs h-8 flex-1"
                 />
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {previousPrompts.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs"
+                      onClick={() => setShowPrevPrompts((v) => !v)}
+                    >
+                      Previous prompts ({previousPrompts.length})
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     size="sm"
@@ -998,6 +1036,77 @@ export function TemplateManager() {
                     <TrendingUp className="size-3.5 mr-1" />
                     Score Draft
                   </Button>
+                </div>
+              </div>
+
+              {showPrevPrompts && previousPrompts.length > 0 && (
+                <div className="max-h-28 overflow-y-auto rounded border border-border bg-background/80 p-2 space-y-1">
+                  {previousPrompts.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setAiPrompt(p.prompt);
+                        setAiStyle((p.style as typeof aiStyle) || 'normal');
+                        setAiOptimizeFor((p.optimize_for as typeof aiOptimizeFor) || 'click_rate');
+                        setShowPrevPrompts(false);
+                      }}
+                      className="block w-full truncate rounded px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      [{p.style}] {p.prompt}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* AiSensy Generate with AI: Style & Optimization Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-muted-foreground mr-1">Style:</span>
+                  {(
+                    [
+                      { id: 'normal', label: 'Normal' },
+                      { id: 'poetic', label: 'Poetic' },
+                      { id: 'exciting', label: 'Exciting' },
+                      { id: 'funny', label: 'Funny' },
+                    ] as const
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setAiStyle(s.id)}
+                      className={`rounded-full border px-2 py-0.5 transition ${
+                        aiStyle === s.id
+                          ? 'border-primary bg-primary/15 text-foreground font-medium'
+                          : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <span className="text-muted-foreground mr-1">Optimize:</span>
+                  {(
+                    [
+                      { id: 'click_rate', label: 'Click Rate' },
+                      { id: 'reply_rate', label: 'Reply Rate' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setAiOptimizeFor(opt.id)}
+                      className={`rounded-full border px-2 py-0.5 transition ${
+                        aiOptimizeFor === opt.id
+                          ? 'border-primary bg-primary/15 text-foreground font-medium'
+                          : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -1200,6 +1309,43 @@ export function TemplateManager() {
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* AiSensy PREMIUM: Time-To-Live (TTL) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-foreground">
+                    Time-To-Live (TTL)
+                  </span>
+                  <Badge className="bg-violet-600/15 text-violet-400 border-violet-500/30 text-[10px]">
+                    PREMIUM
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Set Meta delivery expiry window so offline users do not receive outdated time-sensitive offers or OTPs.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {form.ttl_enabled && (
+                  <select
+                    className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                    value={form.ttl_seconds}
+                    onChange={(e) => setForm((p) => ({ ...p, ttl_seconds: Number(e.target.value) }))}
+                  >
+                    <option value={900}>15 minutes</option>
+                    <option value={3600}>1 hour</option>
+                    <option value={21600}>6 hours</option>
+                    <option value={86400}>24 hours</option>
+                    <option value={259200}>3 days</option>
+                  </select>
+                )}
+                <Switch
+                  checked={form.ttl_enabled}
+                  disabled={editingId !== null}
+                  onCheckedChange={(v) => setForm((p) => ({ ...p, ttl_enabled: v }))}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">

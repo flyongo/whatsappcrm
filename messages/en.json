@@ -42,7 +42,9 @@
     "menuProfile": "Profile",
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
-    "travelDesk": "Travel Desk"
+    "travelDesk": "Travel Desk",
+    "adsManager": "Ads Manager",
+    "analytics": "Analytics"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -60,7 +62,9 @@
     "menuProfile": "Profile",
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
-    "travelDesk": "Travel Desk"
+    "travelDesk": "Travel Desk",
+    "adsManager": "Ads Manager",
+    "analytics": "Analytics"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -1675,6 +1679,18 @@
         "negotiate_fare": {
           "label": "Negotiate Net Fare",
           "blurb": "Compare Travelogy Net + active net APIs for the lowest fare"
+        },
+        "delay": {
+          "label": "Set Delay (PRO)",
+          "blurb": "Wait configured seconds before next node"
+        },
+        "set_attribute": {
+          "label": "Set Attribute",
+          "blurb": "Update a contact field or CRM attribute"
+        },
+        "meta_capi": {
+          "label": "Meta CAPI Event",
+          "blurb": "Send Lead or Purchase event to Meta Ads"
         }
       }
     },
@@ -2119,7 +2135,9 @@
       "inbox": "Inbox",
       "members": "Team members",
       "api": "API keys",
-      "connectors": "Connectors"
+      "connectors": "Connectors",
+      "optin": "Opt-in & DND",
+      "billing": "Campaigns & WA Pay"
     },
     "groups": {
       "account": "Account",

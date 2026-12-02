@@ -53,11 +53,15 @@ import {
 } from "@/lib/travel/flight-providers";
 import { createTravelBooking } from "@/lib/travel/bookings";
 import { loadDefaultConnector } from "@/lib/travel/connectors";
+import { decryptCrmSecrets } from "@/lib/connectors/crm-connectors";
+import type { CrmConnectorRow } from "@/lib/connectors/types";
 import type { FlightOfferSummary, TourPackage } from "@/lib/travel/types";
 import {
+  type AdReferralTriggerConfig,
   type CollectInputNodeConfig,
   type ConditionNodeConfig,
   type CreatePaymentBookingNodeConfig,
+  type DelayNodeConfig,
   type DispatchInboundInput,
   type DispatchInboundResult,
   type FlightSearchNodeConfig,
@@ -65,12 +69,14 @@ import {
   type FlowRow,
   type FlowRunRow,
   type HttpFetchNodeConfig,
+  type MetaCapiNodeConfig,
   type NegotiateFareNodeConfig,
   type ParsedInbound,
   type SendButtonsNodeConfig,
   type SendListNodeConfig,
   type SendMediaNodeConfig,
   type SendMessageNodeConfig,
+  type SetAttributeNodeConfig,
   type SetTagNodeConfig,
   type StartNodeConfig,
   type TourCatalogNodeConfig,
@@ -371,20 +377,28 @@ async function findEntryFlow(
   accountId: string,
   message: ParsedInbound,
   isFirstInbound: boolean,
+  ctwaSourceId?: string,
 ): Promise<FlowRow | null> {
-  // A tap used to be rejected outright here, on the reasoning that
-  // interactive replies are responses to existing prompts. That holds
-  // only while a prompt is outstanding — and this function runs solely
-  // when the contact has NO active run, so there is nothing the tap
-  // could be answering. What it actually blocked was issue #490: an
-  // *automation* sends the buttons, the customer taps one, and the flow
-  // whose keyword matches that button never starts. Retyping the label
-  // by hand worked, which is the tell — same words, different envelope.
   const candidates = entryTriggerTexts(message);
 
-  // Pull all active flows for this account. Active set is bounded
-  // (the builder discourages double-trigger overlap; partial index
-  // makes the lookup index-supported).
+  // PREMIUM Multiple Meta-Ad Chatflow Triggers: check Ads Manager ad -> flow mapping first
+  if (ctwaSourceId) {
+    const { data: mappedAd } = await db
+      .from("ads_campaigns")
+      .select("trigger_flow_id")
+      .eq("account_id", accountId)
+      .eq("meta_ad_id", ctwaSourceId)
+      .eq("status", "active")
+      .not("trigger_flow_id", "is", null)
+      .limit(1)
+      .maybeSingle();
+    const mappedFlowId = (mappedAd as { trigger_flow_id?: string } | null)?.trigger_flow_id;
+    if (mappedFlowId) {
+      const mappedFlow = await loadFlow(db, mappedFlowId);
+      if (mappedFlow && mappedFlow.status === "active") return mappedFlow;
+    }
+  }
+
   const { data: flows, error } = await db
     .from("flows")
     .select("*")
@@ -395,21 +409,26 @@ async function findEntryFlow(
 
   const typed = flows as FlowRow[];
   for (const flow of typed) {
-    if (flow.trigger_type === "keyword") {
+    if (flow.trigger_type === "ad_referral" && ctwaSourceId) {
+      const cfg = flow.trigger_config as AdReferralTriggerConfig;
+      const adIds = Array.isArray(cfg.meta_ad_ids)
+        ? cfg.meta_ad_ids.map((id) => id.trim()).filter(Boolean)
+        : [];
+      if (adIds.length === 0 || adIds.includes(ctwaSourceId)) {
+        return flow;
+      }
+    } else if (flow.trigger_type === "keyword" || flow.trigger_type === "ai_keywords") {
       const cfg = flow.trigger_config as KeywordTriggerConfig;
-      if (candidates.some((text) => matchesKeywordTrigger(text, cfg))) {
+      const effectiveCfg: KeywordTriggerConfig =
+        flow.trigger_type === "ai_keywords"
+          ? { ...cfg, match_type: "contains", case_sensitive: false }
+          : cfg;
+      if (candidates.some((text) => matchesKeywordTrigger(text, effectiveCfg))) {
         return flow;
       }
     } else if (flow.trigger_type === "first_inbound_message" && isFirstInbound) {
-      // Also reachable by a tap now: a broadcast template with a
-      // quick-reply button can genuinely be what prompts a contact's
-      // first-ever inbound. The automations dispatcher has always
-      // treated a tap that way (the webhook pushes
-      // `first_inbound_message` regardless of envelope) — flows were
-      // the inconsistent half.
       return flow;
     }
-    // 'manual' triggers do not auto-start from inbound messages.
   }
   return null;
 }
@@ -873,6 +892,16 @@ async function advanceFromNodeKey(
           .from("flow_runs")
           .update({
             last_prompt_message_id: (msg as { id: string } | null)?.id ?? null,
+            ...(typeof cfg.timeout_seconds === "number" &&
+            cfg.timeout_seconds > 0 &&
+            cfg.timeout_next_node_key
+              ? {
+                  timeout_at: new Date(
+                    Date.now() + cfg.timeout_seconds * 1000,
+                  ).toISOString(),
+                  timeout_next_node_key: cfg.timeout_next_node_key,
+                }
+              : { timeout_at: null, timeout_next_node_key: null }),
           })
           .eq("id", run.id);
       } catch (err) {
@@ -948,6 +977,106 @@ async function advanceFromNodeKey(
           detail: err instanceof Error ? err.message : String(err),
         });
       }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "delay") {
+      const cfg = node.config as unknown as DelayNodeConfig;
+      const delaySec = Math.max(5, Number(cfg.delay_seconds) || 60);
+      const resumeAt = new Date(Date.now() + delaySec * 1000).toISOString();
+      await db
+        .from("flow_runs")
+        .update({
+          current_node_key: node.node_key,
+          resume_at: resumeAt,
+          pending_next_node_key: cfg.next_node_key || null,
+          last_advanced_at: new Date().toISOString(),
+        })
+        .eq("id", run.id);
+      await logEvent(db, run.id, "node_entered", node.node_key, {
+        node_type: "delay",
+        delay_seconds: delaySec,
+        resume_at: resumeAt,
+      });
+      return { outcome: "advanced" };
+    }
+    if (node.node_type === "set_attribute") {
+      const cfg = node.config as unknown as SetAttributeNodeConfig;
+      const resolvedValue = interpolateVars(cfg.value ?? "", run.vars);
+      const attr = (cfg.attribute ?? "").trim();
+      if (attr && run.contact_id) {
+        if (["name", "email", "company", "lead_stage"].includes(attr)) {
+          await db
+            .from("contacts")
+            .update({ [attr]: resolvedValue })
+            .eq("id", run.contact_id);
+        } else {
+          await db
+            .from("contact_custom_values")
+            .upsert(
+              {
+                contact_id: run.contact_id,
+                custom_field_id: attr,
+                value: resolvedValue,
+              },
+              { onConflict: "contact_id,custom_field_id" },
+            );
+        }
+        await persistRunVars(db, run, { [attr]: resolvedValue });
+      }
+      await logEvent(db, run.id, "node_entered", node.node_key, {
+        node_type: "set_attribute",
+        attribute: attr,
+      });
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "meta_capi") {
+      const cfg = node.config as unknown as MetaCapiNodeConfig;
+      try {
+        const { data: capiRow } = await db
+          .from("crm_connectors")
+          .select("*")
+          .eq("account_id", run.account_id)
+          .eq("provider", "meta_capi")
+          .eq("is_active", true)
+          .limit(1)
+          .maybeSingle();
+        if (capiRow) {
+          const row = capiRow as CrmConnectorRow;
+          const secrets = decryptCrmSecrets(row);
+          const pixelId = String(row.config?.pixel_id ?? "").trim();
+          const token = secrets.access_token;
+          if (pixelId && token) {
+            const valNum = cfg.value_var ? Number(run.vars[cfg.value_var] ?? 0) : 0;
+            await fetch(`https://graph.facebook.com/v27.0/${pixelId}/events`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                access_token: token,
+                data: [
+                  {
+                    event_name: cfg.event_name || "Lead",
+                    event_time: Math.floor(Date.now() / 1000),
+                    action_source: "business_messaging",
+                    messaging_channel: "whatsapp",
+                    custom_data: {
+                      currency: cfg.currency || "INR",
+                      value: Number.isFinite(valNum) ? valNum : 0,
+                    },
+                  },
+                ],
+              }),
+            });
+          }
+        }
+      } catch (capiErr) {
+        console.warn("[flows] meta_capi send skipped:", capiErr);
+      }
+      await logEvent(db, run.id, "node_entered", node.node_key, {
+        node_type: "meta_capi",
+        event_name: cfg.event_name || "Lead",
+      });
       currentKey = cfg.next_node_key;
       continue;
     }
@@ -1596,6 +1725,7 @@ export async function dispatchInboundToFlows(
       input.accountId,
       input.message,
       input.isFirstInboundMessage,
+      input.ctwaSourceId,
     );
     if (!flow || !flow.entry_node_id) {
       return { consumed: false, outcome: "no_match" };
@@ -1978,4 +2108,79 @@ async function startNewRun(
     flow_run_id: run.id,
     outcome: outcome.outcome === "advanced" ? "started" : outcome.outcome,
   };
+}
+
+/**
+ * PRO Feature: Resume due `delay` nodes (`resume_at <= now`) and fire
+ * per-node `timeout_at <= now` branches inside `/api/flows/cron`.
+ */
+export async function resumeScheduledFlowRuns(
+  db: AdminClient,
+  now: Date = new Date(),
+): Promise<{ resumed: number; nodeTimedOut: number }> {
+  const nowIso = now.toISOString();
+  let resumed = 0;
+  let nodeTimedOut = 0;
+
+  const { data: dueDelays } = await db
+    .from("flow_runs")
+    .select("*")
+    .eq("status", "active")
+    .not("resume_at", "is", null)
+    .lte("resume_at", nowIso)
+    .limit(100);
+
+  for (const run of (dueDelays ?? []) as (FlowRunRow & {
+    pending_next_node_key?: string | null;
+  })[]) {
+    const nextKey = run.pending_next_node_key;
+    await db
+      .from("flow_runs")
+      .update({
+        resume_at: null,
+        pending_next_node_key: null,
+        last_advanced_at: nowIso,
+      })
+      .eq("id", run.id);
+    if (!nextKey) continue;
+    try {
+      const nodes = await loadAllNodes(db, run.flow_id);
+      await advanceFromNodeKey(db, run, nextKey, nodes);
+      resumed += 1;
+    } catch (err) {
+      console.warn("[flows-cron] delay resume failed:", err);
+    }
+  }
+
+  const { data: dueNodeTimeouts } = await db
+    .from("flow_runs")
+    .select("*")
+    .eq("status", "active")
+    .not("timeout_at", "is", null)
+    .lte("timeout_at", nowIso)
+    .limit(100);
+
+  for (const run of (dueNodeTimeouts ?? []) as (FlowRunRow & {
+    timeout_next_node_key?: string | null;
+  })[]) {
+    const nextKey = run.timeout_next_node_key;
+    await db
+      .from("flow_runs")
+      .update({
+        timeout_at: null,
+        timeout_next_node_key: null,
+        last_advanced_at: nowIso,
+      })
+      .eq("id", run.id);
+    if (!nextKey) continue;
+    try {
+      const nodes = await loadAllNodes(db, run.flow_id);
+      await advanceFromNodeKey(db, run, nextKey, nodes);
+      nodeTimedOut += 1;
+    } catch (err) {
+      console.warn("[flows-cron] node timeout advance failed:", err);
+    }
+  }
+
+  return { resumed, nodeTimedOut };
 }

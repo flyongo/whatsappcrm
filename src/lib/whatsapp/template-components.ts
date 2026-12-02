@@ -211,6 +211,9 @@ export function buildMetaTemplatePayload(
     category: CATEGORY_TO_META[payload.category],
     language: payload.language,
     ...(payload.parameter_format ? { parameter_format: payload.parameter_format } : {}),
+    ...(typeof payload.ttl_seconds === 'number' && payload.ttl_seconds > 0
+      ? { message_send_ttl_seconds: Math.round(payload.ttl_seconds) }
+      : {}),
     components,
   };
 }

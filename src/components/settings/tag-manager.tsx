@@ -24,6 +24,8 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
 import { useTranslations } from 'next-intl';
 import type { Tag } from '@/types';
 
@@ -56,6 +58,10 @@ export function TagManager() {
   const [deleting, setDeleting] = useState(false);
   const [newTagName, setNewTagName] = useState('');
   const [selectedColor, setSelectedColor] = useState(PRESET_COLORS[3].value);
+  const [tagCategory, setTagCategory] = useState('General');
+  const [trackJourney, setTrackJourney] = useState(true);
+  const [autoTagFirstMessage, setAutoTagFirstMessage] = useState(false);
+  const [matchKeywords, setMatchKeywords] = useState('');
 
   useEffect(() => {
     if (authLoading) return;
@@ -92,6 +98,11 @@ export function TagManager() {
         return;
       }
 
+      const parsedKeywords = matchKeywords
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean);
+
       // account_id is mandatory on every account-scoped insert (NOT
       // NULL + RLS, no DB default).
       const { error } = await supabase.from('tags').insert({
@@ -99,6 +110,10 @@ export function TagManager() {
         account_id: accountId,
         name: newTagName.trim(),
         color: selectedColor,
+        category: tagCategory.trim() || 'General',
+        track_customer_journey: trackJourney,
+        auto_tag_first_message: autoTagFirstMessage,
+        match_keywords: parsedKeywords,
       });
 
       if (error) throw error;
@@ -106,6 +121,8 @@ export function TagManager() {
       toast.success(t('tagCreated'));
       setNewTagName('');
       setSelectedColor(PRESET_COLORS[3].value);
+      setMatchKeywords('');
+      setAutoTagFirstMessage(false);
       await fetchTags(accountId);
     } catch (err) {
       console.error('Create error:', err);
@@ -179,6 +196,16 @@ export function TagManager() {
                       style={{ backgroundColor: tag.color }}
                     />
                     {tag.name}
+                    {tag.category && tag.category !== 'General' && (
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                        {tag.category}
+                      </Badge>
+                    )}
+                    {tag.auto_tag_first_message && (
+                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                        1st Msg Auto
+                      </Badge>
+                    )}
                     <button
                       type="button"
                       onClick={() => confirmDelete(tag)}
@@ -240,6 +267,40 @@ export function TagManager() {
                 )}
                 {t('addTag')}
               </Button>
+            </div>
+
+            {/* AiSensy Tag Category, Customer Journey & First-Message Auto-Tag */}
+            <div className="grid gap-3 rounded-lg border border-border bg-muted/20 p-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">Category</label>
+                <Input
+                  value={tagCategory}
+                  onChange={(e) => setTagCategory(e.target.value)}
+                  placeholder="General, Travel, Sales"
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-4">
+                <span className="text-xs text-foreground">Track in Customer Journey</span>
+                <Switch checked={trackJourney} onCheckedChange={setTrackJourney} />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-4">
+                <span className="text-xs text-foreground">Auto-tag First Message</span>
+                <Switch checked={autoTagFirstMessage} onCheckedChange={setAutoTagFirstMessage} />
+              </div>
+              {autoTagFirstMessage && (
+                <div className="sm:col-span-3">
+                  <label className="mb-1 block text-xs text-muted-foreground">
+                    First-message match keywords (comma separated — leave blank to tag all first messages)
+                  </label>
+                  <Input
+                    value={matchKeywords}
+                    onChange={(e) => setMatchKeywords(e.target.value)}
+                    placeholder="flight, dubai, package, visa, quote"
+                    className="h-8 text-xs"
+                  />
+                </div>
+              )}
             </div>
           </>
         )}
