@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
 import {
@@ -26,6 +27,9 @@ const pageTitles: Record<string, string> = {
   "/contacts": "contacts",
   "/pipelines": "pipelines",
   "/travel": "travelDesk",
+  "/commerce": "commerce",
+  "/forms": "forms",
+  "/tasks": "tasks",
   "/broadcasts": "broadcasts",
   "/ads": "adsManager",
   "/analytics": "analytics",
@@ -54,6 +58,27 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
   const titleKey = getPageTitleKey(pathname);
+  const [availability, setAvailability] = useState<"online" | "away" | "offline">("online");
+
+  useEffect(() => {
+    fetch("/api/account/availability")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.availability === "online" || d.availability === "away" || d.availability === "offline") {
+          setAvailability(d.availability);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  async function updateAvailability(next: "online" | "away" | "offline") {
+    setAvailability(next);
+    await fetch("/api/account/availability", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ availability: next }),
+    }).catch(() => {});
+  }
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -78,6 +103,16 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
+        <select
+          aria-label="Agent availability"
+          value={availability}
+          onChange={(e) => void updateAvailability(e.target.value as "online" | "away" | "offline")}
+          className="hidden h-8 rounded-md border border-border bg-muted/60 px-2 text-xs font-medium text-foreground sm:inline-block"
+        >
+          <option value="online">🟢 Online</option>
+          <option value="away">🟡 Away</option>
+          <option value="offline">⚫ Offline</option>
+        </select>
         <AiAssistantDrawer />
         <ModeToggle />
 

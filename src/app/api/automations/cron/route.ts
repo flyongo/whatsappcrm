@@ -8,6 +8,8 @@ import {
   resumePendingExecution,
 } from '@/lib/automations/engine'
 import type { AutomationContext } from '@/lib/automations/engine'
+import { normalizeChatSettings } from '@/lib/settings/workspace-settings'
+import { engineSendText } from '@/lib/flows/meta-send'
 
 /**
  * Drain due `automation_pending_executions` rows. Meant to be hit
@@ -41,7 +43,41 @@ export async function GET(request: Request) {
   const expired = await expireAwaitingReplies()
   const requeued = await requeueStalledExecutions()
 
+  // Interakt Basic Automations: Delayed Response Message sweep
   const admin = supabaseAdmin()
+  let delayedRepliesSent = 0
+  const { data: accts } = await admin
+    .from('accounts')
+    .select('id, owner_user_id, chat_settings')
+  for (const acct of (accts ?? []) as Array<{ id: string; owner_user_id: string; chat_settings: unknown }>) {
+    const cs = normalizeChatSettings(acct.chat_settings)
+    if (!cs.delayed_response_enabled || !cs.delayed_response_text) continue
+    const cutoff = new Date(Date.now() - (cs.delayed_response_minutes ?? 10) * 60 * 1000).toISOString()
+    const { data: stale } = await admin
+      .from('conversations')
+      .select('id, contact_id')
+      .eq('account_id', acct.id)
+      .eq('status', 'open')
+      .eq('last_replied_by', 'customer')
+      .is('delayed_auto_reply_sent_at', null)
+      .lte('last_message_at', cutoff)
+      .limit(20)
+    for (const conv of (stale ?? []) as Array<{ id: string; contact_id: string }>) {
+      await engineSendText({
+        accountId: acct.id,
+        userId: acct.owner_user_id,
+        conversationId: conv.id,
+        contactId: conv.contact_id,
+        text: cs.delayed_response_text,
+      }).catch(() => {})
+      await admin
+        .from('conversations')
+        .update({ delayed_auto_reply_sent_at: new Date().toISOString(), last_replied_by: 'bot' })
+        .eq('id', conv.id)
+      delayedRepliesSent++
+    }
+  }
+
   const { data: due, error } = await admin
     .from('automation_pending_executions')
     .select('*')
@@ -51,7 +87,9 @@ export async function GET(request: Request) {
     .limit(50)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!due || due.length === 0) return NextResponse.json({ processed: 0, expired, requeued })
+  if (!due || due.length === 0) {
+    return NextResponse.json({ processed: 0, expired, requeued, delayedRepliesSent })
+  }
 
   let processed = 0
   for (const row of due) {
@@ -75,5 +113,5 @@ export async function GET(request: Request) {
     processed++
   }
 
-  return NextResponse.json({ processed, expired, requeued })
+  return NextResponse.json({ processed, expired, requeued, delayedRepliesSent })
 }

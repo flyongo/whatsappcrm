@@ -65,6 +65,16 @@ export type NodeType =
   | 'negotiate_fare'
   | 'tour_catalog'
   | 'create_payment_booking'
+  | 'send_product'
+  | 'send_catalog'
+  | 'send_wa_form'
+  | 'send_payment_link'
+  | 'webhook_trigger'
+  | 'calculate_values'
+  | 'clear_variable'
+  | 'confirm_cod_order'
+  | 'cancel_cod_order'
+  | 'pass_conversion_event'
   | 'handoff'
   | 'end';
 
@@ -209,6 +219,66 @@ export const NODE_META: Record<
     color: 'text-amber-400',
     category: 'connectors',
   },
+  send_product: {
+    slugSeed: 'Send product',
+    icon: CreditCard,
+    color: 'text-emerald-400',
+    category: 'messaging',
+  },
+  send_catalog: {
+    slugSeed: 'Send catalog',
+    icon: ListPlus,
+    color: 'text-emerald-400',
+    category: 'messaging',
+  },
+  send_wa_form: {
+    slugSeed: 'Send WA Form',
+    icon: ListChecks,
+    color: 'text-sky-400',
+    category: 'messaging',
+  },
+  send_payment_link: {
+    slugSeed: 'Send payment link',
+    icon: CreditCard,
+    color: 'text-amber-400',
+    category: 'connectors',
+  },
+  webhook_trigger: {
+    slugSeed: 'Trigger webhook',
+    icon: Globe,
+    color: 'text-violet-400',
+    category: 'connectors',
+  },
+  calculate_values: {
+    slugSeed: 'Calculate values',
+    icon: Sliders,
+    color: 'text-cyan-400',
+    category: 'logic',
+  },
+  clear_variable: {
+    slugSeed: 'Clear variable',
+    icon: Sliders,
+    color: 'text-muted-foreground',
+    category: 'logic',
+  },
+  confirm_cod_order: {
+    slugSeed: 'Confirm CoD order',
+    icon: BadgePercent,
+    color: 'text-emerald-400',
+    category: 'connectors',
+  },
+  cancel_cod_order: {
+    slugSeed: 'Cancel CoD order',
+    icon: BadgePercent,
+    color: 'text-rose-400',
+    category: 'connectors',
+  },
+  pass_conversion_event: {
+    slugSeed: 'Conversion event',
+    icon: Megaphone,
+    color: 'text-blue-400',
+    category: 'connectors',
+  },
   handoff: {
     slugSeed: 'Handoff to agent',
     icon: UserPlus,
@@ -267,6 +337,16 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   negotiate_fare: { l: 0.65, c: 0.14, h: 185 }, // teal
   tour_catalog: { l: 0.64, c: 0.14, h: 155 }, // emerald
   create_payment_booking: { l: 0.7, c: 0.15, h: 75 }, // gold
+  send_product: { l: 0.64, c: 0.15, h: 155 },
+  send_catalog: { l: 0.64, c: 0.14, h: 165 },
+  send_wa_form: { l: 0.63, c: 0.15, h: 225 },
+  send_payment_link: { l: 0.7, c: 0.15, h: 75 },
+  webhook_trigger: { l: 0.62, c: 0.16, h: 295 },
+  calculate_values: { l: 0.65, c: 0.13, h: 200 },
+  clear_variable: { l: 0.58, c: 0.05, h: 240 },
+  confirm_cod_order: { l: 0.64, c: 0.15, h: 145 },
+  cancel_cod_order: { l: 0.64, c: 0.17, h: 20 },
+  pass_conversion_event: { l: 0.62, c: 0.17, h: 255 },
   handoff: { l: 0.65, c: 0.17, h: 16 }, // rose — hands off
   end: { l: 0.55, c: 0.01, h: 260 }, // neutral grey — terminal
 };
@@ -513,6 +593,30 @@ export function summarizeNode(
       const ev = typeof cfg.event_name === 'string' ? cfg.event_name : 'Lead';
       return `Send Meta CAPI ${ev} event`;
     }
+    case 'send_product':
+      return typeof cfg.product_retailer_id === 'string' && cfg.product_retailer_id
+        ? `Product: ${cfg.product_retailer_id}`
+        : 'Send Single Product';
+    case 'send_catalog':
+      return typeof cfg.header_text === 'string' && cfg.header_text
+        ? `Catalog: ${truncate(cfg.header_text, 40)}`
+        : 'Send Multi-Product Catalog';
+    case 'send_wa_form':
+      return 'Send Native WhatsApp Form';
+    case 'send_payment_link':
+      return `Payment Link (${String(cfg.provider || 'upi').toUpperCase()})`;
+    case 'webhook_trigger':
+      return typeof cfg.url === 'string' && cfg.url ? `Webhook: ${truncate(cfg.url, 45)}` : 'Trigger Webhook';
+    case 'calculate_values':
+      return cfg.target_var ? `vars.${String(cfg.target_var)} = ${String(cfg.expression || '0')}` : 'Calculate values';
+    case 'clear_variable':
+      return cfg.var_key ? `Clear vars.${String(cfg.var_key)}` : 'Clear variable';
+    case 'confirm_cod_order':
+      return 'Confirm CoD Order';
+    case 'cancel_cod_order':
+      return 'Cancel CoD Order';
+    case 'pass_conversion_event':
+      return `Pass Event: ${String(cfg.event_key || 'conversion')}`;
     case 'handoff': {
       const note = typeof cfg.note === 'string' ? cfg.note : '';
       return note.length > 0 ? truncate(note) : null;

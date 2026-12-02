@@ -905,6 +905,9 @@ export interface WorkspaceChatSettings {
   welcome_message_text: string;
   off_hours_message_enabled: boolean;
   off_hours_message_text: string;
+  delayed_response_enabled?: boolean;
+  delayed_response_minutes?: number;
+  delayed_response_text?: string;
   working_hours: {
     timezone: string;
   } & Record<DayKey, WorkingHoursDay>;
@@ -1009,5 +1012,274 @@ export interface ConversationCreditLog {
   country_code: string;
   cost_inr: number;
   wamid: string | null;
+  created_at: string;
+}
+
+// ============================================================
+// Interakt Ultra-Advanced Omnichannel & Commerce Suite (069)
+// ============================================================
+
+export type ChannelType = 'whatsapp' | 'instagram' | 'rcs' | 'sms';
+export type AgentAvailabilityStatus = 'online' | 'away' | 'offline';
+
+export interface CommerceSettings {
+  id?: string;
+  account_id: string;
+  meta_catalog_id: string | null;
+  catalog_source: 'manual' | 'meta_catalog' | 'shopify' | 'woocommerce' | 'google_sheets' | 'csv';
+  auto_checkout_enabled: boolean;
+  collect_shipping_address: boolean;
+  collect_email: boolean;
+  default_shipping_fee_inr: number;
+  free_shipping_threshold_inr: number;
+  cod_enabled: boolean;
+  prepaid_discount_percent: number;
+  online_payment_provider: 'wa_pay' | 'razorpay' | 'payu' | 'stripe' | 'cashfree' | 'upi';
+  welcome_catalog_message: string | null;
+  order_confirmation_template: string | null;
+  cod_confirmation_template: string | null;
+  abandoned_cart_minutes: number;
+}
+
+export interface CommerceProduct {
+  id: string;
+  account_id: string;
+  retailer_id: string;
+  name: string;
+  description: string | null;
+  category: string | null;
+  collection_name: string | null;
+  price_inr: number;
+  sale_price_inr: number | null;
+  currency: string;
+  image_url: string | null;
+  product_url: string | null;
+  stock_qty: number;
+  in_stock: boolean;
+  meta_product_id: string | null;
+  source: 'manual' | 'meta_catalog' | 'shopify' | 'woocommerce' | 'csv';
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CommerceOrderItem {
+  retailer_id: string;
+  name: string;
+  quantity: number;
+  unit_price_inr: number;
+  currency?: string;
+}
+
+export interface CommerceOrder {
+  id: string;
+  account_id: string;
+  contact_id: string | null;
+  conversation_id: string | null;
+  order_number: string;
+  items: CommerceOrderItem[];
+  subtotal_inr: number;
+  shipping_inr: number;
+  discount_inr: number;
+  total_inr: number;
+  currency: string;
+  payment_method: 'pending' | 'prepaid' | 'cod' | 'wa_pay' | 'razorpay' | 'payu' | 'stripe' | 'cashfree' | 'upi';
+  payment_status: 'pending' | 'paid' | 'cod_unverified' | 'cod_confirmed' | 'failed' | 'refunded';
+  order_status: 'cart_submitted' | 'awaiting_address' | 'awaiting_payment' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+  fulfillment_status: 'unfulfilled' | 'packed' | 'dispatched' | 'in_transit' | 'delivered' | 'returned';
+  shipping_name: string | null;
+  shipping_phone: string | null;
+  shipping_pincode: string | null;
+  shipping_city: string | null;
+  shipping_address: string | null;
+  payment_link_url: string | null;
+  tracking_number: string | null;
+  notes: string | null;
+  checkout_step: 'idle' | 'awaiting_name' | 'awaiting_pincode' | 'awaiting_address' | 'awaiting_payment_mode' | 'awaiting_payment' | 'completed';
+  created_at: string;
+  contact?: Pick<Contact, 'id' | 'name' | 'phone'> | null;
+}
+
+export interface WaFormField {
+  id: string;
+  type: 'text' | 'number' | 'email' | 'phone' | 'date' | 'dropdown' | 'radio' | 'checkbox';
+  label: string;
+  required?: boolean;
+  placeholder?: string;
+  options?: string[];
+}
+
+export interface WaForm {
+  id: string;
+  account_id: string;
+  name: string;
+  template_type: 'default' | 'purchase_interest' | 'feedback' | 'survey' | 'support';
+  meta_flow_id: string | null;
+  status: 'draft' | 'active' | 'archived';
+  intro_text: string | null;
+  submit_label: string | null;
+  confirmation_message: string | null;
+  schema: {
+    screens: Array<{
+      id: string;
+      title: string;
+      fields: WaFormField[];
+    }>;
+  };
+  trigger_flow_id: string | null;
+  submissions_count: number;
+  created_at: string;
+}
+
+export interface WaFormSubmission {
+  id: string;
+  account_id: string;
+  form_id: string;
+  contact_id: string | null;
+  conversation_id: string | null;
+  responses: Record<string, unknown>;
+  submitted_at: string;
+  contact?: Pick<Contact, 'id' | 'name' | 'phone'> | null;
+}
+
+export interface InteraktiveListItem {
+  id: string;
+  title: string;
+  description?: string;
+  auto_reply_text?: string;
+  next_flow_id?: string | null;
+}
+
+export interface InteraktiveList {
+  id: string;
+  account_id: string;
+  name: string;
+  header_text: string | null;
+  body_text: string;
+  footer_text: string | null;
+  button_label: string;
+  items: InteraktiveListItem[];
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CrmTask {
+  id: string;
+  account_id: string;
+  contact_id: string | null;
+  deal_id: string | null;
+  conversation_id: string | null;
+  assigned_to: string | null;
+  created_by: string | null;
+  title: string;
+  description: string | null;
+  due_at: string | null;
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  status: 'todo' | 'in_progress' | 'completed' | 'cancelled';
+  completed_at: string | null;
+  created_at: string;
+  contact?: Pick<Contact, 'id' | 'name' | 'phone'> | null;
+}
+
+export interface RoutingCustomRule {
+  id: string;
+  name: string;
+  field: 'tag' | 'source' | 'lead_stage' | 'channel' | 'country' | 'keyword';
+  operator: 'equals' | 'contains';
+  value: string;
+  assign_to_user_id: string;
+}
+
+export interface WorkspaceRoutingSettings {
+  enabled: boolean;
+  strategy: 'round_robin' | 'equal_load' | 'unassigned';
+  online_only: boolean;
+  reopen_reassign: boolean;
+  custom_rules: RoutingCustomRule[];
+}
+
+export interface WorkspaceFallbackChannels {
+  rcs_enabled: boolean;
+  rcs_provider: 'custom_webhook' | 'rcs_business';
+  rcs_webhook_url: string;
+  sms_enabled: boolean;
+  sms_provider: 'msg91' | 'twilio' | 'custom_webhook';
+  sms_sender_id: string;
+  sms_webhook_url: string;
+  sms_api_key: string;
+}
+
+export interface InstagramQuickflowsConfig {
+  enabled: boolean;
+  page_name: string;
+  ig_business_id: string;
+  price_please_enabled: boolean;
+  price_please_keywords: string[];
+  price_please_reply: string;
+  giveaway_enabled: boolean;
+  giveaway_keywords: string[];
+  giveaway_reply: string;
+  leadgen_enabled: boolean;
+  leadgen_keywords: string[];
+  leadgen_reply: string;
+  story_reply_enabled: boolean;
+  story_reply_text: string;
+}
+
+export interface RolePermissionEntry {
+  hide_phone_number: boolean;
+  hide_custom_fields: boolean;
+  can_manage_commerce: boolean;
+  can_manage_campaigns: boolean;
+  can_manage_workflows: boolean;
+  can_view_analytics: boolean;
+  can_export_data: boolean;
+}
+
+export type RolePermissionMatrix = Record<'agent' | 'viewer', RolePermissionEntry>;
+
+export interface CustomEventDefinition {
+  id: string;
+  account_id: string;
+  event_key: string;
+  label: string;
+  description: string | null;
+  schema_fields: Array<{ key: string; type: 'string' | 'number' | 'boolean' }>;
+  trigger_flow_id: string | null;
+  trigger_campaign_id: string | null;
+  is_system: boolean;
+  fired_count: number;
+  last_fired_at: string | null;
+  created_at: string;
+}
+
+export interface AiIntentRule {
+  id: string;
+  account_id: string;
+  name: string;
+  description: string | null;
+  sample_phrases: string[];
+  action_type: 'custom_reply' | 'workflow' | 'interaktive_list' | 'wa_form' | 'catalog';
+  target_id: string | null;
+  reply_text: string | null;
+  confidence_threshold: number;
+  is_active: boolean;
+  match_count: number;
+  last_matched_at: string | null;
+  created_at: string;
+}
+
+export interface VoiceAiLog {
+  id: string;
+  account_id: string;
+  contact_id: string | null;
+  caller_name: string | null;
+  caller_phone: string;
+  call_type: 'missed' | 'answered_ai' | 'spam_blocked' | 'callback_scheduled';
+  spam_score: number;
+  ai_summary: string | null;
+  callback_date: string | null;
+  callback_time: string | null;
+  notes: string | null;
+  whatsapp_summary_sent: boolean;
   created_at: string;
 }

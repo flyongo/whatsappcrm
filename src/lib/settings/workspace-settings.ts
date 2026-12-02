@@ -1,8 +1,13 @@
 import type {
   DayKey,
+  InstagramQuickflowsConfig,
+  RolePermissionMatrix,
+  RoutingCustomRule,
   WorkspaceCampaignSettings,
   WorkspaceChatSettings,
+  WorkspaceFallbackChannels,
   WorkspaceOptinSettings,
+  WorkspaceRoutingSettings,
   WorkspaceWaPayConfig,
 } from '@/types'
 import type { AccountRole } from '@/lib/auth/roles'
@@ -31,6 +36,10 @@ export const DEFAULT_CHAT_SETTINGS: WorkspaceChatSettings = {
   off_hours_message_enabled: false,
   off_hours_message_text:
     'Thanks for messaging FLYONGO! Our travel desk is currently offline. We will reply first thing during business hours.',
+  delayed_response_enabled: false,
+  delayed_response_minutes: 10,
+  delayed_response_text:
+    'Sorry for the brief wait! All our travel specialists are currently assisting other guests. We will respond shortly.',
   working_hours: {
     timezone: 'Asia/Kolkata',
     mon: { open: true, start: '09:30', end: '19:30' },
@@ -162,6 +171,20 @@ export function normalizeChatSettings(raw: unknown): WorkspaceChatSettings {
       typeof src.off_hours_message_text === 'string' && src.off_hours_message_text.trim()
         ? src.off_hours_message_text.trim()
         : DEFAULT_CHAT_SETTINGS.off_hours_message_text,
+    delayed_response_enabled:
+      typeof src.delayed_response_enabled === 'boolean'
+        ? src.delayed_response_enabled
+        : DEFAULT_CHAT_SETTINGS.delayed_response_enabled,
+    delayed_response_minutes:
+      typeof src.delayed_response_minutes === 'number' &&
+      src.delayed_response_minutes >= 1 &&
+      src.delayed_response_minutes <= 1440
+        ? Math.round(src.delayed_response_minutes)
+        : DEFAULT_CHAT_SETTINGS.delayed_response_minutes,
+    delayed_response_text:
+      typeof src.delayed_response_text === 'string' && src.delayed_response_text.trim()
+        ? src.delayed_response_text.trim()
+        : DEFAULT_CHAT_SETTINGS.delayed_response_text,
     working_hours,
   }
 }
@@ -279,4 +302,174 @@ export function maskPhoneNumber(phone: string | null | undefined, shouldMask = t
   }
   const hasPlus = raw.startsWith('+')
   return `${hasPlus ? '+' : ''}${'•'.repeat(digits.length - 4)}${last4}`
+}
+
+export const DEFAULT_ROUTING_SETTINGS: WorkspaceRoutingSettings = {
+  enabled: true,
+  strategy: 'round_robin',
+  online_only: false,
+  reopen_reassign: true,
+  custom_rules: [],
+}
+
+export function normalizeRoutingSettings(raw: unknown): WorkspaceRoutingSettings {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<WorkspaceRoutingSettings>
+  const strategy =
+    src.strategy === 'equal_load' || src.strategy === 'unassigned' || src.strategy === 'round_robin'
+      ? src.strategy
+      : DEFAULT_ROUTING_SETTINGS.strategy
+  const custom_rules: RoutingCustomRule[] = Array.isArray(src.custom_rules)
+    ? src.custom_rules
+        .filter((r): r is RoutingCustomRule => Boolean(r && typeof r === 'object' && r.assign_to_user_id))
+        .map((r) => ({
+          id: String(r.id || crypto.randomUUID()),
+          name: String(r.name || 'Custom Rule').trim(),
+          field:
+            r.field === 'tag' ||
+            r.field === 'source' ||
+            r.field === 'lead_stage' ||
+            r.field === 'channel' ||
+            r.field === 'country' ||
+            r.field === 'keyword'
+              ? r.field
+              : 'keyword',
+          operator: r.operator === 'equals' ? 'equals' : 'contains',
+          value: String(r.value || '').trim(),
+          assign_to_user_id: String(r.assign_to_user_id),
+        }))
+    : []
+
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_ROUTING_SETTINGS.enabled,
+    strategy,
+    online_only: typeof src.online_only === 'boolean' ? src.online_only : DEFAULT_ROUTING_SETTINGS.online_only,
+    reopen_reassign:
+      typeof src.reopen_reassign === 'boolean' ? src.reopen_reassign : DEFAULT_ROUTING_SETTINGS.reopen_reassign,
+    custom_rules,
+  }
+}
+
+export const DEFAULT_FALLBACK_CHANNELS: WorkspaceFallbackChannels = {
+  rcs_enabled: false,
+  rcs_provider: 'custom_webhook',
+  rcs_webhook_url: '',
+  sms_enabled: false,
+  sms_provider: 'msg91',
+  sms_sender_id: '',
+  sms_webhook_url: '',
+  sms_api_key: '',
+}
+
+export function normalizeFallbackChannels(raw: unknown): WorkspaceFallbackChannels {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<WorkspaceFallbackChannels>
+  return {
+    rcs_enabled: typeof src.rcs_enabled === 'boolean' ? src.rcs_enabled : false,
+    rcs_provider: src.rcs_provider === 'rcs_business' ? 'rcs_business' : 'custom_webhook',
+    rcs_webhook_url: typeof src.rcs_webhook_url === 'string' ? src.rcs_webhook_url.trim() : '',
+    sms_enabled: typeof src.sms_enabled === 'boolean' ? src.sms_enabled : false,
+    sms_provider:
+      src.sms_provider === 'twilio' || src.sms_provider === 'custom_webhook' || src.sms_provider === 'msg91'
+        ? src.sms_provider
+        : 'msg91',
+    sms_sender_id: typeof src.sms_sender_id === 'string' ? src.sms_sender_id.trim() : '',
+    sms_webhook_url: typeof src.sms_webhook_url === 'string' ? src.sms_webhook_url.trim() : '',
+    sms_api_key: typeof src.sms_api_key === 'string' ? src.sms_api_key.trim() : '',
+  }
+}
+
+export const DEFAULT_INSTAGRAM_QUICKFLOWS: InstagramQuickflowsConfig = {
+  enabled: false,
+  page_name: '',
+  ig_business_id: '',
+  price_please_enabled: false,
+  price_please_keywords: ['pp', 'price', 'cost', 'rate'],
+  price_please_reply: 'Hi! Thanks for asking — check out the full price & itinerary in your DM!',
+  giveaway_enabled: false,
+  giveaway_keywords: ['giveaway', 'join', 'win'],
+  giveaway_reply: 'Awesome! You are entered into our giveaway. Reply with your WhatsApp number for updates!',
+  leadgen_enabled: false,
+  leadgen_keywords: ['info', 'details', 'book', 'quote'],
+  leadgen_reply: 'Hey! Drop your preferred travel date & city and our team will send a tailored quote.',
+  story_reply_enabled: false,
+  story_reply_text: 'Thanks for reacting to our story! How can we help you today?',
+}
+
+export function normalizeInstagramQuickflows(raw: unknown): InstagramQuickflowsConfig {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<InstagramQuickflowsConfig>
+  const arr = (v: unknown, fallback: string[]) =>
+    Array.isArray(v) ? v.map((x) => String(x).trim().toLowerCase()).filter(Boolean) : [...fallback]
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : false,
+    page_name: typeof src.page_name === 'string' ? src.page_name.trim() : '',
+    ig_business_id: typeof src.ig_business_id === 'string' ? src.ig_business_id.trim() : '',
+    price_please_enabled: Boolean(src.price_please_enabled),
+    price_please_keywords: arr(src.price_please_keywords, DEFAULT_INSTAGRAM_QUICKFLOWS.price_please_keywords),
+    price_please_reply:
+      typeof src.price_please_reply === 'string' && src.price_please_reply.trim()
+        ? src.price_please_reply.trim()
+        : DEFAULT_INSTAGRAM_QUICKFLOWS.price_please_reply,
+    giveaway_enabled: Boolean(src.giveaway_enabled),
+    giveaway_keywords: arr(src.giveaway_keywords, DEFAULT_INSTAGRAM_QUICKFLOWS.giveaway_keywords),
+    giveaway_reply:
+      typeof src.giveaway_reply === 'string' && src.giveaway_reply.trim()
+        ? src.giveaway_reply.trim()
+        : DEFAULT_INSTAGRAM_QUICKFLOWS.giveaway_reply,
+    leadgen_enabled: Boolean(src.leadgen_enabled),
+    leadgen_keywords: arr(src.leadgen_keywords, DEFAULT_INSTAGRAM_QUICKFLOWS.leadgen_keywords),
+    leadgen_reply:
+      typeof src.leadgen_reply === 'string' && src.leadgen_reply.trim()
+        ? src.leadgen_reply.trim()
+        : DEFAULT_INSTAGRAM_QUICKFLOWS.leadgen_reply,
+    story_reply_enabled: Boolean(src.story_reply_enabled),
+    story_reply_text:
+      typeof src.story_reply_text === 'string' && src.story_reply_text.trim()
+        ? src.story_reply_text.trim()
+        : DEFAULT_INSTAGRAM_QUICKFLOWS.story_reply_text,
+  }
+}
+
+export const DEFAULT_ROLE_PERMISSIONS: RolePermissionMatrix = {
+  agent: {
+    hide_phone_number: false,
+    hide_custom_fields: false,
+    can_manage_commerce: true,
+    can_manage_campaigns: true,
+    can_manage_workflows: false,
+    can_view_analytics: true,
+    can_export_data: false,
+  },
+  viewer: {
+    hide_phone_number: true,
+    hide_custom_fields: true,
+    can_manage_commerce: false,
+    can_manage_campaigns: false,
+    can_manage_workflows: false,
+    can_view_analytics: true,
+    can_export_data: false,
+  },
+}
+
+export function normalizeRolePermissions(raw: unknown): RolePermissionMatrix {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<RolePermissionMatrix>
+  const pick = (role: 'agent' | 'viewer') => {
+    const val = (src[role] && typeof src[role] === 'object' ? src[role] : {}) as Partial<
+      RolePermissionMatrix['agent']
+    >
+    const d = DEFAULT_ROLE_PERMISSIONS[role]
+    return {
+      hide_phone_number: typeof val.hide_phone_number === 'boolean' ? val.hide_phone_number : d.hide_phone_number,
+      hide_custom_fields: typeof val.hide_custom_fields === 'boolean' ? val.hide_custom_fields : d.hide_custom_fields,
+      can_manage_commerce: typeof val.can_manage_commerce === 'boolean' ? val.can_manage_commerce : d.can_manage_commerce,
+      can_manage_campaigns:
+        typeof val.can_manage_campaigns === 'boolean' ? val.can_manage_campaigns : d.can_manage_campaigns,
+      can_manage_workflows:
+        typeof val.can_manage_workflows === 'boolean' ? val.can_manage_workflows : d.can_manage_workflows,
+      can_view_analytics: typeof val.can_view_analytics === 'boolean' ? val.can_view_analytics : d.can_view_analytics,
+      can_export_data: typeof val.can_export_data === 'boolean' ? val.can_export_data : d.can_export_data,
+    }
+  }
+  return {
+    agent: pick('agent'),
+    viewer: pick('viewer'),
+  }
 }

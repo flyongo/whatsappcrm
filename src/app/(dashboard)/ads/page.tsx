@@ -7,6 +7,7 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  Camera,
   Link2,
   Loader2,
   Megaphone,
@@ -24,6 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { AdsCampaign } from '@/types';
+import { InstagramQuickflowsPanel } from '@/components/ads/instagram-quickflows-panel';
 
 const AD_TYPE_LABELS: Record<AdsCampaign['ad_type'], string> = {
   click_to_whatsapp: 'Click to WhatsApp Ad',
@@ -33,7 +35,7 @@ const AD_TYPE_LABELS: Record<AdsCampaign['ad_type'], string> = {
 };
 
 export default function AdsManagerPage() {
-  const [tab, setTab] = useState<'campaigns' | 'ads_agent' | 'growth_tools'>('ads_agent');
+  const [tab, setTab] = useState<'campaigns' | 'ads_agent' | 'growth_tools' | 'ig_quickflows'>('ads_agent');
   const [ads, setAds] = useState<AdsCampaign[]>([]);
   const [flows, setFlows] = useState<Array<{ id: string; name: string; status: string }>>([]);
   const [agents, setAgents] = useState<Array<{ id: string; name: string }>>([]);
@@ -222,6 +224,14 @@ export default function AdsManagerPage() {
           >
             <Link2 className="mr-1.5 size-4" />
             WA Link &amp; Website Widget
+          </Button>
+          <Button
+            variant={tab === 'ig_quickflows' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setTab('ig_quickflows')}
+          >
+            <Camera className="mr-1.5 size-4" />
+            Instagram Quickflows
           </Button>
         </div>
       </div>
@@ -535,6 +545,8 @@ export default function AdsManagerPage() {
           </Card>
         </div>
       )}
+
+      {tab === 'ig_quickflows' && <InstagramQuickflowsPanel />}
     </div>
   );
 }

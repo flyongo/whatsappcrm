@@ -48,9 +48,10 @@ import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 
 interface ContactSidebarProps {
   contact: Contact | null;
+  conversationId?: string | null;
 }
 
-export function ContactSidebar({ contact }: ContactSidebarProps) {
+export function ContactSidebar({ contact, conversationId = null }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
@@ -71,6 +72,28 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const [bookings, setBookings] = useState<TravelBooking[]>([]);
   const [optedOut, setOptedOut] = useState<boolean>(Boolean(contact?.opted_out));
   const [savingOptOut, setSavingOptOut] = useState(false);
+
+  // Interakt Ultra: AI Thread Summary + Sentiment + Whisper Notes + Snooze
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [aiSentiment, setAiSentiment] = useState<string | null>(null);
+  const [loadingSummary, setLoadingSummary] = useState(false);
+  const [whisperNotes, setWhisperNotes] = useState<Array<{ id: string; author_name: string | null; note: string; created_at: string }>>([]);
+  const [whisperDraft, setWhisperDraft] = useState("");
+  const [snoozedUntil, setSnoozedUntil] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAiSummary(null);
+    setAiSentiment(null);
+    setSnoozedUntil(null);
+    if (!conversationId) {
+      setWhisperNotes([]);
+      return;
+    }
+    fetch(`/api/inbox/notes?conversation_id=${encodeURIComponent(conversationId)}`)
+      .then((r) => r.json())
+      .then((d) => setWhisperNotes(d.notes ?? []))
+      .catch(() => {});
+  }, [conversationId]);
 
   useEffect(() => {
     setOptedOut(Boolean(contact?.opted_out));
@@ -646,6 +669,120 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
               </div>
             </div>
           </div>
+
+          {conversationId && (
+            <>
+              <div className="my-4 border-t border-border" />
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    <Sparkles className="h-3 w-3 text-primary" />
+                    AI Summary &amp; Snooze
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-6 px-2 text-[10px]"
+                    disabled={loadingSummary}
+                    onClick={async () => {
+                      setLoadingSummary(true);
+                      try {
+                        const r = await fetch("/api/inbox/ai-summary", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ conversation_id: conversationId }),
+                        });
+                        const d = await r.json().catch(() => ({}));
+                        if (d.ai_summary) {
+                          setAiSummary(d.ai_summary);
+                          setAiSentiment(d.ai_sentiment || null);
+                        }
+                      } finally {
+                        setLoadingSummary(false);
+                      }
+                    }}
+                  >
+                    {loadingSummary ? "Summarizing…" : "Summarize"}
+                  </Button>
+                </div>
+
+                {aiSummary && (
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-2.5 text-xs">
+                    {aiSentiment && (
+                      <span className="mb-1 inline-block rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-primary">
+                        Sentiment: {aiSentiment}
+                      </span>
+                    )}
+                    <p className="text-foreground">{aiSummary}</p>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Snooze conversation"
+                    className="h-7 flex-1 rounded border border-border bg-muted px-2 text-[11px]"
+                    value=""
+                    onChange={async (e) => {
+                      const hrs = Number(e.target.value);
+                      if (!hrs) return;
+                      const until = hrs < 0 ? null : new Date(Date.now() + hrs * 3600_000).toISOString();
+                      setSnoozedUntil(until);
+                      await fetch("/api/inbox/snooze", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ conversation_id: conversationId, snoozed_until: until }),
+                      });
+                      toast.success(until ? `Snoozed for ${hrs}h` : "Snooze cleared");
+                    }}
+                  >
+                    <option value="">{snoozedUntil ? `Snoozed until ${new Date(snoozedUntil).toLocaleTimeString()}` : "Snooze chat…"}</option>
+                    <option value="1">Snooze 1 hour</option>
+                    <option value="4">Snooze 4 hours</option>
+                    <option value="24">Snooze 24 hours</option>
+                    <option value="-1">Clear snooze</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5 pt-1">
+                  <p className="px-1 text-[11px] font-medium text-amber-400">Internal Team Whispers</p>
+                  <div className="flex gap-1.5">
+                    <Input
+                      className="h-7 bg-amber-500/5 border-amber-500/30 text-xs"
+                      placeholder="Whisper to teammates (hidden from customer)…"
+                      value={whisperDraft}
+                      onChange={(e) => setWhisperDraft(e.target.value)}
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-xs"
+                      disabled={!whisperDraft.trim()}
+                      onClick={async () => {
+                        const res = await fetch("/api/inbox/notes", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ conversation_id: conversationId, note: whisperDraft }),
+                        });
+                        const d = await res.json().catch(() => ({}));
+                        if (d.note) {
+                          setWhisperNotes((prev) => [d.note, ...prev]);
+                          setWhisperDraft("");
+                        }
+                      }}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                  {whisperNotes.map((w) => (
+                    <div key={w.id} className="rounded border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[11px]">
+                      <span className="font-semibold text-amber-300">{w.author_name || "Agent"}: </span>
+                      <span className="text-foreground">{w.note}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </ScrollArea>
     </div>

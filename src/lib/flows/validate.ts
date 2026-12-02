@@ -41,7 +41,15 @@ export interface ValidationIssue {
 
 interface FlowInput {
   name: string;
-  trigger_type: "keyword" | "ai_keywords" | "first_inbound_message" | "ad_referral" | "manual";
+  trigger_type:
+    | "keyword"
+    | "ai_keywords"
+    | "first_inbound_message"
+    | "ad_referral"
+    | "custom_event"
+    | "cart_submitted"
+    | "campaign_reply"
+    | "manual";
   trigger_config: Record<string, unknown>;
   entry_node_id: string | null;
 }
@@ -997,7 +1005,17 @@ function validateNode(
 
     case "delay":
     case "set_attribute":
-    case "meta_capi": {
+    case "meta_capi":
+    case "send_product":
+    case "send_catalog":
+    case "send_wa_form":
+    case "send_payment_link":
+    case "webhook_trigger":
+    case "calculate_values":
+    case "clear_variable":
+    case "confirm_cod_order":
+    case "cancel_cod_order":
+    case "pass_conversion_event": {
       const cfg = node.config as { next_node_key?: string; delay_seconds?: number };
       if (!cfg.next_node_key) {
         issues.push({
@@ -1112,7 +1130,17 @@ function outgoingEdges(node: NodeInput): string[] {
     case "set_attribute":
     case "delay":
     case "meta_capi":
-    case "create_payment_booking": {
+    case "create_payment_booking":
+    case "send_product":
+    case "send_catalog":
+    case "send_wa_form":
+    case "send_payment_link":
+    case "webhook_trigger":
+    case "calculate_values":
+    case "clear_variable":
+    case "confirm_cod_order":
+    case "cancel_cod_order":
+    case "pass_conversion_event": {
       const cfg = node.config as { next_node_key?: string };
       return cfg.next_node_key ? [cfg.next_node_key] : [];
     }

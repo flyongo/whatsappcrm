@@ -34,6 +34,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { SettingsPanelHead } from './settings-panel-head';
+import { GovernanceRoutingCard } from './governance-panel';
 import type { DayKey, WorkspaceChatSettings } from '@/types';
 
 const DAYS: Array<{ key: DayKey; label: string }> = [
@@ -384,6 +385,47 @@ export function InboxSettings() {
               }
             />
           </div>
+
+          <div className="space-y-2 rounded-lg border border-border p-3.5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-foreground">Delayed Response Message</p>
+                <p className="text-xs text-muted-foreground">Auto-reply if no human agent responds within N minutes.</p>
+              </div>
+              <Switch
+                checked={Boolean(chatSettings.delayed_response_enabled)}
+                disabled={!canEditSettings}
+                onCheckedChange={(val) =>
+                  setChatSettings((prev) => ({ ...prev, delayed_response_enabled: val }))
+                }
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Label className="text-xs">Trigger after (minutes):</Label>
+              <Input
+                type="number"
+                className="w-24"
+                min={1}
+                max={1440}
+                disabled={!canEditSettings || !chatSettings.delayed_response_enabled}
+                value={chatSettings.delayed_response_minutes ?? 10}
+                onChange={(e) =>
+                  setChatSettings((prev) => ({
+                    ...prev,
+                    delayed_response_minutes: Math.max(1, Number(e.target.value) || 10),
+                  }))
+                }
+              />
+            </div>
+            <Textarea
+              rows={2}
+              disabled={!canEditSettings || !chatSettings.delayed_response_enabled}
+              value={chatSettings.delayed_response_text ?? ''}
+              onChange={(e) =>
+                setChatSettings((prev) => ({ ...prev, delayed_response_text: e.target.value }))
+              }
+            />
+          </div>
         </CardContent>
       </Card>
 
@@ -489,6 +531,8 @@ export function InboxSettings() {
           )}
         </CardContent>
       </Card>
+
+      <GovernanceRoutingCard />
     </section>
   );
 }

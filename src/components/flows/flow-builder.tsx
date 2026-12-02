@@ -307,6 +307,15 @@ function TriggerPanel({
               <SelectItem value="ad_referral">
                 Meta CTWA / Status Ad Trigger (PREMIUM)
               </SelectItem>
+              <SelectItem value="custom_event">
+                Custom Event Trigger
+              </SelectItem>
+              <SelectItem value="cart_submitted">
+                WhatsApp Cart Submitted
+              </SelectItem>
+              <SelectItem value="campaign_reply">
+                Customer Replies to Campaign
+              </SelectItem>
               <SelectItem value="manual">
                 {t('triggerManualTitle')}
               </SelectItem>
@@ -631,6 +640,16 @@ function AddNodeButton({ onAdd, t }: { onAdd: (type: NodeType) => void; t: Retur
     'negotiate_fare',
     'tour_catalog',
     'create_payment_booking',
+    'send_product',
+    'send_catalog',
+    'send_wa_form',
+    'send_payment_link',
+    'webhook_trigger',
+    'calculate_values',
+    'clear_variable',
+    'confirm_cod_order',
+    'cancel_cod_order',
+    'pass_conversion_event',
     'handoff',
     'end',
   ];

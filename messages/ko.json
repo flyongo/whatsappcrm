@@ -44,7 +44,10 @@
     "menuSignOut": "로그아웃",
     "travelDesk": "여행 데스크",
     "adsManager": "광고 관리자",
-    "analytics": "분석"
+    "analytics": "분석",
+    "commerce": "커머스",
+    "forms": "양식 및 목록",
+    "tasks": "작업"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -64,7 +67,10 @@
     "menuSignOut": "로그아웃",
     "travelDesk": "여행 데스크",
     "adsManager": "광고 관리자",
-    "analytics": "분석"
+    "analytics": "분석",
+    "commerce": "커머스",
+    "forms": "양식 및 목록",
+    "tasks": "작업"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -1691,6 +1697,46 @@
         "meta_capi": {
           "label": "Meta CAPI 이벤트",
           "blurb": "Meta 광고에 전환 이벤트 전송"
+        },
+        "send_product": {
+          "label": "Send Product",
+          "blurb": "Send a single Meta Catalog product card"
+        },
+        "send_catalog": {
+          "label": "Send Catalog",
+          "blurb": "Send a multi-product WhatsApp catalog message"
+        },
+        "send_wa_form": {
+          "label": "Send WA Form",
+          "blurb": "Launch an interactive WhatsApp Flow / Form"
+        },
+        "send_payment_link": {
+          "label": "Send Payment Link",
+          "blurb": "Send UPI / Razorpay / PayU checkout request"
+        },
+        "webhook_trigger": {
+          "label": "Trigger Webhook",
+          "blurb": "POST flow variables to an HTTPS webhook"
+        },
+        "calculate_values": {
+          "label": "Calculate Values",
+          "blurb": "Compute numeric expressions into a variable"
+        },
+        "clear_variable": {
+          "label": "Clear Variable",
+          "blurb": "Reset a flow session variable"
+        },
+        "confirm_cod_order": {
+          "label": "Confirm CoD Order",
+          "blurb": "Confirm customer Cash on Delivery order"
+        },
+        "cancel_cod_order": {
+          "label": "Cancel CoD Order",
+          "blurb": "Cancel customer Cash on Delivery order"
+        },
+        "pass_conversion_event": {
+          "label": "Conversion Event",
+          "blurb": "Track custom conversion event and ROI"
         }
       }
     },

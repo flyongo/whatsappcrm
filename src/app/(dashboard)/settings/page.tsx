@@ -23,6 +23,7 @@ import { MembersTab } from '@/components/settings/members-tab';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { TravelConnectorsSettings } from '@/components/settings/travel-connectors-settings';
 import { CrmConnectorsSettings } from '@/components/settings/crm-connectors-settings';
+import { EventsAndFallbackSettings } from '@/components/settings/events-and-fallback-settings';
 import {
   resolveSection,
   type SettingsSection,
@@ -93,6 +94,7 @@ function SettingsPageInner() {
         <CrmConnectorsSettings />
       </div>
     ),
+    events: <EventsAndFallbackSettings />,
     members: <MembersTab />,
     api: <ApiKeysSettings />,
   };

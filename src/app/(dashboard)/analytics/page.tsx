@@ -40,6 +40,37 @@ interface AnalyticsPayload {
     ctwaLeads: number;
     hotOrConverted: number;
   };
+  creditSummary?: {
+    totalPaidMessages: number;
+    totalFreeMessages: number;
+    totalSpendInr: number;
+    breakdown: Record<string, { count: number; costInr: number }>;
+  };
+  commerceSummary?: {
+    ordersCount: number;
+    confirmedOrders: number;
+    gmvInr: number;
+    codOrders: number;
+    prepaidOrders: number;
+  };
+  automationSummary?: {
+    delayedAutoReplies: number;
+  };
+  agentPerformance?: Array<{
+    agentId: string;
+    name: string;
+    assigned: number;
+    closed: number;
+    avgFirstResponseSec: number | null;
+  }>;
+  funnelSummary?: {
+    newLeads: number;
+    qualifying: number;
+    hot: number;
+    converted: number;
+    openTasks: number;
+    completedTasks: number;
+  };
 }
 
 export default function AnalyticsPage() {
@@ -254,6 +285,120 @@ export default function AnalyticsPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Interakt Ultra Analytics: Paid vs Free Messages, Commerce GMV, Agent SLA & Funnel */}
+          <div className="grid gap-6 lg:grid-cols-3">
+            {data.creditSummary && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Paid vs Free Meta Messages</CardTitle>
+                  <CardDescription>
+                    Total Spend: ₹{data.creditSummary.totalSpendInr.toLocaleString('en-IN')} ({data.creditSummary.totalPaidMessages} paid · {data.creditSummary.totalFreeMessages} free)
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-1.5 text-xs">
+                  {Object.entries(data.creditSummary.breakdown).map(([cat, stats]) => (
+                    <div key={cat} className="flex items-center justify-between rounded bg-muted/50 px-2.5 py-1.5">
+                      <span className="font-mono font-semibold">{cat}</span>
+                      <span>
+                        {stats.count} msgs · ₹{stats.costInr.toFixed(2)}
+                      </span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
+            {data.commerceSummary && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">WhatsApp Commerce &amp; Automation</CardTitle>
+                  <CardDescription>Cart-to-Order conversion &amp; delayed auto-replies</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs">
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-2">
+                    <span>Commerce GMV</span>
+                    <span className="font-bold text-emerald-400">₹{data.commerceSummary.gmvInr.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-2">
+                    <span>Confirmed / Total Orders</span>
+                    <span className="font-semibold">{data.commerceSummary.confirmedOrders} / {data.commerceSummary.ordersCount}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-2">
+                    <span>Prepaid vs CoD</span>
+                    <span>{data.commerceSummary.prepaidOrders} Prepaid · {data.commerceSummary.codOrders} CoD</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-2">
+                    <span>Delayed Auto-Replies Sent</span>
+                    <span>{data.automationSummary?.delayedAutoReplies ?? 0}</span>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {data.funnelSummary && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Sales CRM Funnel &amp; Tasks</CardTitle>
+                  <CardDescription>Pipeline velocity and CRM follow-up completion</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs">
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-1.5">
+                    <span>New / Unqualified</span>
+                    <span className="font-semibold">{data.funnelSummary.newLeads}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-1.5">
+                    <span>Qualifying / Engaged</span>
+                    <span className="font-semibold">{data.funnelSummary.qualifying}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-1.5">
+                    <span>Hot Leads</span>
+                    <span className="font-semibold text-amber-400">{data.funnelSummary.hot}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-1.5">
+                    <span>Converted Customers</span>
+                    <span className="font-semibold text-emerald-400">{data.funnelSummary.converted}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-muted/50 px-2.5 py-1.5">
+                    <span>CRM Tasks (Open / Done)</span>
+                    <span>{data.funnelSummary.openTasks} open · {data.funnelSummary.completedTasks} done</span>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {data.agentPerformance && data.agentPerformance.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Team Agent Performance &amp; Response SLA</CardTitle>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border text-muted-foreground">
+                    <tr>
+                      <th className="py-2 pr-3">Agent</th>
+                      <th className="py-2 pr-3">Assigned Chats</th>
+                      <th className="py-2 pr-3">Closed Chats</th>
+                      <th className="py-2">Avg 1st Response Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {data.agentPerformance.map((a) => (
+                      <tr key={a.agentId}>
+                        <td className="py-2 pr-3 font-medium text-foreground">{a.name}</td>
+                        <td className="py-2 pr-3">{a.assigned}</td>
+                        <td className="py-2 pr-3 text-emerald-400">{a.closed}</td>
+                        <td className="py-2">
+                          {a.avgFirstResponseSec !== null ? `${a.avgFirstResponseSec}s` : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </div>

@@ -84,6 +84,8 @@ export function ConversationList({
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
+  const [channelFilter, setChannelFilter] = useState<"all" | "whatsapp" | "instagram" | "rcs" | "sms">("all");
+  const [replyFilter, setReplyFilter] = useState<"all" | "unreplied" | "manual" | "bot">("all");
 
   // Keep the latest callback in a ref so the fetch effect below can
   // have a stable, empty-dep identity. Previously the fetch useCallback
@@ -193,8 +195,21 @@ export function ConversationList({
       });
     }
 
+    if (channelFilter !== "all") {
+      result = result.filter((c) => ((c as Conversation & { channel?: string }).channel || "whatsapp") === channelFilter);
+    }
+
+    if (replyFilter !== "all") {
+      result = result.filter((c) => {
+        const lastBy = (c as Conversation & { last_replied_by?: string }).last_replied_by || "none";
+        if (replyFilter === "unreplied") return lastBy === "customer" || lastBy === "none";
+        if (replyFilter === "manual") return lastBy === "agent";
+        return lastBy === "bot" || lastBy === "ai";
+      });
+    }
+
     return result;
-  }, [conversations, filter, now, search, selectedTagIds, selectedCompany]);
+  }, [conversations, filter, now, search, selectedTagIds, selectedCompany, channelFilter, replyFilter]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -243,6 +258,29 @@ export function ConversationList({
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
+          <select
+            aria-label="Channel filter"
+            value={channelFilter}
+            onChange={(e) => setChannelFilter(e.target.value as typeof channelFilter)}
+            className="h-7 rounded-md border border-border bg-muted px-1.5 text-[11px] text-foreground"
+          >
+            <option value="all">All Channels</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="instagram">Instagram</option>
+            <option value="rcs">RCS</option>
+            <option value="sms">SMS</option>
+          </select>
+          <select
+            aria-label="Reply status filter"
+            value={replyFilter}
+            onChange={(e) => setReplyFilter(e.target.value as typeof replyFilter)}
+            className="h-7 rounded-md border border-border bg-muted px-1.5 text-[11px] text-foreground"
+          >
+            <option value="all">All Replies</option>
+            <option value="unreplied">Unreplied</option>
+            <option value="manual">Replied Manually</option>
+            <option value="bot">Replied by Bot/AI</option>
+          </select>
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
                 {activeFilter?.label ?? t("filterAll")}

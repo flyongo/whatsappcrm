@@ -69,6 +69,12 @@ function NewBroadcastInner() {
   const [name, setName] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [throttleMs, setThrottleMs] = useState(150);
+  const [triggerMode, setTriggerMode] = useState<'one_time' | 'ongoing'>('one_time');
+  const [triggerEventKey, setTriggerEventKey] = useState('');
+  const [postReplyAction, setPostReplyAction] = useState<'none' | 'opt_out' | 'send_products' | 'send_interaktive_list' | 'send_custom_reply' | 'trigger_workflow'>('none');
+  const [fallbackRcs, setFallbackRcs] = useState(false);
+  const [fallbackSms, setFallbackSms] = useState(false);
+  const [utmCampaign, setUtmCampaign] = useState('');
 
   async function handleSend() {
     if (!template) return;
@@ -94,6 +100,20 @@ function NewBroadcastInner() {
       });
       if (interruption === 'lease_lost') toast.warning(t('toastSendTakenOver'));
       if (interruption === 'lease_error') toast.error(t('toastSendInterrupted'));
+      // Persist Interakt Advanced Campaign Settings on the broadcast record
+      if (broadcastId) {
+        await createClient()
+          .from('broadcasts')
+          .update({
+            trigger_mode: triggerMode,
+            trigger_event_key: triggerMode === 'ongoing' ? triggerEventKey.trim() || null : null,
+            post_reply_action: postReplyAction,
+            fallback_rcs_enabled: fallbackRcs,
+            fallback_sms_enabled: fallbackSms,
+            utm_campaign: utmCampaign.trim() || null,
+          })
+          .eq('id', broadcastId);
+      }
       router.push(`/broadcasts/${broadcastId}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : t('broadcastFailed');
@@ -259,21 +279,95 @@ function NewBroadcastInner() {
             />
           )}
           {currentStep === 3 && template && (
-            <Step4ScheduleSend
-              name={name}
-              onNameChange={setName}
-              template={template}
-              audience={audience}
-              scheduledAt={scheduledAt}
-              onScheduledAtChange={setScheduledAt}
-              throttleMs={throttleMs}
-              onThrottleMsChange={setThrottleMs}
-              onSend={handleSend}
-              onSaveDraft={handleSaveDraft}
-              onBack={() => setCurrentStep(2)}
-              isProcessing={isProcessing}
-              progress={progress}
-            />
+            <div className="space-y-6">
+              <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+                <p className="text-sm font-semibold text-foreground">
+                  Advanced Campaign Options (Ongoing Triggers, Post-Reply &amp; Fallbacks)
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs text-muted-foreground">Campaign Mode</label>
+                    <select
+                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                      value={triggerMode}
+                      onChange={(e) => setTriggerMode(e.target.value as 'one_time' | 'ongoing')}
+                    >
+                      <option value="one_time">One-Time Broadcast</option>
+                      <option value="ongoing">Ongoing Event-Triggered Campaign</option>
+                    </select>
+                  </div>
+                  {triggerMode === 'ongoing' && (
+                    <div>
+                      <label className="mb-1 block text-xs text-muted-foreground">Trigger Event Key</label>
+                      <input
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
+                        placeholder="e.g. cart_abandoned"
+                        value={triggerEventKey}
+                        onChange={(e) => setTriggerEventKey(e.target.value)}
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="mb-1 block text-xs text-muted-foreground">Post-Campaign Reply Action</label>
+                    <select
+                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                      value={postReplyAction}
+                      onChange={(e) => setPostReplyAction(e.target.value as typeof postReplyAction)}
+                    >
+                      <option value="none">None</option>
+                      <option value="opt_out">Opt-out Customer</option>
+                      <option value="send_products">Send Catalog Products</option>
+                      <option value="send_interaktive_list">Send Interaktive FAQ List</option>
+                      <option value="send_custom_reply">Send Custom Reply</option>
+                      <option value="trigger_workflow">Trigger Workflow</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-muted-foreground">UTM Campaign Tag (Conversion Tracking)</label>
+                    <input
+                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                      placeholder="e.g. diwali_sale_2026"
+                      value={utmCampaign}
+                      onChange={(e) => setUtmCampaign(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-4 pt-1 text-xs">
+                  <label className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={fallbackRcs}
+                      onChange={(e) => setFallbackRcs(e.target.checked)}
+                    />
+                    1st Fallback: RCS
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={fallbackSms}
+                      onChange={(e) => setFallbackSms(e.target.checked)}
+                    />
+                    2nd Fallback: SMS (DLT)
+                  </label>
+                </div>
+              </div>
+
+              <Step4ScheduleSend
+                name={name}
+                onNameChange={setName}
+                template={template}
+                audience={audience}
+                scheduledAt={scheduledAt}
+                onScheduledAtChange={setScheduledAt}
+                throttleMs={throttleMs}
+                onThrottleMsChange={setThrottleMs}
+                onSend={handleSend}
+                onSaveDraft={handleSaveDraft}
+                onBack={() => setCurrentStep(2)}
+                isProcessing={isProcessing}
+                progress={progress}
+              />
+            </div>
           )}
         </div>
       </div>

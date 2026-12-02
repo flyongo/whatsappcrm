@@ -1,4 +1,5 @@
 import {
+  Activity,
   Coins,
   CreditCard,
   FileText,
@@ -38,6 +39,7 @@ export const SETTINGS_SECTIONS = [
   'deals',
   'billing',
   'connectors',
+  'events',
   'members',
   'api',
 ] as const;
@@ -68,6 +70,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace' },
   billing: { id: 'billing', label: 'Campaigns & WA Pay', icon: CreditCard, group: 'workspace' },
   connectors: { id: 'connectors', label: 'Connectors', icon: PlugZap, group: 'workspace' },
+  events: { id: 'events', label: 'Events & Fallback', icon: Activity, group: 'workspace' },
   members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace' },
   api: { id: 'api', label: 'API keys', icon: KeyRound, group: 'workspace' },
 };

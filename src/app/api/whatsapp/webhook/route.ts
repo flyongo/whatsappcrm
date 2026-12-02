@@ -7,7 +7,16 @@ import {
   isWithinWorkingHours,
   normalizeChatSettings,
   normalizeOptinSettings,
+  normalizeRoutingSettings,
 } from '@/lib/settings/workspace-settings'
+import {
+  advanceCommerceCheckoutStep,
+  handleCommerceCartWebhook,
+} from '@/lib/commerce/service'
+import { assignConversationWithRules } from '@/lib/inbox/routing'
+import { findBestIntentRule } from '@/lib/ai/intent-matcher'
+import { trackCustomEvent } from '@/lib/events/engine'
+import type { AiIntentRule } from '@/types'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import {
@@ -91,9 +100,20 @@ interface WhatsAppMessage {
    * to advance the per-contact run.
    */
   interactive?: {
-    type: 'button_reply' | 'list_reply'
+    type: 'button_reply' | 'list_reply' | 'nfm_reply'
     button_reply?: { id: string; title: string }
     list_reply?: { id: string; title: string; description?: string }
+    nfm_reply?: { response_json?: string; body?: string; name?: string }
+  }
+  order?: {
+    catalog_id?: string
+    text?: string
+    product_items?: Array<{
+      product_retailer_id: string
+      quantity?: number
+      item_price?: number
+      currency?: string
+    }>
   }
   /**
    * Set when the customer taps a QUICK_REPLY button on a *template*
@@ -1276,11 +1296,71 @@ async function processMessage(
     console.error('Error updating conversation:', convError)
   }
 
-  // A customer writing again re-opens the thread (issue #409). Kept as a
-  // separate conditional statement rather than a `status` field on the
-  // update above so the write can be gated on the row's CURRENT status in
-  // SQL — see the helper for why that matters.
+  // Re-open closed threads + track customer turn for delayed auto-reply SLA
   await reopenClosedConversation(supabaseAdmin(), conversation)
+  await supabaseAdmin()
+    .from('conversations')
+    .update({
+      last_replied_by: 'customer',
+      delayed_auto_reply_sent_at: null,
+    })
+    .eq('id', conversation.id)
+
+  // WhatsApp Cart ('order') & Auto-Checkout Bot
+  let commerceHandled = false
+  if (message.type === 'order' && message.order && phoneNumberId) {
+    const orderCreated = await handleCommerceCartWebhook({
+      admin: supabaseAdmin(),
+      accountId,
+      contactId: contactRecord.id,
+      conversationId: conversation.id,
+      recipientPhone: identity.phone || contactRecord.phone || '',
+      config: { phoneNumberId, accessToken },
+      orderPayload: message.order,
+    }).catch((err) => {
+      console.warn('[commerce] handleCommerceCartWebhook error:', err)
+      return null
+    })
+    commerceHandled = Boolean(orderCreated)
+  }
+
+  // Native WhatsApp Form ('nfm_reply') capture
+  if (message.interactive?.type === 'nfm_reply' && message.interactive.nfm_reply?.response_json) {
+    try {
+      const parsed = JSON.parse(message.interactive.nfm_reply.response_json) as Record<string, unknown>
+      const { data: latestForm } = await supabaseAdmin()
+        .from('wa_forms')
+        .select('id, confirmation_message, submissions_count')
+        .eq('account_id', accountId)
+        .eq('status', 'active')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (latestForm?.id) {
+        await supabaseAdmin().from('wa_form_submissions').insert({
+          account_id: accountId,
+          form_id: latestForm.id,
+          contact_id: contactRecord.id,
+          conversation_id: conversation.id,
+          responses: parsed,
+        })
+        await supabaseAdmin()
+          .from('wa_forms')
+          .update({ submissions_count: Number(latestForm.submissions_count ?? 0) + 1 })
+          .eq('id', latestForm.id)
+      }
+      await trackCustomEvent({
+        admin: supabaseAdmin(),
+        accountId,
+        contactId: contactRecord.id,
+        eventKey: 'wa_form_submitted',
+        payload: parsed,
+        source: 'whatsapp_flow',
+      }).catch(() => {})
+    } catch (err) {
+      console.warn('[forms] nfm_reply capture failed:', err)
+    }
+  }
 
   // If this contact was a recent broadcast recipient, flag the reply
   // so the broadcast's `replied_count` advances (via the aggregate
@@ -1432,14 +1512,45 @@ async function processMessage(
     proofHandled = Boolean(proofBooking)
   }
 
-  // Load workspace compliance, chat hours & opt-in/out settings
+  // Load workspace compliance, chat hours, routing & opt-in/out settings
   const { data: accountRow } = await supabaseAdmin()
     .from('accounts')
-    .select('optin_settings, chat_settings')
+    .select('optin_settings, chat_settings, routing_settings')
     .eq('id', accountId)
     .maybeSingle()
   const optinSettings = normalizeOptinSettings(accountRow?.optin_settings)
   const chatSettings = normalizeChatSettings(accountRow?.chat_settings)
+  const routingSettings = normalizeRoutingSettings(accountRow?.routing_settings)
+
+  // Advanced Chat Assignment (Equal Load / Round Robin / Custom Rules / Online-only)
+  if (!conversation.assigned_to && routingSettings.enabled && (convResult.created || isFirstInboundMessage || routingSettings.reopen_reassign)) {
+    await assignConversationWithRules({
+      admin: supabaseAdmin(),
+      accountId,
+      conversationId: conversation.id,
+      routing: routingSettings,
+      context: {
+        source: message.referral?.source_id ? 'ctwa' : 'whatsapp',
+        channel: 'whatsapp',
+        messageText: inboundText,
+      },
+    }).catch((err) => console.warn('[routing] assignConversationWithRules error:', err))
+  }
+
+  // Advance Auto-Checkout Bot if customer has an open checkout step
+  if (!commerceHandled && !contentConsumed && contentType === 'text' && phoneNumberId && inboundText.trim()) {
+    commerceHandled = await advanceCommerceCheckoutStep({
+      admin: supabaseAdmin(),
+      accountId,
+      contactId: contactRecord.id,
+      recipientPhone: identity.phone || contactRecord.phone || '',
+      messageText: inboundText,
+      config: { phoneNumberId, accessToken },
+    }).catch((err) => {
+      console.warn('[commerce] advanceCommerceCheckoutStep failed:', err)
+      return false
+    })
+  }
 
   // Auto-tag first inbound message matching workspace tag rules
   if (isFirstInboundMessage) {
@@ -1568,12 +1679,78 @@ async function processMessage(
     })
   }
 
-  // AI auto-reply. Runs for text OR inbound image messages (multimodal)
-  // that neither a Flow, waiting automation, opt-out, nor UPI proof
-  // handler consumed.
+  // Interaktive List option reply handler + Semantic AI Intent Matching + AI auto-reply
+  let intentHandled = false
+  if (!contentConsumed && !commerceHandled && !proofHandled && !optAction && interactiveReplyId) {
+    const { data: lists } = await supabaseAdmin()
+      .from('interaktive_lists')
+      .select('items')
+      .eq('account_id', accountId)
+      .eq('is_active', true)
+    for (const l of (lists ?? []) as Array<{ items?: Array<{ id?: string; auto_reply_text?: string }> }>) {
+      const matchedItem = (l.items ?? []).find((it) => it.id === interactiveReplyId)
+      if (matchedItem?.auto_reply_text) {
+        await engineSendText({
+          accountId,
+          userId: configOwnerUserId,
+          conversationId: conversation.id,
+          contactId: contactRecord.id,
+          text: matchedItem.auto_reply_text,
+        }).catch(() => {})
+        await supabaseAdmin()
+          .from('conversations')
+          .update({ last_replied_by: 'bot' })
+          .eq('id', conversation.id)
+        intentHandled = true
+        break
+      }
+    }
+  }
+
+  if (
+    !contentConsumed &&
+    !commerceHandled &&
+    !intentHandled &&
+    !interactiveReplyId &&
+    !proofHandled &&
+    !optAction &&
+    inboundText.trim()
+  ) {
+    const { data: intentRows } = await supabaseAdmin()
+      .from('ai_intent_rules')
+      .select('*')
+      .eq('account_id', accountId)
+      .eq('is_active', true)
+    const matchedIntent = findBestIntentRule(inboundText, (intentRows ?? []) as AiIntentRule[])
+    if (matchedIntent?.rule.action_type === 'custom_reply' && matchedIntent.rule.reply_text) {
+      await engineSendText({
+        accountId,
+        userId: configOwnerUserId,
+        conversationId: conversation.id,
+        contactId: contactRecord.id,
+        text: matchedIntent.rule.reply_text,
+        aiGenerated: true,
+      }).catch(() => {})
+      await supabaseAdmin()
+        .from('ai_intent_rules')
+        .update({
+          match_count: Number(matchedIntent.rule.match_count ?? 0) + 1,
+          last_matched_at: new Date().toISOString(),
+        })
+        .eq('id', matchedIntent.rule.id)
+      await supabaseAdmin()
+        .from('conversations')
+        .update({ last_replied_by: 'ai' })
+        .eq('id', conversation.id)
+      intentHandled = true
+    }
+  }
+
   let aiReplied = false
   if (
     !contentConsumed &&
+    !commerceHandled &&
+    !intentHandled &&
     !interactiveReplyId &&
     !proofHandled &&
     !optAction &&
@@ -1586,11 +1763,19 @@ async function processMessage(
       configOwnerUserId,
       inboundMessageId: message.id,
     })
+    if (aiReplied) {
+      await supabaseAdmin()
+        .from('conversations')
+        .update({ last_replied_by: 'ai' })
+        .eq('id', conversation.id)
+    }
   }
 
-  // Welcome / Off-Hours automated reply (when enabled, not already handled by Flow/AI/Opt)
+  // Welcome / Off-Hours automated reply (when enabled, not already handled by Flow/AI/Commerce/Opt)
   if (
     !contentConsumed &&
+    !commerceHandled &&
+    !intentHandled &&
     !aiReplied &&
     !proofHandled &&
     !optAction &&
@@ -1820,13 +2005,26 @@ async function parseMessageContent(
     case 'reaction':
       return { ...empty, contentText: message.reaction?.emoji || null }
 
+    case 'order': {
+      const items = message.order?.product_items ?? []
+      const summary = items
+        .map((i) => `${i.product_retailer_id} × ${i.quantity ?? 1}`)
+        .join(', ')
+      return {
+        ...empty,
+        contentText: summary
+          ? `🛒 WhatsApp Cart submitted: ${summary}${message.order?.text ? ` — ${message.order.text}` : ''}`
+          : '🛒 WhatsApp Cart submitted',
+      }
+    }
+
     case 'interactive': {
-      // The customer tapped a reply button or a list row on a message
-      // we previously sent. Meta delivers `interactive.button_reply` for
-      // 3-button messages and `interactive.list_reply` for list messages.
-      // Use the human-readable title as contentText so the inbox bubble
-      // renders the tap legibly ("Existing customer"), and stash the
-      // stable id separately so the Flows engine can route on it.
+      if (message.interactive?.type === 'nfm_reply' && message.interactive.nfm_reply) {
+        return {
+          ...empty,
+          contentText: `📋 Form submitted: ${message.interactive.nfm_reply.body || message.interactive.nfm_reply.response_json || 'Response received'}`,
+        }
+      }
       const reply =
         message.interactive?.button_reply ?? message.interactive?.list_reply
       if (reply?.id) {

@@ -22,6 +22,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react';
+import { GovernanceTeamsAndPermissionsPanel } from './governance-panel';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
@@ -610,6 +611,8 @@ export function MembersTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <GovernanceTeamsAndPermissionsPanel />
     </section>
   );
 }

@@ -52,7 +52,17 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
       case "set_attribute":
       case "delay":
       case "meta_capi":
-      case "create_payment_booking": {
+      case "create_payment_booking":
+      case "send_product":
+      case "send_catalog":
+      case "send_wa_form":
+      case "send_payment_link":
+      case "webhook_trigger":
+      case "calculate_values":
+      case "clear_variable":
+      case "confirm_cod_order":
+      case "cancel_cod_order":
+      case "pass_conversion_event": {
         const next = (cfg as { next_node_key?: string }).next_node_key;
         if (next && knownKeys.has(next)) {
           edges.push({
@@ -287,6 +297,16 @@ export function outgoingSlots(node: BuilderNode): OutgoingSlot[] {
     case "delay":
     case "meta_capi":
     case "create_payment_booking":
+    case "send_product":
+    case "send_catalog":
+    case "send_wa_form":
+    case "send_payment_link":
+    case "webhook_trigger":
+    case "calculate_values":
+    case "clear_variable":
+    case "confirm_cod_order":
+    case "cancel_cod_order":
+    case "pass_conversion_event":
       return [{ id: "next", label: "Next" }];
 
     case "http_fetch":
@@ -389,6 +409,16 @@ export function applyEdgeConnection(
     case "delay":
     case "meta_capi":
     case "create_payment_booking":
+    case "send_product":
+    case "send_catalog":
+    case "send_wa_form":
+    case "send_payment_link":
+    case "webhook_trigger":
+    case "calculate_values":
+    case "clear_variable":
+    case "confirm_cod_order":
+    case "cancel_cod_order":
+    case "pass_conversion_event":
       if (sourceHandle === "next") return { next_node_key: targetKey };
       return null;
 
@@ -506,7 +536,17 @@ function patchedConfigWithoutKey(
     case "set_attribute":
     case "delay":
     case "meta_capi":
-    case "create_payment_booking": {
+    case "create_payment_booking":
+    case "send_product":
+    case "send_catalog":
+    case "send_wa_form":
+    case "send_payment_link":
+    case "webhook_trigger":
+    case "calculate_values":
+    case "clear_variable":
+    case "confirm_cod_order":
+    case "cancel_cod_order":
+    case "pass_conversion_event": {
       const next = (cfg as { next_node_key?: string }).next_node_key;
       if (next !== deletedKey) return null;
       return { ...cfg, next_node_key: "" };

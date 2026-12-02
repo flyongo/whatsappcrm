@@ -247,6 +247,68 @@ export interface CreatePaymentBookingNodeConfig {
   next_node_key: string;
 }
 
+export interface SendProductNodeConfig {
+  catalog_id?: string;
+  product_retailer_id: string;
+  body_text?: string;
+  footer_text?: string;
+  next_node_key: string;
+}
+
+export interface SendCatalogNodeConfig {
+  catalog_id?: string;
+  header_text: string;
+  body_text: string;
+  section_title?: string;
+  product_retailer_ids: string[];
+  footer_text?: string;
+  next_node_key: string;
+}
+
+export interface SendWaFormNodeConfig {
+  form_id: string;
+  cta_label?: string;
+  next_node_key: string;
+}
+
+export interface SendPaymentLinkFlowNodeConfig {
+  amount_inr?: number;
+  amount_var?: string;
+  description?: string;
+  provider?: "wa_pay" | "razorpay" | "payu" | "upi";
+  next_node_key: string;
+}
+
+export interface WebhookTriggerNodeConfig {
+  url: string;
+  method?: "POST" | "PUT";
+  secret?: string;
+  next_node_key: string;
+}
+
+export interface CalculateValuesNodeConfig {
+  target_var: string;
+  expression: string;
+  next_node_key: string;
+}
+
+export interface ClearVariableNodeConfig {
+  var_key: string;
+  next_node_key: string;
+}
+
+export interface CodOrderActionNodeConfig {
+  order_id_var?: string;
+  confirmation_text?: string;
+  next_node_key: string;
+}
+
+export interface PassConversionEventNodeConfig {
+  event_key: string;
+  value_var?: string;
+  next_node_key: string;
+}
+
 /**
  * Total union — every concrete node_type the engine understands.
  * Add new node types here and the engine's switch will flag missing
@@ -269,6 +331,16 @@ export type FlowNodeConfig =
   | { node_type: "negotiate_fare"; config: NegotiateFareNodeConfig }
   | { node_type: "tour_catalog"; config: TourCatalogNodeConfig }
   | { node_type: "create_payment_booking"; config: CreatePaymentBookingNodeConfig }
+  | { node_type: "send_product"; config: SendProductNodeConfig }
+  | { node_type: "send_catalog"; config: SendCatalogNodeConfig }
+  | { node_type: "send_wa_form"; config: SendWaFormNodeConfig }
+  | { node_type: "send_payment_link"; config: SendPaymentLinkFlowNodeConfig }
+  | { node_type: "webhook_trigger"; config: WebhookTriggerNodeConfig }
+  | { node_type: "calculate_values"; config: CalculateValuesNodeConfig }
+  | { node_type: "clear_variable"; config: ClearVariableNodeConfig }
+  | { node_type: "confirm_cod_order"; config: CodOrderActionNodeConfig }
+  | { node_type: "cancel_cod_order"; config: CodOrderActionNodeConfig }
+  | { node_type: "pass_conversion_event"; config: PassConversionEventNodeConfig }
   | { node_type: "handoff"; config: HandoffNodeConfig }
   | { node_type: "end"; config: EndNodeConfig };
 
@@ -300,6 +372,9 @@ export type FlowTriggerConfig =
   | { trigger_type: "ai_keywords"; config: KeywordTriggerConfig }
   | { trigger_type: "first_inbound_message"; config: FirstInboundTriggerConfig }
   | { trigger_type: "ad_referral"; config: AdReferralTriggerConfig }
+  | { trigger_type: "custom_event"; config: { event_key?: string } }
+  | { trigger_type: "cart_submitted"; config: Record<string, never> }
+  | { trigger_type: "campaign_reply"; config: Record<string, never> }
   | { trigger_type: "manual"; config: Record<string, never> };
 
 export type FlowTriggerType =
@@ -307,6 +382,9 @@ export type FlowTriggerType =
   | "ai_keywords"
   | "first_inbound_message"
   | "ad_referral"
+  | "custom_event"
+  | "cart_submitted"
+  | "campaign_reply"
   | "manual";
 
 // ============================================================
@@ -477,6 +555,16 @@ export const AUTO_ADVANCING_NODE_TYPES: ReadonlySet<string> = new Set([
   "http_fetch",
   "negotiate_fare",
   "create_payment_booking",
+  "send_product",
+  "send_catalog",
+  "send_wa_form",
+  "send_payment_link",
+  "webhook_trigger",
+  "calculate_values",
+  "clear_variable",
+  "confirm_cod_order",
+  "cancel_cod_order",
+  "pass_conversion_event",
 ]);
 
 export const MAX_NODES_PER_ADVANCE = 25;

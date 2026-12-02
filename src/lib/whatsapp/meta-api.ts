@@ -1443,3 +1443,237 @@ export async function uploadWhatsAppMedia(
   if (!data.id) throw new Error('Media upload succeeded but returned no id')
   return { mediaId: data.id }
 }
+
+// ============================================================
+// WhatsApp Commerce (Single-Product & Multi-Product Catalog),
+// Native WhatsApp Flows, and WhatsApp Business Profile (Interakt Suite)
+// ============================================================
+
+export interface SendProductMessageArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  catalogId: string
+  productRetailerId: string
+  bodyText?: string
+  footerText?: string
+  contextMessageId?: string
+}
+
+export async function sendProductMessage(
+  args: SendProductMessageArgs,
+): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, catalogId, productRetailerId, bodyText, footerText, contextMessageId } = args
+  if (!catalogId || !productRetailerId) {
+    throw new Error('catalogId and productRetailerId are required')
+  }
+  const interactive: Record<string, unknown> = {
+    type: 'product',
+    action: {
+      catalog_id: catalogId,
+      product_retailer_id: productRetailerId,
+    },
+  }
+  if (bodyText) interactive.body = { text: bodyText.slice(0, INTERACTIVE_LIMITS.bodyMaxLength) }
+  if (footerText) interactive.footer = { text: footerText.slice(0, INTERACTIVE_LIMITS.footerMaxLength) }
+
+  const payload: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type: 'interactive',
+    interactive,
+  }
+  if (contextMessageId) payload.context = { message_id: contextMessageId }
+
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta product message error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
+export interface ProductListSection {
+  title: string
+  productRetailerIds: string[]
+}
+
+export interface SendProductListMessageArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  catalogId: string
+  headerText: string
+  bodyText: string
+  footerText?: string
+  sections: ProductListSection[]
+  contextMessageId?: string
+}
+
+export async function sendProductListMessage(
+  args: SendProductListMessageArgs,
+): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, catalogId, headerText, bodyText, footerText, sections, contextMessageId } = args
+  if (!catalogId) throw new Error('catalogId is required')
+  if (!sections.length) throw new Error('At least one product section is required')
+
+  const interactive: Record<string, unknown> = {
+    type: 'product_list',
+    header: { type: 'text', text: headerText.slice(0, INTERACTIVE_LIMITS.headerTextMaxLength) },
+    body: { text: bodyText.slice(0, INTERACTIVE_LIMITS.bodyMaxLength) },
+    action: {
+      catalog_id: catalogId,
+      sections: sections.slice(0, 10).map((s) => ({
+        title: s.title.slice(0, 24),
+        product_items: s.productRetailerIds.slice(0, 30).map((id) => ({ product_retailer_id: id })),
+      })),
+    },
+  }
+  if (footerText) interactive.footer = { text: footerText.slice(0, INTERACTIVE_LIMITS.footerMaxLength) }
+
+  const payload: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type: 'interactive',
+    interactive,
+  }
+  if (contextMessageId) payload.context = { message_id: contextMessageId }
+
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta product_list error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
+export interface SendWhatsAppFlowArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  metaFlowId: string
+  flowCta: string
+  bodyText: string
+  headerText?: string
+  footerText?: string
+  flowToken?: string
+  screenId?: string
+  mode?: 'draft' | 'published'
+}
+
+export async function sendWhatsAppFlowMessage(
+  args: SendWhatsAppFlowArgs,
+): Promise<MetaSendResult> {
+  const {
+    phoneNumberId,
+    accessToken,
+    to,
+    metaFlowId,
+    flowCta,
+    bodyText,
+    headerText,
+    footerText,
+    flowToken,
+    screenId = 'SCREEN_1',
+    mode = 'published',
+  } = args
+
+  const interactive: Record<string, unknown> = {
+    type: 'flow',
+    body: { text: bodyText.slice(0, INTERACTIVE_LIMITS.bodyMaxLength) },
+    action: {
+      name: 'flow',
+      parameters: {
+        flow_message_version: '3',
+        flow_token: flowToken || `flow_${Date.now()}`,
+        flow_id: metaFlowId,
+        flow_cta: flowCta.slice(0, 30),
+        mode,
+        flow_action: 'navigate',
+        flow_action_payload: { screen: screenId },
+      },
+    },
+  }
+  if (headerText) interactive.header = { type: 'text', text: headerText.slice(0, 60) }
+  if (footerText) interactive.footer = { text: footerText.slice(0, 60) }
+
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      ...recipientFields(to),
+      type: 'interactive',
+      interactive,
+    }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta WhatsApp Flow error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
+export interface WhatsAppBusinessProfile {
+  about?: string
+  address?: string
+  description?: string
+  email?: string
+  vertical?: string
+  websites?: string[]
+  profile_picture_url?: string
+}
+
+export async function getWhatsAppBusinessProfile(params: {
+  phoneNumberId: string
+  accessToken: string
+}): Promise<WhatsAppBusinessProfile> {
+  const fields = 'about,address,description,email,profile_picture_url,websites,vertical'
+  const res = await fetch(
+    `${META_API_BASE}/${params.phoneNumberId}/whatsapp_business_profile?fields=${fields}`,
+    { headers: { Authorization: `Bearer ${params.accessToken}` } },
+  )
+  if (!res.ok) {
+    await throwMetaError(res, `Failed to load WhatsApp business profile: ${res.status}`)
+  }
+  const json = (await res.json()) as { data?: WhatsAppBusinessProfile[] }
+  return json.data?.[0] ?? {}
+}
+
+export async function updateWhatsAppBusinessProfile(params: {
+  phoneNumberId: string
+  accessToken: string
+  profile: Omit<WhatsAppBusinessProfile, 'profile_picture_url'> & { profile_picture_handle?: string }
+}): Promise<void> {
+  const res = await fetch(`${META_API_BASE}/${params.phoneNumberId}/whatsapp_business_profile`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${params.accessToken}`,
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      ...params.profile,
+    }),
+  })
+  if (!res.ok) {
+    await throwMetaError(res, `Failed to update WhatsApp business profile: ${res.status}`)
+  }
+}

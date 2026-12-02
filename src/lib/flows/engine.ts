@@ -54,9 +54,26 @@ import {
 import { createTravelBooking } from "@/lib/travel/bookings";
 import { loadDefaultConnector } from "@/lib/travel/connectors";
 import { decryptCrmSecrets } from "@/lib/connectors/crm-connectors";
+import { loadAccountMetaCredentials } from "./meta-send";
+import {
+  sendProductListMessage,
+  sendProductMessage,
+  sendWhatsAppFlowMessage,
+} from "@/lib/whatsapp/meta-api";
+import { trackCustomEvent } from "@/lib/events/engine";
+import { resolveContactSendTarget } from "@/lib/whatsapp/wa-identity";
 import type { CrmConnectorRow } from "@/lib/connectors/types";
 import type { FlightOfferSummary, TourPackage } from "@/lib/travel/types";
 import {
+  type CalculateValuesNodeConfig,
+  type ClearVariableNodeConfig,
+  type CodOrderActionNodeConfig,
+  type PassConversionEventNodeConfig,
+  type SendCatalogNodeConfig,
+  type SendPaymentLinkFlowNodeConfig,
+  type SendProductNodeConfig,
+  type SendWaFormNodeConfig,
+  type WebhookTriggerNodeConfig,
   type AdReferralTriggerConfig,
   type CollectInputNodeConfig,
   type ConditionNodeConfig,
@@ -1545,6 +1562,242 @@ async function advanceFromNodeKey(
         await endRun(db, run.id, "failed", "create_payment_booking_failed");
         return { outcome: "completed" };
       }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_product") {
+      const cfg = node.config as unknown as SendProductNodeConfig;
+      try {
+        const creds = await loadAccountMetaCredentials(db, run.account_id);
+        const { data: cRow } = await db
+          .from("contacts")
+          .select("phone, wa_user_id")
+          .eq("id", run.contact_id!)
+          .maybeSingle();
+        const resolved = resolveContactSendTarget(cRow);
+        const { data: cs } = await db
+          .from("commerce_settings")
+          .select("meta_catalog_id")
+          .eq("account_id", run.account_id)
+          .maybeSingle();
+        const catalogId = cfg.catalog_id || (cs?.meta_catalog_id as string | undefined) || "";
+        if (catalogId && resolved?.target) {
+          await sendProductMessage({
+            phoneNumberId: creds.phoneNumberId,
+            accessToken: creds.accessToken,
+            to: resolved.target,
+            catalogId,
+            productRetailerId: interpolateVars(cfg.product_retailer_id || "", run.vars),
+            bodyText: cfg.body_text ? interpolateVars(cfg.body_text, run.vars) : undefined,
+            footerText: cfg.footer_text ? interpolateVars(cfg.footer_text, run.vars) : undefined,
+          });
+        }
+      } catch (err) {
+        console.warn("[flows] send_product failed:", err);
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_catalog") {
+      const cfg = node.config as unknown as SendCatalogNodeConfig;
+      try {
+        const creds = await loadAccountMetaCredentials(db, run.account_id);
+        const { data: cRow } = await db
+          .from("contacts")
+          .select("phone, wa_user_id")
+          .eq("id", run.contact_id!)
+          .maybeSingle();
+        const resolved = resolveContactSendTarget(cRow);
+        const { data: cs } = await db
+          .from("commerce_settings")
+          .select("meta_catalog_id")
+          .eq("account_id", run.account_id)
+          .maybeSingle();
+        const catalogId = cfg.catalog_id || (cs?.meta_catalog_id as string | undefined) || "";
+        if (catalogId && resolved?.target && (cfg.product_retailer_ids?.length ?? 0) > 0) {
+          await sendProductListMessage({
+            phoneNumberId: creds.phoneNumberId,
+            accessToken: creds.accessToken,
+            to: resolved.target,
+            catalogId,
+            headerText: interpolateVars(cfg.header_text || "Catalog", run.vars),
+            bodyText: interpolateVars(cfg.body_text || "Explore our products:", run.vars),
+            footerText: cfg.footer_text ? interpolateVars(cfg.footer_text, run.vars) : undefined,
+            sections: [
+              {
+                title: cfg.section_title || "Featured Products",
+                productRetailerIds: cfg.product_retailer_ids,
+              },
+            ],
+          });
+        }
+      } catch (err) {
+        console.warn("[flows] send_catalog failed:", err);
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_wa_form") {
+      const cfg = node.config as unknown as SendWaFormNodeConfig;
+      try {
+        const { data: form } = await db
+          .from("wa_forms")
+          .select("*")
+          .eq("id", cfg.form_id)
+          .eq("account_id", run.account_id)
+          .maybeSingle();
+        if (form?.meta_flow_id) {
+          const creds = await loadAccountMetaCredentials(db, run.account_id);
+          const { data: cRow } = await db
+            .from("contacts")
+            .select("phone, wa_user_id")
+            .eq("id", run.contact_id!)
+            .maybeSingle();
+          const resolved = resolveContactSendTarget(cRow);
+          if (resolved?.target) {
+            await sendWhatsAppFlowMessage({
+              phoneNumberId: creds.phoneNumberId,
+              accessToken: creds.accessToken,
+              to: resolved.target,
+              metaFlowId: String(form.meta_flow_id),
+              flowCta: cfg.cta_label || String(form.submit_label || "Open Form"),
+              bodyText: String(form.intro_text || "Please fill out this form:"),
+            });
+          }
+        } else if (form) {
+          await engineSendText({
+            accountId: run.account_id,
+            userId: run.user_id,
+            conversationId: run.conversation_id!,
+            contactId: run.contact_id!,
+            text: `${form.intro_text || form.name}\n\n(Submit via interactive form: ${form.name})`,
+          });
+        }
+      } catch (err) {
+        console.warn("[flows] send_wa_form failed:", err);
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_payment_link") {
+      const cfg = node.config as unknown as SendPaymentLinkFlowNodeConfig;
+      const amt = cfg.amount_var ? Number(run.vars[cfg.amount_var] ?? cfg.amount_inr ?? 0) : Number(cfg.amount_inr ?? 0);
+      await engineSendText({
+        accountId: run.account_id,
+        userId: run.user_id,
+        conversationId: run.conversation_id!,
+        contactId: run.contact_id!,
+        text: `Payment request (${(cfg.provider || "upi").toUpperCase()}): ₹${amt.toFixed(2)}${cfg.description ? ` — ${interpolateVars(cfg.description, run.vars)}` : ""}`,
+      }).catch(() => {});
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "webhook_trigger") {
+      const cfg = node.config as unknown as WebhookTriggerNodeConfig;
+      if (cfg.url && (await isDeliverableUrl(cfg.url))) {
+        await fetch(cfg.url, {
+          method: cfg.method || "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(cfg.secret ? { "X-Webhook-Secret": cfg.secret } : {}),
+          },
+          body: JSON.stringify({
+            flow_id: run.flow_id,
+            run_id: run.id,
+            contact_id: run.contact_id,
+            vars: run.vars,
+          }),
+          signal: AbortSignal.timeout(8000),
+        }).catch(() => {});
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "calculate_values") {
+      const cfg = node.config as unknown as CalculateValuesNodeConfig;
+      if (cfg.target_var) {
+        const expr = interpolateVars(cfg.expression || "0", run.vars).replace(/[^0-9+\-*/().\s]/g, "");
+        try {
+          const val = Function(`"use strict"; return (${expr || "0"});`)();
+          if (typeof val === "number" && Number.isFinite(val)) {
+            run.vars = { ...run.vars, [cfg.target_var]: Math.round(val * 100) / 100 };
+            await db.from("flow_runs").update({ vars: run.vars }).eq("id", run.id);
+          }
+        } catch {
+          // ignore malformed math expression safely
+        }
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "clear_variable") {
+      const cfg = node.config as unknown as ClearVariableNodeConfig;
+      if (cfg.var_key && cfg.var_key in run.vars) {
+        const nextVars = { ...run.vars };
+        delete nextVars[cfg.var_key];
+        run.vars = nextVars;
+        await db.from("flow_runs").update({ vars: nextVars }).eq("id", run.id);
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "confirm_cod_order" || node.node_type === "cancel_cod_order") {
+      const cfg = node.config as unknown as CodOrderActionNodeConfig;
+      const isConfirm = node.node_type === "confirm_cod_order";
+      const orderId = cfg.order_id_var ? String(run.vars[cfg.order_id_var] ?? "") : "";
+      const query = db
+        .from("commerce_orders")
+        .update({
+          order_status: isConfirm ? "confirmed" : "cancelled",
+          payment_status: isConfirm ? "cod_confirmed" : "failed",
+        })
+        .eq("account_id", run.account_id);
+      if (orderId) {
+        await query.eq("id", orderId);
+      } else if (run.contact_id) {
+        const { data: latest } = await db
+          .from("commerce_orders")
+          .select("id")
+          .eq("account_id", run.account_id)
+          .eq("contact_id", run.contact_id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latest?.id) {
+          await db
+            .from("commerce_orders")
+            .update({
+              order_status: isConfirm ? "confirmed" : "cancelled",
+              payment_status: isConfirm ? "cod_confirmed" : "failed",
+            })
+            .eq("id", latest.id);
+        }
+      }
+      if (cfg.confirmation_text) {
+        await engineSendText({
+          accountId: run.account_id,
+          userId: run.user_id,
+          conversationId: run.conversation_id!,
+          contactId: run.contact_id!,
+          text: interpolateVars(cfg.confirmation_text, run.vars),
+        }).catch(() => {});
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "pass_conversion_event") {
+      const cfg = node.config as unknown as PassConversionEventNodeConfig;
+      await trackCustomEvent({
+        admin: db,
+        accountId: run.account_id,
+        contactId: run.contact_id,
+        eventKey: cfg.event_key || "conversion",
+        payload: {
+          flow_id: run.flow_id,
+          value: cfg.value_var ? run.vars[cfg.value_var] : undefined,
+        },
+        source: "flow_node",
+      }).catch(() => {});
       currentKey = cfg.next_node_key;
       continue;
     }

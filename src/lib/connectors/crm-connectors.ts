@@ -186,6 +186,8 @@ export async function testCrmConnectorConnection(
       case 'n8n':
       case 'make':
       case 'zapier':
+      case 'pabbly':
+      case 'rcs_business':
       case 'custom_webhook': {
         const hook = String(cfg.webhook_url || '').trim()
         if (!hook || !isDeliverableUrl(hook)) {
@@ -288,8 +290,25 @@ export async function testCrmConnectorConnection(
       case 'clevertap':
       case 'webengage':
       case 'moengage':
-      case 'callkaro_ai': {
-        const hasKey = Object.values(secrets).some((v) => typeof v === 'string' && v.trim().length > 0)
+      case 'callkaro_ai':
+      case 'zoho_bigin':
+      case 'freshworks_crm':
+      case 'freshdesk':
+      case 'amazon_smartbiz':
+      case 'yampi':
+      case 'cashfree':
+      case 'zoho_books':
+      case 'zoho_billing':
+      case 'wafeq':
+      case 'judgeme':
+      case 'calendly':
+      case 'facebook_lead_forms':
+      case 'msg91_sms':
+      case 'twilio_sms':
+      case 'instagram_graph': {
+        const hasKey =
+          Object.values(secrets).some((v) => typeof v === 'string' && v.trim().length > 0) ||
+          Object.values(cfg).some((v) => typeof v === 'string' && v.trim().length > 0)
         if (!hasKey) {
           return { ok: false, error: `Missing API credentials for ${entry?.label ?? connector.provider}` }
         }
@@ -355,6 +374,7 @@ export async function syncEventToExternalConnectors(
         (conn.provider === 'n8n' ||
           conn.provider === 'make' ||
           conn.provider === 'zapier' ||
+          conn.provider === 'pabbly' ||
           conn.provider === 'google_sheets' ||
           conn.provider === 'custom_webhook') &&
         typeof cfg.webhook_url === 'string' &&

@@ -384,6 +384,273 @@ export function NodeConfigForm({
         </>
       );
 
+    case "send_product":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Product Retailer ID (SKU)</label>
+            <Input
+              value={(cfg as { product_retailer_id?: string }).product_retailer_id ?? ""}
+              onChange={(e) => onUpdateConfig({ product_retailer_id: e.target.value })}
+              placeholder="SKU-GOA-01"
+              className="bg-muted text-xs"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Catalog ID (blank = Workspace default)</label>
+            <Input
+              value={(cfg as { catalog_id?: string }).catalog_id ?? ""}
+              onChange={(e) => onUpdateConfig({ catalog_id: e.target.value })}
+              placeholder="1234567890"
+              className="bg-muted text-xs"
+            />
+          </div>
+          <TextRow
+            label="Body text"
+            value={(cfg as { body_text?: string }).body_text ?? ""}
+            onChange={(v) => onUpdateConfig({ body_text: v })}
+            rows={2}
+          />
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "send_catalog":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Header Title</label>
+            <Input
+              value={(cfg as { header_text?: string }).header_text ?? "Featured Catalog"}
+              onChange={(e) => onUpdateConfig({ header_text: e.target.value })}
+              className="bg-muted text-xs"
+            />
+          </div>
+          <TextRow
+            label="Body text"
+            value={(cfg as { body_text?: string }).body_text ?? ""}
+            onChange={(v) => onUpdateConfig({ body_text: v })}
+            rows={2}
+          />
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Product SKUs (comma-separated)</label>
+            <Input
+              value={Array.isArray((cfg as { product_retailer_ids?: string[] }).product_retailer_ids)
+                ? (cfg as { product_retailer_ids: string[] }).product_retailer_ids.join(", ")
+                : ""}
+              onChange={(e) =>
+                onUpdateConfig({
+                  product_retailer_ids: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                })
+              }
+              placeholder="SKU-1, SKU-2, SKU-3"
+              className="bg-muted text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "send_wa_form":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">WhatsApp Form ID (UUID)</label>
+            <Input
+              value={(cfg as { form_id?: string }).form_id ?? ""}
+              onChange={(e) => onUpdateConfig({ form_id: e.target.value })}
+              placeholder="Form UUID from Forms & Lists"
+              className="bg-muted font-mono text-xs"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Button CTA Label</label>
+            <Input
+              value={(cfg as { cta_label?: string }).cta_label ?? "Open Form"}
+              onChange={(e) => onUpdateConfig({ cta_label: e.target.value })}
+              className="bg-muted text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "send_payment_link":
+      return (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">Amount (INR)</label>
+              <Input
+                type="number"
+                value={(cfg as { amount_inr?: number }).amount_inr ?? 499}
+                onChange={(e) => onUpdateConfig({ amount_inr: Number(e.target.value) || 0 })}
+                className="bg-muted text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">Provider</label>
+              <select
+                className="h-9 w-full rounded-md border border-input bg-muted px-2 text-xs"
+                value={(cfg as { provider?: string }).provider ?? "upi"}
+                onChange={(e) => onUpdateConfig({ provider: e.target.value })}
+              >
+                <option value="upi">WhatsApp Pay / UPI</option>
+                <option value="razorpay">Razorpay</option>
+                <option value="payu">PayU India</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Description</label>
+            <Input
+              value={(cfg as { description?: string }).description ?? ""}
+              onChange={(e) => onUpdateConfig({ description: e.target.value })}
+              className="bg-muted text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "webhook_trigger":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Webhook Target URL (HTTPS)</label>
+            <Input
+              value={(cfg as { url?: string }).url ?? ""}
+              onChange={(e) => onUpdateConfig({ url: e.target.value })}
+              placeholder="https://hook.make.com/..."
+              className="bg-muted text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "calculate_values":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Target Variable</label>
+            <Input
+              value={(cfg as { target_var?: string }).target_var ?? "total"}
+              onChange={(e) => onUpdateConfig({ target_var: e.target.value })}
+              className="bg-muted font-mono text-xs"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Math Expression</label>
+            <Input
+              value={(cfg as { expression?: string }).expression ?? "{{vars.price}} * {{vars.qty}}"}
+              onChange={(e) => onUpdateConfig({ expression: e.target.value })}
+              className="bg-muted font-mono text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "clear_variable":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Variable Key to Clear</label>
+            <Input
+              value={(cfg as { var_key?: string }).var_key ?? ""}
+              onChange={(e) => onUpdateConfig({ var_key: e.target.value })}
+              placeholder="temp_answer"
+              className="bg-muted font-mono text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "confirm_cod_order":
+    case "cancel_cod_order":
+      return (
+        <>
+          <TextRow
+            label="Customer Message (optional)"
+            value={(cfg as { confirmation_text?: string }).confirmation_text ?? ""}
+            onChange={(v) => onUpdateConfig({ confirmation_text: v })}
+            rows={2}
+          />
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
+    case "pass_conversion_event":
+      return (
+        <>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Custom Event Key</label>
+            <Input
+              value={(cfg as { event_key?: string }).event_key ?? "conversion"}
+              onChange={(e) => onUpdateConfig({ event_key: e.target.value })}
+              className="bg-muted font-mono text-xs"
+            />
+          </div>
+          <NextNodeRow
+            value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
+            allNodes={allNodes}
+            currentKey={node.node_key}
+            onChange={(v) => onUpdateConfig({ next_node_key: v })}
+            label={t("advancesTo")}
+          />
+        </>
+      );
+
     case "end":
       return (
         <p className="text-xs text-muted-foreground">

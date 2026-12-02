@@ -21,7 +21,7 @@ import { Copy, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -272,6 +272,31 @@ export function ApiKeysSettings() {
         onOpenChange={setCreateOpen}
         onCreated={load}
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Developer SDKs &amp; Custom Events API</CardTitle>
+          <CardDescription>
+            Send template messages and track backend custom events (`cart_abandoned`, `order_placed`) from cURL, Node.js, or Python.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-xs">
+          <div>
+            <p className="mb-1 font-semibold text-foreground">Track Custom Event (cURL / REST v1)</p>
+            <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-[11px]">{`curl -X POST https://your-crm-domain/api/v1/events \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"event":"order_placed","phone":"+919876543210","traits":{"order_id":"ORD-101","total":2499}}'`}</pre>
+          </div>
+          <div>
+            <p className="mb-1 font-semibold text-foreground">Python SDK Snippet</p>
+            <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-[11px]">{`import requests
+requests.post("https://your-crm-domain/api/v1/events",
+  headers={"Authorization": "Bearer YOUR_API_KEY"},
+  json={"event": "cart_abandoned", "phone": "+919876543210", "traits": {"value": 1999}})`}</pre>
+          </div>
+        </CardContent>
+      </Card>
     </section>
   );
 }

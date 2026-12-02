@@ -52,7 +52,7 @@ import {
 import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
-import type { FlowNodeRow, FlowRow } from "@/lib/flows/types";
+import type { FlowNodeRow, FlowRow, FlowTriggerType } from "@/lib/flows/types";
 import { NODE_META, slugify, type BuilderNode, type NodeType } from "./shared";
 
 // ============================================================
@@ -62,7 +62,7 @@ import { NODE_META, slugify, type BuilderNode, type NodeType } from "./shared";
 export interface BuilderState {
   name: string;
   description: string;
-  trigger_type: "keyword" | "ai_keywords" | "first_inbound_message" | "ad_referral" | "manual";
+  trigger_type: FlowTriggerType;
   trigger_config: Record<string, unknown>;
   entry_node_id: string | null;
   status: FlowRow["status"];
@@ -254,6 +254,33 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         create_deal: true,
         next_node_key: "",
       };
+    case "send_product":
+      return { catalog_id: "", product_retailer_id: "", body_text: "", next_node_key: "" };
+    case "send_catalog":
+      return {
+        catalog_id: "",
+        header_text: "Featured Catalog",
+        body_text: "Browse and add items directly to your WhatsApp cart:",
+        section_title: "Top Picks",
+        product_retailer_ids: [],
+        next_node_key: "",
+      };
+    case "send_wa_form":
+      return { form_id: "", cta_label: "Open Form", next_node_key: "" };
+    case "send_payment_link":
+      return { amount_inr: 499, provider: "upi", description: "Order payment", next_node_key: "" };
+    case "webhook_trigger":
+      return { url: "", method: "POST", next_node_key: "" };
+    case "calculate_values":
+      return { target_var: "total", expression: "{{vars.price}} * {{vars.qty}}", next_node_key: "" };
+    case "clear_variable":
+      return { var_key: "temp", next_node_key: "" };
+    case "confirm_cod_order":
+      return { order_id_var: "", confirmation_text: "Your Cash on Delivery order is confirmed!", next_node_key: "" };
+    case "cancel_cod_order":
+      return { order_id_var: "", confirmation_text: "Your Cash on Delivery order has been cancelled.", next_node_key: "" };
+    case "pass_conversion_event":
+      return { event_key: "conversion", value_var: "total", next_node_key: "" };
     case "handoff":
       return { note: "" };
     case "end":

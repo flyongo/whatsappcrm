@@ -9,14 +9,26 @@ export type CrmConnectorCategory =
 export type CrmConnectorProvider =
   | 'hubspot'
   | 'zoho_crm'
+  | 'zoho_bigin'
   | 'salesforce'
   | 'pipedrive'
+  | 'freshworks_crm'
+  | 'freshdesk'
   | 'google_sheets'
   | 'airtable'
   | 'shopify'
   | 'woocommerce'
   | 'opencart'
+  | 'amazon_smartbiz'
+  | 'yampi'
   | 'payu'
+  | 'cashfree'
+  | 'zoho_books'
+  | 'zoho_billing'
+  | 'wafeq'
+  | 'judgeme'
+  | 'calendly'
+  | 'facebook_lead_forms'
   | 'clevertap'
   | 'webengage'
   | 'moengage'
@@ -25,8 +37,13 @@ export type CrmConnectorProvider =
   | 'n8n'
   | 'zapier'
   | 'make'
+  | 'pabbly'
   | 'custom_webhook'
   | 'meta_capi'
+  | 'msg91_sms'
+  | 'twilio_sms'
+  | 'rcs_business'
+  | 'instagram_graph'
   | 'tavily'
   | 'searxng'
   | 'firecrawl'
@@ -515,6 +532,150 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
       { key: 'model', label: 'Model ID', placeholder: 'gpt-4o-mini', required: true },
     ],
     secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'sk-...' }],
+  },
+  // Interakt Ecosystem Integrations
+  {
+    provider: 'pabbly',
+    category: 'automation',
+    label: 'Pabbly Connect',
+    description: 'Send CRM contacts, WhatsApp orders & replies to Pabbly Connect workflows.',
+    configFields: [{ key: 'webhook_url', label: 'Pabbly Webhook URL', placeholder: 'https://connect.pabbly.com/workflow/sendwebhookdata/...', required: true }],
+    secretFields: [],
+  },
+  {
+    provider: 'cashfree',
+    category: 'ecommerce',
+    label: 'Cashfree Payments',
+    description: 'Generate Cashfree payment links and auto-confirm prepaid WhatsApp orders.',
+    configFields: [{ key: 'environment', label: 'Environment (sandbox/prod)', placeholder: 'prod' }],
+    secretFields: [
+      { key: 'client_id', label: 'App ID / Client ID', placeholder: 'CF...', required: true },
+      { key: 'client_secret', label: 'Client Secret', placeholder: 'cfsk_...', required: true },
+    ],
+  },
+  {
+    provider: 'amazon_smartbiz',
+    category: 'ecommerce',
+    label: 'Amazon Smartbiz',
+    description: 'Sync Smartbiz storefronts & automate CoD order confirmation / cancellation.',
+    configFields: [{ key: 'store_id', label: 'Smartbiz Store ID', placeholder: 'sbz_...', required: true }],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'smartbiz_key', required: true }],
+  },
+  {
+    provider: 'yampi',
+    category: 'ecommerce',
+    label: 'Yampi Storefront',
+    description: 'Trigger abandoned checkout & order tracking alerts from Yampi.',
+    configFields: [{ key: 'alias', label: 'Store Alias', placeholder: 'my-store', required: true }],
+    secretFields: [
+      { key: 'user_token', label: 'User Token', placeholder: 'tok_...', required: true },
+      { key: 'user_secret', label: 'User Secret Key', placeholder: 'sec_...', required: true },
+    ],
+  },
+  {
+    provider: 'zoho_bigin',
+    category: 'crm',
+    label: 'Zoho Bigin CRM',
+    description: 'Lightweight SMB pipeline sync for WhatsApp contacts and deals.',
+    defaultBaseUrl: 'https://www.zohoapis.in/bigin/v2',
+    configFields: [{ key: 'base_url', label: 'API Domain', placeholder: 'https://www.zohoapis.in/bigin/v2' }],
+    secretFields: [{ key: 'access_token', label: 'OAuth Token', placeholder: '1000....', required: true }],
+  },
+  {
+    provider: 'freshworks_crm',
+    category: 'crm',
+    label: 'Freshworks / Freshsales CRM',
+    description: 'Two-way sync of WhatsApp leads, deals & tasks into Freshsales.',
+    configFields: [{ key: 'domain', label: 'Domain', placeholder: 'https://company.myfreshworks.com', required: true }],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'fs_...', required: true }],
+  },
+  {
+    provider: 'freshdesk',
+    category: 'crm',
+    label: 'Freshdesk v2 Helpdesk',
+    description: 'Convert escalated WhatsApp chats into Freshdesk support tickets.',
+    configFields: [{ key: 'domain', label: 'Freshdesk URL', placeholder: 'https://company.freshdesk.com', required: true }],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'fd_...', required: true }],
+  },
+  {
+    provider: 'zoho_books',
+    category: 'ecommerce',
+    label: 'Zoho Books',
+    description: 'Auto-send GST invoices & payment reminders via WhatsApp templates.',
+    configFields: [{ key: 'organization_id', label: 'Organization ID', placeholder: '600123...', required: true }],
+    secretFields: [{ key: 'access_token', label: 'OAuth Token', placeholder: '1000....', required: true }],
+  },
+  {
+    provider: 'zoho_billing',
+    category: 'ecommerce',
+    label: 'Zoho Billing',
+    description: 'Sync recurring subscriptions, renewals & invoice payment links.',
+    configFields: [{ key: 'organization_id', label: 'Organization ID', placeholder: '600123...', required: true }],
+    secretFields: [{ key: 'access_token', label: 'OAuth Token', placeholder: '1000....', required: true }],
+  },
+  {
+    provider: 'wafeq',
+    category: 'ecommerce',
+    label: 'Wafeq Accounting',
+    description: 'Automated WhatsApp e-invoice sharing for MENA & India businesses.',
+    configFields: [{ key: 'organization_id', label: 'Wafeq Org ID', placeholder: 'org_...' }],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'wfq_...', required: true }],
+  },
+  {
+    provider: 'judgeme',
+    category: 'ecommerce',
+    label: 'Judge.me Reviews',
+    description: 'Collect verified product reviews on WhatsApp automatically after delivery.',
+    configFields: [{ key: 'shop_domain', label: 'Shop Domain', placeholder: 'yourstore.myshopify.com', required: true }],
+    secretFields: [{ key: 'api_token', label: 'Private Token', placeholder: 'jm_...', required: true }],
+  },
+  {
+    provider: 'calendly',
+    category: 'automation',
+    label: 'Calendly Scheduling',
+    description: 'Trigger WhatsApp appointment reminders and rescheduling links from Calendly.',
+    configFields: [{ key: 'event_type_url', label: 'Default Booking URL', placeholder: 'https://calendly.com/team/30min' }],
+    secretFields: [{ key: 'access_token', label: 'Personal Access Token', placeholder: 'eyJ...', required: true }],
+  },
+  {
+    provider: 'facebook_lead_forms',
+    category: 'ad_attribution',
+    label: 'Facebook Lead Forms',
+    description: 'Instant WhatsApp greeting & AI qualification for Meta Instant Lead Forms.',
+    configFields: [{ key: 'page_id', label: 'Facebook Page ID', placeholder: '1029384756', required: true }],
+    secretFields: [{ key: 'page_token', label: 'Page Access Token', placeholder: 'EAAG...', required: true }],
+  },
+  {
+    provider: 'msg91_sms',
+    category: 'automation',
+    label: 'MSG91 SMS Fallback',
+    description: 'DLT-compliant India SMS fallback when WhatsApp delivery fails.',
+    configFields: [{ key: 'sender_id', label: 'DLT Sender ID', placeholder: 'FLYONG', required: true }],
+    secretFields: [{ key: 'authkey', label: 'MSG91 Authkey', placeholder: 'msg91_...', required: true }],
+  },
+  {
+    provider: 'twilio_sms',
+    category: 'automation',
+    label: 'Twilio SMS Fallback',
+    description: 'Global SMS fallback channel for critical campaign notifications.',
+    configFields: [{ key: 'account_sid', label: 'Account SID', placeholder: 'AC...', required: true }],
+    secretFields: [{ key: 'auth_token', label: 'Auth Token', placeholder: 'twilio_...', required: true }],
+  },
+  {
+    provider: 'rcs_business',
+    category: 'automation',
+    label: 'RCS Business Messaging',
+    description: 'First-hop verified rich media fallback before SMS.',
+    configFields: [{ key: 'webhook_url', label: 'RCS Dispatch Endpoint', placeholder: 'https://rcs.provider.com/send', required: true }],
+    secretFields: [{ key: 'api_key', label: 'RCS API Key', placeholder: 'rcs_...' }],
+  },
+  {
+    provider: 'instagram_graph',
+    category: 'ad_attribution',
+    label: 'Instagram DM & Comment Quickflows',
+    description: 'Connect Instagram Business DMs, story replies & Price-Please comments.',
+    configFields: [{ key: 'ig_business_id', label: 'Instagram Account ID', placeholder: '178414...', required: true }],
+    secretFields: [{ key: 'access_token', label: 'Instagram Graph Token', placeholder: 'IGAA...', required: true }],
   },
 ]
 

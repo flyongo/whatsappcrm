@@ -44,7 +44,10 @@
     "menuSignOut": "Cerrar sesión",
     "travelDesk": "Mesa de Viajes",
     "adsManager": "Administrador de Anuncios",
-    "analytics": "Analítica"
+    "analytics": "Analítica",
+    "commerce": "Comercio",
+    "forms": "Formularios y Listas",
+    "tasks": "Tareas"
   },
   "Header": {
     "dashboard": "Panel",
@@ -64,7 +67,10 @@
     "menuSignOut": "Cerrar sesión",
     "travelDesk": "Mesa de Viajes",
     "adsManager": "Administrador de Anuncios",
-    "analytics": "Analítica"
+    "analytics": "Analítica",
+    "commerce": "Comercio",
+    "forms": "Formularios y Listas",
+    "tasks": "Tareas"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -1691,6 +1697,46 @@
         "meta_capi": {
           "label": "Evento Meta CAPI",
           "blurb": "Enviar evento de conversión a Meta Ads"
+        },
+        "send_product": {
+          "label": "Send Product",
+          "blurb": "Send a single Meta Catalog product card"
+        },
+        "send_catalog": {
+          "label": "Send Catalog",
+          "blurb": "Send a multi-product WhatsApp catalog message"
+        },
+        "send_wa_form": {
+          "label": "Send WA Form",
+          "blurb": "Launch an interactive WhatsApp Flow / Form"
+        },
+        "send_payment_link": {
+          "label": "Send Payment Link",
+          "blurb": "Send UPI / Razorpay / PayU checkout request"
+        },
+        "webhook_trigger": {
+          "label": "Trigger Webhook",
+          "blurb": "POST flow variables to an HTTPS webhook"
+        },
+        "calculate_values": {
+          "label": "Calculate Values",
+          "blurb": "Compute numeric expressions into a variable"
+        },
+        "clear_variable": {
+          "label": "Clear Variable",
+          "blurb": "Reset a flow session variable"
+        },
+        "confirm_cod_order": {
+          "label": "Confirm CoD Order",
+          "blurb": "Confirm customer Cash on Delivery order"
+        },
+        "cancel_cod_order": {
+          "label": "Cancel CoD Order",
+          "blurb": "Cancel customer Cash on Delivery order"
+        },
+        "pass_conversion_event": {
+          "label": "Conversion Event",
+          "blurb": "Track custom conversion event and ROI"
         }
       }
     },
