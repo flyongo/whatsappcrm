@@ -104,6 +104,9 @@ async function readMetaError(response: Response, fallback: string): Promise<Meta
   } catch {
     // response body wasn't JSON — keep the fallback
   }
+  if (envelope?.code === 190 || response.status === 401) {
+    message = `Meta Access Token expired or invalid (#190). Generate a Permanent System User Token in Meta Business Settings and update it in Settings → WhatsApp. (${message})`
+  }
   return new MetaApiError(message, {
     code: typeof envelope?.code === 'number' ? envelope.code : null,
     subcode: typeof envelope?.error_subcode === 'number' ? envelope.error_subcode : null,
