@@ -1516,7 +1516,7 @@ function CreatePaymentBookingForm({
         </Select>
       </div>
       <p className="text-[11px] text-muted-foreground">
-        {t("createPaymentBookingHelp")}
+        {t.raw("createPaymentBookingHelp")}
       </p>
       <NextNodeRow
         value={cfg.next_node_key ?? ""}

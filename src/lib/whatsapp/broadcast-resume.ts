@@ -115,14 +115,27 @@ export interface ResumePlan {
 
 interface RecipientRow {
   id: string;
+  contact_id: string | null;
   template_params: unknown;
-  contact: { phone?: string | null } | { phone?: string | null }[] | null;
+  recipient_vars?: {
+    headerText?: string;
+    headerMediaUrl?: string;
+    buttonParams?: Record<number, string>;
+    waUserId?: string;
+  } | null;
+  contact:
+    | { phone?: string | null; wa_user_id?: string | null; opted_out?: boolean | null }
+    | { phone?: string | null; wa_user_id?: string | null; opted_out?: boolean | null }[]
+    | null;
 }
 
 /** Supabase renders an embedded to-one join as an object or a 1-array. */
+function joinedContact(row: RecipientRow) {
+  return Array.isArray(row.contact) ? row.contact[0] : row.contact;
+}
+
 function contactPhone(row: RecipientRow): string | null {
-  const c = Array.isArray(row.contact) ? row.contact[0] : row.contact;
-  return c?.phone ?? null;
+  return joinedContact(row)?.phone ?? null;
 }
 
 /**
@@ -144,7 +157,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, template_name, template_language')
+    .select('id, template_name, template_language, media_header_url, send_settings')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -153,9 +166,16 @@ export async function planBroadcastResume(
     throw new BroadcastError('not_found', 'Broadcast not found', 404);
   }
 
+  const sendSettings = (broadcast.send_settings ?? {}) as {
+    throttle_ms?: number;
+    skip_opted_out?: boolean;
+  };
+  const skipOptedOut = sendSettings.skip_opted_out !== false;
+
   const statuses = scopeStatuses(scope);
   const sendable: RecipientRow[] = [];
   const unsendable: string[] = [];
+  const optedOutIds: string[] = [];
   let inScopeCount: number | null = null;
   let scanned = 0;
 
@@ -171,7 +191,7 @@ export async function planBroadcastResume(
       error: recError,
     } = await db
       .from('broadcast_recipients')
-      .select('id, template_params, contact:contacts(phone)', { count: 'exact' })
+      .select('id, contact_id, template_params, recipient_vars, contact:contacts(phone, wa_user_id, opted_out)', { count: 'exact' })
       .eq('broadcast_id', broadcastId)
       .in('status', statuses)
       // Oldest first, so repeated capped passes chew through the backlog
@@ -189,16 +209,29 @@ export async function planBroadcastResume(
     if (page === 0) inScopeCount = count ?? null;
     scanned += rows.length;
 
-    // A recipient whose contact has no usable phone can never send. Stamp
-    // it failed now: leaving it 'pending' would keep the broadcast in
-    // 'sending' forever, which is the very symptom being fixed.
     for (const row of rows) {
+      const c = joinedContact(row);
+      if (skipOptedOut && c?.opted_out) {
+        optedOutIds.push(row.id);
+        continue;
+      }
       const sanitized = sanitizePhoneForMeta(contactPhone(row) ?? '');
-      if (isValidE164(sanitized)) sendable.push(row);
+      const waUid = c?.wa_user_id || row.recipient_vars?.waUserId || null;
+      if (isValidE164(sanitized) || waUid) sendable.push(row);
       else unsendable.push(row.id);
     }
 
     if (rows.length < RESUME_MAX_PER_REQUEST) break;
+  }
+
+  for (const ids of chunk(optedOutIds)) {
+    await db
+      .from('broadcast_recipients')
+      .update({
+        status: 'failed',
+        error_message: 'Skipped: contact opted out of marketing',
+      })
+      .in('id', ids);
   }
 
   for (const ids of chunk(unsendable)) {
@@ -252,6 +285,11 @@ export async function planBroadcastResume(
     );
   }
 
+  const fallbackMediaUrl =
+    typeof broadcast.media_header_url === 'string' && broadcast.media_header_url.trim()
+      ? broadcast.media_header_url.trim()
+      : undefined;
+
   const plan: BroadcastPlan = {
     broadcastId,
     templateName: broadcast.template_name,
@@ -259,17 +297,35 @@ export async function planBroadcastResume(
     phoneNumberId: config.phone_number_id,
     accessToken: decrypt(config.access_token),
     templateRow: resolvedTemplate.row,
-    planned: slice.map((row) => ({
-      recipientRowId: row.id,
-      phone: sanitizePhoneForMeta(contactPhone(row) ?? ''),
-      params: Array.isArray(row.template_params)
-        ? row.template_params.filter((p): p is string => typeof p === 'string')
-        : [],
-    })),
+    throttleMs: typeof sendSettings.throttle_ms === 'number' ? sendSettings.throttle_ms : 150,
+    planned: slice.map((row) => {
+      const c = joinedContact(row);
+      const rvars = row.recipient_vars ?? {};
+      const headerMediaUrl = rvars.headerMediaUrl || fallbackMediaUrl;
+      const hasMsgParams = Boolean(headerMediaUrl || rvars.headerText || rvars.buttonParams);
+      return {
+        recipientRowId: row.id,
+        contactId: row.contact_id,
+        phone: sanitizePhoneForMeta(contactPhone(row) ?? ''),
+        waUserId: c?.wa_user_id || rvars.waUserId || null,
+        params: Array.isArray(row.template_params)
+          ? row.template_params.filter((p): p is string => typeof p === 'string')
+          : [],
+        ...(hasMsgParams
+          ? {
+              messageParams: {
+                ...(headerMediaUrl ? { headerMediaUrl } : {}),
+                ...(rvars.headerText ? { headerText: rvars.headerText } : {}),
+                ...(rvars.buttonParams ? { buttonParams: rvars.buttonParams } : {}),
+              },
+            }
+          : {}),
+      };
+    }),
     rejected: 0,
   };
 
-  return { plan, remaining, unsendable: unsendable.length };
+  return { plan, remaining, unsendable: unsendable.length + optedOutIds.length };
 }
 
 /**

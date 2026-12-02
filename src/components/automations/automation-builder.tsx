@@ -171,6 +171,9 @@ const TRIGGER_OPTIONS: { value: AutomationTriggerType }[] = [
   { value: "booking_payment_proof" },
   { value: "booking_paid" },
   { value: "booking_ticketed" },
+  { value: "ctwa_ad_referral" },
+  { value: "contact_opted_out" },
+  { value: "whatsapp_call_missed" },
 ]
 
 function cid(): string {

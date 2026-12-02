@@ -23,6 +23,7 @@ import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { attachPaymentScreenshotProof } from '@/lib/travel/bookings'
+import { detectOptPreferenceKeyword } from '@/lib/whatsapp/opt-out'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
   applyBroadcastRecipientStatus,
@@ -106,7 +107,36 @@ interface WhatsAppMessage {
    * The content is NOT included on such a delivery and cannot be fetched
    * afterwards, so this reason is the only thing there is to keep.
    */
+  /** Click-to-WhatsApp Ad (CTWA) referral payload sent on the first ad-sourced inbound. */
+  referral?: {
+    source_url?: string
+    source_id?: string
+    source_type?: string
+    headline?: string
+    body?: string
+    media_type?: string
+    image_url?: string
+    video_url?: string
+    thumbnail_url?: string
+    ctwa_clid?: string
+  }
   errors?: MetaError[]
+}
+
+interface WhatsAppCallWebhookEvent {
+  id?: string
+  call_id?: string
+  from?: string
+  to?: string
+  event?: string
+  action?: string
+  direction?: 'USER_INITIATED' | 'BUSINESS_INITIATED' | string
+  timestamp?: string
+  status?: string
+  session?: {
+    sdp_type?: 'offer' | 'answer' | string
+    sdp?: string
+  }
 }
 
 /**
@@ -153,6 +183,7 @@ interface WhatsAppWebhookEntry {
          */
         errors?: MetaError[]
       }>
+      calls?: WhatsAppCallWebhookEvent[]
     }
     field: string
   }>
@@ -345,6 +376,12 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       const value = change.value
 
+      // WhatsApp Business Calling API events (inbound WebRTC offer / terminate)
+      if (change.field === 'calls' && Array.isArray(value.calls)) {
+        await handleCallWebhookEvents(value.metadata?.phone_number_id, value.calls)
+        continue
+      }
+
       // Handle status updates
       if (value.statuses) {
         const statusAccountId = await resolveAccountForPhoneNumber(
@@ -421,6 +458,141 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
         )
       }
     }
+  }
+}
+
+async function handleCallWebhookEvents(
+  phoneNumberId: string | undefined,
+  calls: WhatsAppCallWebhookEvent[],
+) {
+  if (!phoneNumberId || calls.length === 0) return
+
+  const { data: configRows } = await supabaseAdmin()
+    .from('whatsapp_config')
+    .select('account_id, user_id')
+    .eq('phone_number_id', phoneNumberId)
+
+  const config = configRows?.length === 1 ? configRows[0] : null
+  if (!config) return
+
+  for (const call of calls) {
+    const callId = call.call_id || call.id
+    if (!callId) continue
+
+    const isOutbound =
+      call.direction === 'BUSINESS_INITIATED' || Boolean(call.to && !call.from)
+    const peerNumber = normalizePhone((isOutbound ? call.to : call.from) ?? '')
+
+    let contactId: string | null = null
+    let conversationId: string | null = null
+    if (peerNumber) {
+      const contactOutcome = await findOrCreateContact(
+        config.account_id,
+        config.user_id,
+        resolveInboundIdentity({ from: peerNumber }, undefined),
+      )
+      if (contactOutcome) {
+        const resolvedContactId = contactOutcome.contact.id
+        contactId = resolvedContactId
+        const convRes = await findOrCreateConversation(
+          config.account_id,
+          config.user_id,
+          resolvedContactId,
+        )
+        conversationId = convRes?.conversation.id ?? null
+      }
+    }
+
+    const actionOrEvent = (call.event || call.action || call.status || '').toLowerCase()
+    const isTerminate =
+      actionOrEvent === 'terminate' ||
+      actionOrEvent === 'ended' ||
+      actionOrEvent === 'reject'
+    const isMissed = actionOrEvent === 'missed' || actionOrEvent === 'no_answer'
+    const isAnswer =
+      call.session?.sdp_type === 'answer' || actionOrEvent === 'accept'
+
+    const { data: existingCall } = await supabaseAdmin()
+      .from('whatsapp_calls')
+      .select('id, status, started_at')
+      .eq('call_id', callId)
+      .maybeSingle()
+
+    const nowIso = new Date().toISOString()
+    const startedAt = call.timestamp
+      ? metaTimestampToIso(call.timestamp) ?? nowIso
+      : existingCall?.started_at ?? nowIso
+
+    const nextStatus = isMissed
+      ? 'missed'
+      : isTerminate
+        ? existingCall?.status === 'ringing' && !isOutbound
+          ? 'missed'
+          : 'ended'
+        : isAnswer
+          ? 'connected'
+          : 'ringing'
+
+    const rowPayload: Record<string, unknown> = {
+      account_id: config.account_id,
+      contact_id: contactId,
+      conversation_id: conversationId,
+      call_id: callId,
+      direction: isOutbound ? 'outbound' : 'inbound',
+      status: nextStatus,
+      from_number: call.from ?? null,
+      to_number: call.to ?? null,
+      started_at: startedAt,
+    }
+    if (call.session?.sdp_type === 'offer' && call.session.sdp) {
+      rowPayload.offer_sdp = call.session.sdp
+    }
+    if (call.session?.sdp_type === 'answer' && call.session.sdp) {
+      rowPayload.answer_sdp = call.session.sdp
+    }
+    if (nextStatus === 'ended' || nextStatus === 'missed') {
+      rowPayload.ended_at = nowIso
+    }
+
+    await supabaseAdmin()
+      .from('whatsapp_calls')
+      .upsert(rowPayload, { onConflict: 'call_id' })
+
+    if ((nextStatus === 'missed' || nextStatus === 'ended') && conversationId) {
+      await supabaseAdmin()
+        .from('messages')
+        .insert({
+          conversation_id: conversationId,
+          sender_type: isOutbound ? 'agent' : 'customer',
+          content_type: 'text',
+          content_text:
+            nextStatus === 'missed'
+              ? `📞 Missed WhatsApp call (${peerNumber || 'Unknown'})`
+              : `📞 WhatsApp call ended (${peerNumber || 'Unknown'})`,
+          status: 'delivered',
+        })
+    }
+
+    if (nextStatus === 'missed' && contactId && conversationId) {
+      await runAutomationsForTrigger({
+        accountId: config.account_id,
+        triggerType: 'whatsapp_call_missed',
+        contactId,
+        context: {
+          conversation_id: conversationId,
+          call_id: callId,
+          from_number: peerNumber,
+        },
+      }).catch((err) => console.error('[calls] automation trigger failed:', err))
+    }
+
+    await dispatchWebhookEvent(supabaseAdmin(), config.account_id, 'call.received', {
+      call_id: callId,
+      direction: isOutbound ? 'outbound' : 'inbound',
+      status: nextStatus,
+      contact_id: contactId,
+      conversation_id: conversationId,
+    })
   }
 }
 
@@ -637,6 +809,37 @@ async function processMessage(
   )
   if (!convResult) return
   const conversation = convResult.conversation
+
+  // Persist Click-to-WhatsApp (CTWA) ad referral attribution when Meta
+  // delivers a `referral` object (typically on the first ad-sourced message).
+  const referral = message.referral
+  if (referral && (referral.ctwa_clid || referral.source_id || referral.headline)) {
+    const contactAdPatch: Record<string, unknown> = {}
+    if (referral.ctwa_clid) contactAdPatch.ctwa_clid = referral.ctwa_clid
+    if (referral.source_id) contactAdPatch.ctwa_source_id = referral.source_id
+    if (referral.source_url) contactAdPatch.ctwa_source_url = referral.source_url
+    if (referral.headline) contactAdPatch.ctwa_headline = referral.headline
+    if (referral.image_url || referral.thumbnail_url) {
+      contactAdPatch.ctwa_media_url = referral.image_url || referral.thumbnail_url
+    }
+    if (Object.keys(contactAdPatch).length > 0) {
+      await supabaseAdmin()
+        .from('contacts')
+        .update(contactAdPatch)
+        .eq('id', contactRecord.id)
+    }
+
+    const convAdPatch: Record<string, unknown> = {}
+    if (referral.ctwa_clid) convAdPatch.ctwa_clid = referral.ctwa_clid
+    if (referral.source_id) convAdPatch.ctwa_source_id = referral.source_id
+    if (referral.headline) convAdPatch.ctwa_headline = referral.headline
+    if (Object.keys(convAdPatch).length > 0) {
+      await supabaseAdmin()
+        .from('conversations')
+        .update(convAdPatch)
+        .eq('id', conversation.id)
+    }
+  }
 
   // Emit conversation.created as soon as the thread is opened — BEFORE
   // the reaction short-circuit below — so a conversation first opened by
@@ -953,13 +1156,76 @@ async function processMessage(
     proofHandled = Boolean(proofBooking)
   }
 
+  // Opt-out / Opt-in compliance (STOP / UNSUBSCRIBE / START) + CTWA referral trigger
+  const optAction =
+    !contentConsumed && contentType === 'text'
+      ? detectOptPreferenceKeyword(inboundText)
+      : null
+
+  if (optAction === 'opt_out') {
+    await supabaseAdmin()
+      .from('contacts')
+      .update({
+        opted_out: true,
+        opted_out_at: new Date().toISOString(),
+        opt_out_reason: inboundText.trim(),
+        marketing_opt_in: false,
+      })
+      .eq('id', contactRecord.id)
+
+    await runAutomationsForTrigger({
+      accountId,
+      triggerType: 'contact_opted_out',
+      contactId: contactRecord.id,
+      context: { message_text: inboundText, conversation_id: conversation.id },
+    }).catch((err) => console.error('[opt-out] automation trigger failed:', err))
+
+    await dispatchWebhookEvent(supabaseAdmin(), accountId, 'contact.opted_out', {
+      contact_id: contactRecord.id,
+      conversation_id: conversation.id,
+      reason: inboundText.trim(),
+    })
+  } else if (optAction === 'opt_in') {
+    await supabaseAdmin()
+      .from('contacts')
+      .update({
+        opted_out: false,
+        opted_out_at: null,
+        opt_out_reason: null,
+        marketing_opt_in: true,
+      })
+      .eq('id', contactRecord.id)
+  }
+
+  if (message.referral && (message.referral.ctwa_clid || message.referral.source_id)) {
+    await runAutomationsForTrigger({
+      accountId,
+      triggerType: 'ctwa_ad_referral',
+      contactId: contactRecord.id,
+      context: {
+        message_text: inboundText,
+        conversation_id: conversation.id,
+        ctwa_clid: message.referral.ctwa_clid,
+        ctwa_source_id: message.referral.source_id,
+        ctwa_headline: message.referral.headline,
+      },
+    }).catch((err) => console.error('[ctwa] automation trigger failed:', err))
+
+    await dispatchWebhookEvent(supabaseAdmin(), accountId, 'ctwa.referral', {
+      contact_id: contactRecord.id,
+      conversation_id: conversation.id,
+      referral: message.referral,
+    })
+  }
+
   // AI auto-reply. Runs for text OR inbound image messages (multimodal)
-  // that neither a Flow, waiting automation, nor UPI proof handler
-  // consumed.
+  // that neither a Flow, waiting automation, opt-out, nor UPI proof
+  // handler consumed.
   if (
     !contentConsumed &&
     !interactiveReplyId &&
     !proofHandled &&
+    !optAction &&
     (inboundText.trim() || (contentType === 'image' && Boolean(mediaUrl)))
   ) {
     await dispatchInboundToAiReply({

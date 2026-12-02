@@ -15,7 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, Send, Loader2, Users, Save } from 'lucide-react';
+import { ArrowLeft, Send, Loader2, Users, Save, CalendarClock, Gauge } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 interface Step4Props {
@@ -23,6 +23,10 @@ interface Step4Props {
   onNameChange: (name: string) => void;
   template: MessageTemplate;
   audience: AudienceConfig;
+  scheduledAt?: string;
+  onScheduledAtChange?: (isoLocal: string) => void;
+  throttleMs?: number;
+  onThrottleMsChange?: (ms: number) => void;
   onSend: () => void;
   onSaveDraft?: () => void;
   onBack: () => void;
@@ -35,6 +39,10 @@ export function Step4ScheduleSend({
   onNameChange,
   template,
   audience,
+  scheduledAt = '',
+  onScheduledAtChange,
+  throttleMs = 150,
+  onThrottleMsChange,
   onSend,
   onSaveDraft,
   onBack,
@@ -61,6 +69,7 @@ export function Step4ScheduleSend({
     calculateReach();
   }, [audience]);
 
+  const isScheduled = Boolean(scheduledAt.trim());
   const audienceLabel =
     audience.type === 'all'
       ? t('scheduleSend.audienceAll')
@@ -68,7 +77,9 @@ export function Step4ScheduleSend({
         ? t('scheduleSend.audienceTags')
         : audience.type === 'csv'
           ? t('scheduleSend.audienceCsv')
-          : t('scheduleSend.audienceField');
+          : audience.type === 'retarget'
+            ? t('scheduleSend.audienceRetarget')
+            : t('scheduleSend.audienceField');
 
   return (
     <div className="space-y-6">
@@ -118,6 +129,45 @@ export function Step4ScheduleSend({
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.language')}</p>
             <p className="text-foreground">{template.language ?? 'en_US'}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Scheduling & Delivery Pacing */}
+      <div className="rounded-xl border border-border bg-card/50 p-4 space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
+              <CalendarClock className="h-3.5 w-3.5 text-primary" />
+              {t('scheduleSend.scheduleTimeLabel')}
+            </label>
+            <Input
+              type="datetime-local"
+              value={scheduledAt}
+              onChange={(e) => onScheduledAtChange?.(e.target.value)}
+              className="border-border bg-muted text-foreground"
+            />
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {t('scheduleSend.scheduleTimeHint')}
+            </p>
+          </div>
+          <div>
+            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
+              <Gauge className="h-3.5 w-3.5 text-primary" />
+              {t('scheduleSend.throttleLabel')}
+            </label>
+            <select
+              value={String(throttleMs)}
+              onChange={(e) => onThrottleMsChange?.(Number(e.target.value) || 150)}
+              className="w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground"
+            >
+              <option value="150">{t('scheduleSend.throttleFast')}</option>
+              <option value="500">{t('scheduleSend.throttleBalanced')}</option>
+              <option value="1500">{t('scheduleSend.throttleSafe')}</option>
+            </select>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {t('scheduleSend.throttleHint')}
+            </p>
           </div>
         </div>
       </div>
@@ -175,7 +225,7 @@ export function Step4ScheduleSend({
             }
           >
             <Send className="h-4 w-4" />
-            {t('scheduleSend.sendNow')}
+            {isScheduled ? t('scheduleSend.scheduleButton') : t('scheduleSend.sendNow')}
           </DialogTrigger>
           <DialogContent className="border-border bg-popover sm:max-w-md">
             <DialogHeader>
@@ -206,7 +256,7 @@ export function Step4ScheduleSend({
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 <Send className="h-4 w-4" />
-                {t('scheduleSend.sendNow')}
+                {isScheduled ? t('scheduleSend.scheduleButton') : t('scheduleSend.sendNow')}
               </Button>
             </DialogFooter>
           </DialogContent>

@@ -57,8 +57,15 @@ export interface CreateBroadcastParams {
 
 interface PlannedRecipient {
   recipientRowId: string;
+  contactId?: string | null;
   phone: string;
+  waUserId?: string | null;
   params: string[];
+  messageParams?: {
+    headerText?: string;
+    headerMediaUrl?: string;
+    buttonParams?: Record<number, string>;
+  };
 }
 
 export interface BroadcastPlan {
@@ -71,6 +78,8 @@ export interface BroadcastPlan {
   planned: PlannedRecipient[];
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
+  /** Optional pacing delay between sends (ms) to respect Meta throughput tiers. */
+  throttleMs?: number;
 }
 
 export interface CreatedBroadcastPlan extends BroadcastPlan {
@@ -267,10 +276,16 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
-  for (const recipient of plan.planned) {
-    const variants = phoneVariants(recipient.phone);
+  const sentContactIds: string[] = [];
+  for (let i = 0; i < plan.planned.length; i++) {
+    const recipient = plan.planned[i];
+    const variants = recipient.phone
+      ? phoneVariants(recipient.phone)
+      : recipient.waUserId
+        ? [recipient.waUserId]
+        : [];
     let sentMessageId: string | null = null;
-    let lastError: string | null = null;
+    let lastError: string | null = variants.length === 0 ? 'No valid phone or WhatsApp ID' : null;
 
     for (const variant of variants) {
       try {
@@ -282,6 +297,7 @@ export async function deliverBroadcast(
           language: plan.templateLanguage,
           template: plan.templateRow ?? undefined,
           params: recipient.params,
+          messageParams: recipient.messageParams,
         });
         sentMessageId = result.messageId;
         lastError = null;
@@ -304,6 +320,7 @@ export async function deliverBroadcast(
           error_message: null,
         })
         .eq('id', recipient.recipientRowId);
+      if (recipient.contactId) sentContactIds.push(recipient.contactId);
     } else {
       await db
         .from('broadcast_recipients')
@@ -312,6 +329,20 @@ export async function deliverBroadcast(
           error_message: lastError || 'Unknown error',
         })
         .eq('id', recipient.recipientRowId);
+    }
+
+    if (plan.throttleMs && plan.throttleMs > 0 && i + 1 < plan.planned.length) {
+      await new Promise((r) => setTimeout(r, Math.min(plan.throttleMs!, 5000)));
+    }
+  }
+
+  if (sentContactIds.length > 0) {
+    const nowIso = new Date().toISOString();
+    for (let i = 0; i < sentContactIds.length; i += 200) {
+      await db
+        .from('contacts')
+        .update({ last_broadcast_at: nowIso })
+        .in('id', sentContactIds.slice(i, i + 200));
     }
   }
 

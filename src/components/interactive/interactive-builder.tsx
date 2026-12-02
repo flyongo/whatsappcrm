@@ -14,6 +14,7 @@ import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/meta-api";
 import {
   validateInteractivePayload,
   type InteractiveButtonsPayload,
+  type InteractiveCtaUrlPayload,
   type InteractiveListPayload,
   type InteractiveMessagePayload,
 } from "@/lib/whatsapp/interactive";
@@ -54,6 +55,15 @@ export function blankListPayload(): InteractiveListPayload {
   };
 }
 
+export function blankCtaUrlPayload(): InteractiveCtaUrlPayload {
+  return {
+    kind: "cta_url",
+    body: "",
+    display_text: "View Details",
+    url: "https://",
+  };
+}
+
 interface InteractiveBuilderProps {
   value: InteractiveMessagePayload;
   onChange: (payload: InteractiveMessagePayload) => void;
@@ -80,13 +90,15 @@ export function InteractiveBuilder({
   const setField = (patch: Partial<InteractiveMessagePayload>) =>
     onChange({ ...value, ...patch } as InteractiveMessagePayload);
 
-  const switchKind = (kind: "buttons" | "list") => {
+  const switchKind = (kind: "buttons" | "list" | "cta_url") => {
     if (kind === value.kind) return;
     const shared = { body: value.body, header: value.header, footer: value.footer };
     onChange(
       kind === "buttons"
         ? { ...blankButtonsPayload(), ...shared }
-        : { ...blankListPayload(), ...shared },
+        : kind === "cta_url"
+          ? { ...blankCtaUrlPayload(), ...shared }
+          : { ...blankListPayload(), ...shared },
     );
   };
 
@@ -112,6 +124,11 @@ export function InteractiveBuilder({
               active={value.kind === "list"}
               label={t("list")}
               onClick={() => switchKind("list")}
+            />
+            <KindButton
+              active={value.kind === "cta_url"}
+              label={t("ctaUrl")}
+              onClick={() => switchKind("cta_url")}
             />
           </div>
 
@@ -152,6 +169,8 @@ export function InteractiveBuilder({
 
           {value.kind === "buttons" ? (
             <ButtonsEditor value={value} onChange={onChange} advanced={advanced} />
+          ) : value.kind === "cta_url" ? (
+            <CtaUrlEditor value={value} onChange={onChange} />
           ) : (
             <ListEditor value={value} onChange={onChange} advanced={advanced} />
           )}
@@ -435,6 +454,40 @@ function ListEditor({
             {t("addSection")}
           </Button>
         )}
+    </div>
+  );
+}
+
+function CtaUrlEditor({
+  value,
+  onChange,
+}: {
+  value: InteractiveCtaUrlPayload;
+  onChange: (p: InteractiveMessagePayload) => void;
+}) {
+  const t = useTranslations("Interactive");
+  return (
+    <div className="space-y-2.5">
+      <Field
+        label={t("ctaDisplayText")}
+        counter={`${value.display_text.length}/${INTERACTIVE_LIMITS.buttonTitleMaxLength}`}
+      >
+        <Input
+          value={value.display_text}
+          maxLength={INTERACTIVE_LIMITS.buttonTitleMaxLength}
+          onChange={(e) => onChange({ ...value, display_text: e.target.value })}
+          placeholder="Pay Now / Book Trip"
+          className="bg-muted text-foreground"
+        />
+      </Field>
+      <Field label={t("ctaTargetUrl")}>
+        <Input
+          value={value.url}
+          onChange={(e) => onChange({ ...value, url: e.target.value })}
+          placeholder="https://flyongo.travel/..."
+          className="bg-muted text-foreground"
+        />
+      </Field>
     </div>
   );
 }

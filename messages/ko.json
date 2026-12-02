@@ -17,7 +17,7 @@
     "linkInvalid": "이 링크로는 로그인할 수 없습니다. 이메일 인증 중이었다면 이미 인증이 완료되었을 수 있으니 아래에서 로그인하세요. 비밀번호 재설정은 새 링크를 요청한 뒤 요청한 브라우저에서 열어 주세요."
   },
   "Sidebar": {
-    "title": "WhatsApp용 CRM 템플릿",
+    "title": "FLYONGO CRM",
     "primaryNav": "기본 메뉴",
     "dashboard": "대시보드",
     "inbox": "인박스",
@@ -525,7 +525,19 @@
       "removeTag": "{tag} 태그 제거",
       "tagUpdateFailed": "연락처 태그를 업데이트하지 못했습니다.",
       "noDeals": "딜 없음",
-      "addNotePlaceholder": "메모 추가..."
+      "addNotePlaceholder": "메모 추가...",
+      "optedOutEnabled": "브로드캐스트 수신 거부가 설정되었습니다",
+      "optedOutDisabled": "브로드캐스트 수신 동의가 복원되었습니다",
+      "customFieldSaved": "사용자 지정 필드가 저장되었습니다",
+      "marketingOptOutLabel": "마케팅 수신 거부 (DND)",
+      "ctwaAdSource": "Click-to-WhatsApp 광고 리드",
+      "travelBookings": "여행 예약",
+      "openTravelDesk": "Travel Desk",
+      "noTravelBookings": "아직 예약이 없습니다",
+      "customFields": "사용자 지정 필드",
+      "aiLeadTitle": "AI 리드 평가",
+      "aiLeadScore": "리드 점수",
+      "aiLeadStage": "단계"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -536,6 +548,25 @@
       "resumed": "AI가 재개되었습니다.",
       "updateError": "AI 어시스턴트를 업데이트하지 못했습니다.",
       "networkError": "서버에 연결할 수 없습니다."
+    },
+    "calling": {
+      "permissionSent": "고객에게 통화 권한 요청을 보냈습니다",
+      "webrtcUnsupported": "브라우저가 WebRTC 음성 통화를 지원하지 않습니다",
+      "outboundInitiated": "고객 휴대폰으로 WhatsApp 전화를 거는 중입니다",
+      "callTooltip": "WhatsApp 음성 통화",
+      "dialogTitle": "WhatsApp 통화 — {name}",
+      "dialogDesc": "발신 통화 전 Meta 정책에 따라 고객 통화 권한이 필요합니다.",
+      "permissionLabel": "통화 권한 상태",
+      "permissionExplain": "권한이 대기 중이거나 만료된 경우 먼저 권한 요청을 보내세요. 승인 후 WebRTC 통화를 시작할 수 있습니다.",
+      "requestPermissionButton": "권한 요청",
+      "startVoiceCall": "통화 시작",
+      "missingOfferSdp": "수신 통화 SDP offer가 없습니다",
+      "callConnected": "WhatsApp 통화가 연결되었습니다",
+      "inCallLabel": "WhatsApp 통화 중",
+      "incomingCallLabel": "{number}에서 걸려온 WhatsApp 통화",
+      "answerButton": "받기",
+      "rejectButton": "거절",
+      "hangUpButton": "통화 종료"
     }
   },
   "Contacts": {
@@ -961,7 +992,12 @@
       "toastResumeStartedCapped": "{count}명에게 백그라운드로 발송 중입니다. 나머지 {remaining}명은 한 번 더 실행해야 합니다.",
       "toastResumeFailed": "이어서 발송할 수 없습니다: {error}",
       "unknownError": "알 수 없는 오류",
-      "unknownContact": "알 수 없음"
+      "unknownContact": "알 수 없음",
+      "retargetButton": "세그먼트 리타게팅",
+      "retargetDeliveredNotReplied": "리타게팅: 수신 후 미응답",
+      "retargetNotRead": "리타게팅: 미읽음",
+      "retargetRead": "리타게팅: 읽음",
+      "retargetFailed": "리타게팅: 실패만"
     },
     "new": {
       "title": "새 브로드캐스트",
@@ -999,7 +1035,8 @@
           "all": "전체 연락처",
           "tags": "태그로 필터링",
           "customField": "커스텀 필드",
-          "csv": "CSV 업로드"
+          "csv": "CSV 업로드",
+          "retarget": "캠페인 리타게팅"
         },
         "allDesc": "데이터베이스의 전체 연락처 {count}명에게 보냅니다.",
         "allDescLoading": "데이터베이스의 전체 연락처에게 보냅니다.",
@@ -1030,7 +1067,23 @@
         "audienceSummary": "대상 요약",
         "calculating": "계산 중…",
         "estimatedRecipients": "예상 수신자",
-        "selectTypeForEstimate": "예상치를 보려면 대상 유형을 선택하세요."
+        "selectTypeForEstimate": "예상치를 보려면 대상 유형을 선택하세요.",
+        "retargetDesc": "이전 캠페인의 수신/읽음/응답 여부에 따라 후속 메시지를 발송합니다",
+        "retargetCampaignLabel": "대상 캠페인",
+        "retargetSelectCampaign": "이전 캠페인 선택...",
+        "retargetSegmentLabel": "타겟 세그먼트",
+        "segmentDeliveredNotReplied": "수신 완료 / 미응답",
+        "segmentNotRead": "발송·수신 완료 / 미읽음",
+        "segmentRead": "열람 / 읽음",
+        "segmentFailed": "실패한 수신자만",
+        "skipOptedOutTitle": "수신 거부(STOP) 연락처 제외",
+        "skipOptedOutDesc": "WhatsApp 품질 등급 보호를 위해 권장됩니다",
+        "frequencyCapTitle": "발송 빈도 제한",
+        "frequencyCapDesc": "다음 기간 내 브로드캐스트를 받은 연락처 제외:",
+        "freqCapNone": "제한 없음",
+        "freqCap24h": "최근 24시간",
+        "freqCap72h": "최근 72시간",
+        "freqCap7d": "최근 7일"
       },
       "personalize": {
         "title": "변수 개인화",
@@ -1091,7 +1144,16 @@
         "estimatedReach": "예상 도달 수",
         "language": "언어",
         "confirmTitle": "브로드캐스트 확인",
-        "confirmDesc": "<b>{template}</b> 템플릿으로 연락처 <b>{count, number}</b>명에게 이 브로드캐스트를 보내려고 합니다. 이 작업은 되돌릴 수 없습니다."
+        "confirmDesc": "<b>{template}</b> 템플릿으로 연락처 <b>{count, number}</b>명에게 이 브로드캐스트를 보내려고 합니다. 이 작업은 되돌릴 수 없습니다.",
+        "audienceRetarget": "캠페인 리타게팅",
+        "scheduleTimeLabel": "예약 발송 일시 (선택)",
+        "scheduleTimeHint": "비워두면 백그라운드에서 즉시 발송되며, 지정 시 /api/broadcasts/cron으로 예약됩니다",
+        "throttleLabel": "발송 속도 조절",
+        "throttleFast": "빠름 (150ms 간격)",
+        "throttleBalanced": "균형 (500ms 간격)",
+        "throttleSafe": "안전 워밍업 (1500ms 간격)",
+        "throttleHint": "Meta 발송 처리량 한도 내로 안전하게 유지합니다",
+        "scheduleButton": "브로드캐스트 예약"
       }
     },
     "sending": {
@@ -1226,7 +1288,10 @@
         "booking_created": "여행 예약 생성됨",
         "booking_paid": "예약 결제 완료됨",
         "booking_ticketed": "예약 티켓 / PNR 발급됨",
-        "booking_payment_proof": "예약 결제 증빙 업로드됨"
+        "booking_payment_proof": "예약 결제 증빙 업로드됨",
+        "ctwa_ad_referral": "Click-to-WhatsApp 광고 유입",
+        "contact_opted_out": "수신 거부(STOP / DND)",
+        "whatsapp_call_missed": "WhatsApp 부재중 전화"
       },
       "trigger": "트리거",
       "triggerType": "트리거 유형",
@@ -1742,7 +1807,7 @@
       "done": "완료",
       "dialogTitle": "팀원 초대",
       "networkError": "서버에 연결할 수 없습니다. 다시 시도할까요?",
-      "fallbackAccountName": "우리 wacrm 계정",
+      "fallbackAccountName": "우리 FLYONGO 계정",
       "dialogDesc": "일회용 초대 링크를 생성합니다. WhatsApp, Slack 등 원하는 채널로 공유하세요 — 이메일 서비스가 필요하지 않습니다.",
       "roleLabel": "역할",
       "validForLabel": "링크 유효 기간",
@@ -1759,7 +1824,7 @@
       "labelTooLong": "라벨은 {max}자 이하여야 합니다",
       "copied": "초대 링크가 복사되었습니다",
       "clipboardBlocked": "클립보드 접근이 차단되었습니다 — 링크를 직접 복사하세요",
-      "whatsappMessage": "이 링크(유효 기간 {expiresInDays}일)로 wacrm의 {accountName}에 참여하세요: {url}",
+      "whatsappMessage": "이 링크(유효 기간 {expiresInDays}일)로 FLYONGO의 {accountName}에 참여하세요: {url}",
       "createFailed": "초대를 만들지 못했습니다"
     },
     "tagsAndFields": {
@@ -1880,8 +1945,8 @@
       "saveResubmit": "저장 & 재제출",
       "submitApproval": "승인 요청",
       "deleteDialogTitle": "템플릿을 삭제하시겠습니까?",
-      "deleteMetaDesc": "\"{name}\"이(가) Meta와 wacrm에서 삭제됩니다. 이 템플릿을 사용하는 활성 브로드캐스트는 다음 전송부터 실패하기 시작합니다. 되돌릴 수 없습니다.",
-      "deleteLocalDesc": "\"{name}\"이(가) wacrm에서 삭제됩니다. Meta에 제출된 적이 없으므로 별도의 원격 정리가 필요하지 않습니다.",
+      "deleteMetaDesc": "\"{name}\"이(가) Meta와 FLYONGO에서 삭제됩니다. 이 템플릿을 사용하는 활성 브로드캐스트는 다음 전송부터 실패하기 시작합니다. 되돌릴 수 없습니다.",
+      "deleteLocalDesc": "\"{name}\"이(가) FLYONGO에서 삭제됩니다. Meta에 제출된 적이 없으므로 별도의 원격 정리가 필요하지 않습니다.",
       "deleting": "삭제 중…",
       "delete": "삭제",
       "toastLoadFailed": "템플릿을 불러오지 못했습니다",
@@ -1933,7 +1998,7 @@
       "notConnected": "연결되지 않음",
       "connectedDesc": "액세스 토큰으로 Meta 인증이 완료되었습니다. 웹훅이 실제로 연결되었는지는 아래 등록 상태를 확인하세요.",
       "notConnectedDesc": "아래에서 Meta API 자격 증명을 설정해 WhatsApp 비즈니스 계정을 연결하세요.",
-      "registered": "등록됨 — Meta가 wacrm으로 이벤트를 전달합니다",
+      "registered": "등록됨 — Meta가 FLYONGO으로 이벤트를 전달합니다",
       "notRegistered": "등록되지 않음 — Meta가 이벤트를 전달하지 않습니다",
       "verifyWithMeta": "Meta로 확인",
       "subscribedSince": "{date}부터 구독 중입니다. 이벤트가 더 이상 도착하지 않으면 Meta로 확인을 클릭하세요.",
@@ -1958,7 +2023,7 @@
       "twoStepPin": "2단계 인증 PIN",
       "optional": "(선택)",
       "pinPlaceholder": "Meta WhatsApp 관리자에서 발급받은 6자리 PIN",
-      "pinHint": "프로덕션 번호의 수신 메시지를 연결하려면 필요합니다. Meta 비즈니스 관리자 → WhatsApp 계정 → 전화번호 → 2단계 인증에서 설정한 뒤 여기에 붙여넣으면 wacrm이 해당 번호를 구독할 수 있습니다 — 그렇지 않으면 Meta는 마지막으로 이 번호를 등록한 앱으로 수신 이벤트를 보냅니다(공유 WABA 하의 두 번째 번호에서 흔히 발생하는 증상입니다). Meta 테스트 번호는 PIN이 없고 이미 등록되어 있으므로 이 필드를 비워두세요. 비워두면 기존 등록도 그대로 유지됩니다.",
+      "pinHint": "프로덕션 번호의 수신 메시지를 연결하려면 필요합니다. Meta 비즈니스 관리자 → WhatsApp 계정 → 전화번호 → 2단계 인증에서 설정한 뒤 여기에 붙여넣으면 FLYONGO이 해당 번호를 구독할 수 있습니다 — 그렇지 않으면 Meta는 마지막으로 이 번호를 등록한 앱으로 수신 이벤트를 보냅니다(공유 WABA 하의 두 번째 번호에서 흔히 발생하는 증상입니다). Meta 테스트 번호는 PIN이 없고 이미 등록되어 있으므로 이 필드를 비워두세요. 비워두면 기존 등록도 그대로 유지됩니다.",
       "webhookTitle": "웹훅 설정",
       "webhookDesc": "Meta 앱 대시보드의 웹훅 콜백으로 이 URL을 사용하세요.",
       "webhookUrl": "웹훅 콜백 URL",
@@ -2026,7 +2091,17 @@
       "phoneNumberIdNotNumeric": "전화번호 ID는 숫자만 포함해야 합니다. 전화번호가 아닌, Meta → WhatsApp → API 설정에 표시된 숫자 ID를 복사하세요.",
       "wabaIdNotNumeric": "WhatsApp 비즈니스 계정 ID는 숫자만 포함해야 합니다. Meta → WhatsApp → API 설정에서 복사하세요.",
       "wabaSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있어 수신 웹훅을 받을 수 있습니다.",
-      "wabaNotSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있지 않아 Meta가 수신 웹훅을 전달하지 않습니다. 액세스 토큰을 다시 입력하고 저장해 구독하세요."
+      "wabaNotSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있지 않아 Meta가 수신 웹훅을 전달하지 않습니다. 액세스 토큰을 다시 입력하고 저장해 구독하세요.",
+      "callingSaved": "WhatsApp 통화 API 설정이 저장되었습니다",
+      "callingTitle": "WhatsApp Business 통화 API (v25.0)",
+      "callingDesc": "WebRTC 음성 통화, 통화 아이콘 표시 및 운영 시간(IST)을 설정합니다.",
+      "callingLoading": "Meta에서 통화 설정을 불러오는 중...",
+      "callingEnableLabel": "WhatsApp 통화 API 사용",
+      "callingIconLabel": "고객 채팅창에 통화 아이콘 표시",
+      "callingHoursLabel": "통화 운영 시간 적용 (월–토, IST)",
+      "callingOpenTime": "시작 시간 (HHMM, 예: 0930)",
+      "callingCloseTime": "종료 시간 (HHMM, 예: 2030)",
+      "callingSave": "통화 설정 저장"
     },
     "sections": {
       "overview": "개요",
@@ -2116,6 +2191,10 @@
         "dark": "다크"
       },
       "themes": {
+        "flyongo": {
+          "name": "FLYONGO 인디고 & 코랄",
+          "tagline": "FLYONGO 시그니처 로열 인디고와 코랄 포인트 컬러입니다."
+        },
         "violet": {
           "name": "바이올렛",
           "tagline": "자신감에 경쾌함을 더한 기본 테마입니다."
@@ -2233,7 +2312,7 @@
     },
     "aiConfig": {
       "title": "에이전트 설정",
-      "description": "OpenAI, Anthropic 또는 OpenAI 호환 API 키를 직접 사용하세요. wacrm은 입력한 키로 제공업체를 직접 호출하므로 좌석당 AI 요금이 없으며 데이터는 그대로 유지됩니다. 받은 키는 받은편지함 AI 초안, 자동 응답 봇, Playground에 사용됩니다.",
+      "description": "OpenAI, Anthropic 또는 OpenAI 호환 API 키를 직접 사용하세요. FLYONGO은 입력한 키로 제공업체를 직접 호출하므로 좌석당 AI 요금이 없으며 데이터는 그대로 유지됩니다. 받은 키는 받은편지함 AI 초안, 자동 응답 봇, Playground에 사용됩니다.",
       "adminOnlyConfig": "관리자와 소유자만 AI 설정을 변경할 수 있습니다.",
       "loadFailed": "AI 설정을 불러오지 못했습니다",
       "providerAndKey": "공급자 & 키",
@@ -2336,7 +2415,7 @@
     "titleJoin": "계정 만들고 참여하기",
     "title": "계정 만들기",
     "descJoin": "이메일을 인증한 뒤 초대를 수락해 팀에 참여하세요.",
-    "desc": "WhatsApp용 CRM Template을 시작하세요",
+    "desc": "FLYONGO WhatsApp CRM 시작하기",
     "fullNameLabel": "이름",
     "fullNamePlaceholder": "홍길동",
     "emailLabel": "이메일",
@@ -2467,7 +2546,8 @@
       "byModel": "모델별",
       "modelCalls": "{tokens} 토큰 · 호출 {count}회",
       "partialWindow": "일부 기간만 표시 중 — 사용량이 많아 최근 기록만 요약되었습니다."
-    }
+    },
+    "tabSalesAgents": "AI 세일즈 에이전트"
   },
   "Interactive": {
     "replyButtons": "답장 버튼",
@@ -2492,7 +2572,10 @@
     "rowDescriptionPlaceholder": "설명 (선택)",
     "addRow": "행 추가",
     "addSection": "섹션 추가",
-    "defaultListButton": "메뉴"
+    "defaultListButton": "메뉴",
+    "ctaUrl": "CTA 링크",
+    "ctaDisplayText": "버튼 라벨",
+    "ctaTargetUrl": "이동할 URL"
   },
   "DashboardShell": {
     "loading": "불러오는 중..."
@@ -2528,7 +2611,7 @@
     "lastMessage": " 고객의 마지막 메시지: “{message}”"
   },
   "Metadata": {
-    "description": "직접 호스팅할 수 있는 WhatsApp용 CRM 템플릿입니다."
+    "description": "FLYONGO 여행 및 WhatsApp CRM — All Your Travel. One Go."
   },
   "Currency": {
     "USD": "미국 달러",
@@ -3040,7 +3123,7 @@
       "wabaIdDigits": "WhatsApp Business Account ID는 숫자만 포함해야 합니다 — Meta → WhatsApp → API Setup에서 복사하세요.",
       "pinDigits": "PIN은 정확히 6자리여야 합니다.",
       "validateFailed": "설정을 검증하지 못했습니다",
-      "numberLinkedElsewhere": "이 WhatsApp 전화번호는 이미 이 인스턴스의 다른 계정에 연결되어 있습니다. 각 전화번호는 하나의 wacrm 사용자에만 연결할 수 있습니다.",
+      "numberLinkedElsewhere": "이 WhatsApp 전화번호는 이미 이 인스턴스의 다른 계정에 연결되어 있습니다. 각 전화번호는 하나의 FLYONGO 사용자에만 연결할 수 있습니다.",
       "encryptFailed": "토큰을 암호화하지 못했습니다. 환경 변수의 ENCRYPTION_KEY가 유효한 64자 16진수 문자열인지 확인하세요.",
       "updateFailed": "설정을 업데이트하지 못했습니다",
       "saveFailed": "설정을 저장하지 못했습니다",
@@ -3297,6 +3380,68 @@
     "negotiationModeLabel": "협상 소스 모드",
     "negModeLowestAll": "Travelogy + 모든 활성 Net API 중 최저 운임",
     "negModeTravelogyOnly": "Travelogy Net API 전용",
-    "negModeDiscountQuote": "최소 수익 하한 기반 할인"
+    "negModeDiscountQuote": "최소 수익 하한 기반 할인",
+    "schedulerSaved": "여행 자동 알림 설정이 저장되었습니다",
+    "schedulerRan": "견적 리마인더 {quotes}건, 출발 전 안내 {departures}건, 만족도 {csat}건 발송",
+    "tabAutoReminders": "자동 알림",
+    "schedulerDescription": "미결제 견적 리마인더, 네트 운임 협상 안내, 출발 24시간 전 체크인 및 여행 후 리뷰 요청을 자동화합니다.",
+    "runRemindersNow": "예약 알림 지금 실행",
+    "schedQuoteTitle": "미결제 견적 리마인더",
+    "schedQuoteDesc": "지정 시간 후 미결제 예약에 부드럽게 결제를 안내합니다.",
+    "schedDelayHours": "경과 시간 (시간)",
+    "schedIncludeNegNudge": "항공편 최저 네트 운임 협상 안내 포함",
+    "schedPreTitle": "출발 전 / 체크인 알림",
+    "schedPreDesc": "출발 전 PNR 및 웹 체크인·수하물 안내를 전송합니다.",
+    "schedHoursBefore": "출발 전 시간",
+    "schedCsatTitle": "여행 후 만족도 & 리뷰",
+    "schedCsatDesc": "여행 종료 후 평점(1–5) 및 Google 리뷰 링크를 요청합니다.",
+    "schedHoursAfter": "귀국 후 시간",
+    "schedGoogleReviewUrl": "Google 리뷰 URL (선택)"
+  },
+  "SalesAgents": {
+    "title": "자율 AI 세일즈 및 컨시어지 에이전트",
+    "subtitle": "Jio Haptik / Interakt 스타일의 다국어 AI 에이전트를 설정하여 리드를 평가하고 실시간 항공권·투어 견적 및 CRM 연동을 자동화하세요.",
+    "newAgent": "새 세일즈 에이전트",
+    "editAgent": "세일즈 에이전트 편집",
+    "templatesHeading": "빠른 시작 템플릿",
+    "useTemplate": "템플릿 사용",
+    "loadError": "AI 세일즈 에이전트를 불러오지 못했습니다",
+    "empty": "설정된 AI 세일즈 에이전트가 없습니다.",
+    "defaultBadge": "기본값",
+    "setDefault": "기본값 설정",
+    "edit": "편집",
+    "fieldName": "에이전트 이름",
+    "fieldRole": "역할 유형",
+    "fieldTone": "대화 톤",
+    "fieldThreshold": "핵심 리드 점수 기준 (10-100)",
+    "fieldGoal": "목표 및 세일즈 지침",
+    "fieldQualFields": "수집할 리드 항목 (쉼표 구분)",
+    "fieldTools": "활성화된 실시간 도구",
+    "fieldAutoSync": "CRM / Sheets / n8n 자동 동기화",
+    "fieldAutoDeal": "예약 시 거래 자동 생성",
+    "fieldDefault": "미배정 채팅 기본 에이전트",
+    "nameRequired": "에이전트 이름을 입력하세요",
+    "saveError": "에이전트 저장 실패",
+    "created": "AI 세일즈 에이전트가 생성되었습니다",
+    "updated": "AI 세일즈 에이전트가 업데이트되었습니다",
+    "deleted": "AI 세일즈 에이전트가 삭제되었습니다",
+    "save": "에이전트 저장"
+  },
+  "ConnectorsHub": {
+    "title": "범용 CRM, 검색 RAG 및 오픈소스 커넥터",
+    "subtitle": "HubSpot, Zoho CRM, Google Sheets, n8n/Zapier/Make, Shopify/WooCommerce, Meta CAPI, 오픈소스 웹 검색 RAG 및 LLM 폴백을 연결하세요.",
+    "loadError": "커넥터를 불러오지 못했습니다",
+    "saveError": "커넥터 저장 실패",
+    "saved": "커넥터가 암호화되어 저장되었습니다",
+    "deleted": "커넥터가 삭제되었습니다",
+    "liveSearchTitle": "실시간 웹 검색 RAG 테스트",
+    "liveSearchDesc": "활성 검색 커넥터 및 DuckDuckGo 자동 폴백을 테스트합니다.",
+    "testSearchBtn": "웹 검색",
+    "connectedHeading": "연결된 커넥터",
+    "testConnection": "연결 테스트",
+    "catalogHeading": "사용 가능한 커넥터 목록",
+    "connectBtn": "연결",
+    "connectorName": "표시 이름",
+    "saveConnector": "암호화된 커넥터 저장"
   }
 }

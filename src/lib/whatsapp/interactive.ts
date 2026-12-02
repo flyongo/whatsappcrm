@@ -68,9 +68,21 @@ export interface InteractiveListPayload {
   sections: InteractiveListSection[]
 }
 
+export interface InteractiveCtaUrlPayload {
+  kind: 'cta_url'
+  body: string
+  header?: string
+  footer?: string
+  /** Button label shown on WhatsApp (≤ 20 chars). */
+  display_text: string
+  /** Destination HTTPS/HTTP link opened when tapped. */
+  url: string
+}
+
 export type InteractiveMessagePayload =
   | InteractiveButtonsPayload
   | InteractiveListPayload
+  | InteractiveCtaUrlPayload
 
 export type InteractiveValidation =
   | { ok: true }
@@ -223,7 +235,23 @@ export function validateInteractivePayload(
     return ok()
   }
 
-  return fail('Interactive message must be reply buttons or a list.')
+  if (p.kind === 'cta_url') {
+    const cta = p as InteractiveCtaUrlPayload
+    if (typeof cta.display_text !== 'string' || cta.display_text.trim() === '') {
+      return fail('The CTA button needs display text.')
+    }
+    if (cta.display_text.length > INTERACTIVE_LIMITS.buttonTitleMaxLength) {
+      return fail(
+        `CTA button display text exceeds the ${INTERACTIVE_LIMITS.buttonTitleMaxLength}-character limit.`,
+      )
+    }
+    if (typeof cta.url !== 'string' || !/^https?:\/\//i.test(cta.url.trim())) {
+      return fail('CTA URL must start with https:// or http://.')
+    }
+    return ok()
+  }
+
+  return fail('Interactive message must be reply buttons, a list, or a CTA URL.')
 }
 
 /**
@@ -235,5 +263,6 @@ export function interactivePayloadPreviewText(
 ): string {
   const body = payload.body?.trim()
   if (body) return body
+  if (payload.kind === 'cta_url') return `[link: ${payload.display_text}]`
   return payload.kind === 'buttons' ? '[buttons]' : '[list]'
 }

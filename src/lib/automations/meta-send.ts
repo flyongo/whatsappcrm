@@ -1,4 +1,5 @@
 import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
+import { sendMessageToConversation } from '@/lib/whatsapp/send-message'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import {
   engineSendInteractiveButtons,
@@ -98,6 +99,15 @@ export async function engineSendInteractive(
       footerText: payload.footer,
       buttons: payload.buttons,
     })
+  }
+  if (payload.kind === 'cta_url') {
+    const res = await sendMessageToConversation(supabaseAdmin(), accountId, {
+      conversationId,
+      messageType: 'interactive',
+      interactivePayload: payload,
+      senderId: userId,
+    })
+    return { whatsapp_message_id: res.whatsappMessageId }
   }
   return engineSendInteractiveList({
     ...common,

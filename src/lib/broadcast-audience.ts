@@ -11,7 +11,9 @@ export interface CustomFieldFilter {
   value: string;
 }
 
-export type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
+export type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv' | 'retarget';
+
+export type RetargetSegment = 'delivered_not_replied' | 'read' | 'not_read' | 'failed';
 
 export interface CsvAudienceRow {
   phone: string;
@@ -24,6 +26,15 @@ export interface AudienceConfig {
   customField?: CustomFieldFilter;
   csvContacts?: CsvAudienceRow[];
   excludeTagIds?: string[];
+  /** Exclude contacts who replied STOP / opted_out = true (default true). */
+  skipOptedOut?: boolean;
+  /** Frequency cap: skip contacts messaged by a broadcast in the last N hours. */
+  skipRecentHours?: number;
+  /** Retarget a segment from an earlier broadcast campaign. */
+  retarget?: {
+    broadcastId: string;
+    segment: RetargetSegment;
+  };
 }
 
 async function withContext<T>(label: string, run: () => Promise<T>): Promise<T> {
@@ -109,6 +120,34 @@ function hasCustomFieldFilter(
   return Boolean(audience.customField?.fieldId);
 }
 
+async function fetchRetargetContactIds(
+  db: SupabaseClient,
+  broadcastId: string,
+  segment: RetargetSegment,
+): Promise<Set<string>> {
+  return withContext('retarget recipients', async () => {
+    const rows = await fetchAllPages<{ contact_id: string | null }>((from, to) => {
+      let query = db
+        .from('broadcast_recipients')
+        .select('contact_id')
+        .eq('broadcast_id', broadcastId)
+        .not('contact_id', 'is', null);
+
+      if (segment === 'delivered_not_replied') {
+        query = query.in('status', ['delivered', 'read']).is('replied_at', null);
+      } else if (segment === 'read') {
+        query = query.eq('status', 'read');
+      } else if (segment === 'not_read') {
+        query = query.in('status', ['sent', 'delivered']).is('read_at', null);
+      } else if (segment === 'failed') {
+        query = query.eq('status', 'failed');
+      }
+      return query.order('id').range(from, to);
+    });
+    return new Set(rows.map((r) => r.contact_id).filter((id): id is string => Boolean(id)));
+  });
+}
+
 async function fetchAudienceContactIds(
   db: SupabaseClient,
   audience: AudienceConfig,
@@ -119,6 +158,9 @@ async function fetchAudienceContactIds(
   if (audience.type === 'custom_field' && hasCustomFieldFilter(audience)) {
     return fetchCustomFieldContactIds(db, audience.customField);
   }
+  if (audience.type === 'retarget' && audience.retarget?.broadcastId) {
+    return fetchRetargetContactIds(db, audience.retarget.broadcastId, audience.retarget.segment);
+  }
   return null;
 }
 
@@ -128,7 +170,21 @@ export async function resolveAudienceContacts(
   resolveCsv: (rows: CsvAudienceRow[]) => Promise<Contact[]>,
 ): Promise<Contact[]> {
   const excluded = await fetchExcludedIds(db, audience);
-  const keep = (contact: Contact) => !excluded.has(contact.id);
+  const skipOptedOut = audience.skipOptedOut !== false;
+  const freqCutoff =
+    audience.skipRecentHours && audience.skipRecentHours > 0
+      ? Date.now() - audience.skipRecentHours * 60 * 60 * 1000
+      : null;
+
+  const keep = (contact: Contact) => {
+    if (excluded.has(contact.id)) return false;
+    if (skipOptedOut && contact.opted_out) return false;
+    if (freqCutoff && contact.last_broadcast_at) {
+      const ts = new Date(contact.last_broadcast_at).getTime();
+      if (Number.isFinite(ts) && ts >= freqCutoff) return false;
+    }
+    return true;
+  };
 
   if (audience.type === 'all') {
     return (await fetchAllContacts(db)).filter(keep);
@@ -142,7 +198,7 @@ export async function resolveAudienceContacts(
   if (!ids) return [];
   const wanted = [...ids].filter((id) => !excluded.has(id));
   if (wanted.length === 0) return [];
-  return fetchContactsByIds(db, wanted);
+  return (await fetchContactsByIds(db, wanted)).filter(keep);
 }
 
 export async function countAudience(
@@ -155,10 +211,12 @@ export async function countAudience(
       : null;
   }
 
+  const skipOptedOut = audience.skipOptedOut !== false;
+
   if (audience.type === 'all') {
-    const { count, error } = await db
-      .from('contacts')
-      .select('id', { count: 'exact', head: true });
+    let query = db.from('contacts').select('id', { count: 'exact', head: true });
+    if (skipOptedOut) query = query.eq('opted_out', false);
+    const { count, error } = await query;
     if (error) throw new Error(`Failed to count contacts: ${error.message}`);
     const total = count ?? 0;
     const excluded = await fetchExcludedIds(db, audience);

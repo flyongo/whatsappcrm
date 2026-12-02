@@ -15,6 +15,9 @@ export const WEBHOOK_EVENTS = [
   'booking.payment_proof_submitted', // customer sent a UPI/bank payment screenshot
   'booking.paid', // a booking payment was confirmed (ready for manual ticketing)
   'booking.ticketed', // an agent issued PNR / ticket / tour voucher
+  'ctwa.referral', // customer messaged from a Click-to-WhatsApp Ad
+  'contact.opted_out', // customer replied STOP / opted out of marketing
+  'call.received', // customer initiated or ended a WhatsApp Calling API call
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
@@ -30,6 +33,9 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
     'A customer uploaded a UPI/bank transfer screenshot for manual verification',
   'booking.paid': 'A booking payment was confirmed and awaits manual ticketing',
   'booking.ticketed': 'A booking was manually ticketed/fulfilled with PNR or voucher',
+  'ctwa.referral': 'A customer arrived via a Click-to-WhatsApp (Meta) ad referral',
+  'contact.opted_out': 'A contact opted out of marketing broadcasts',
+  'call.received': 'An inbound or outbound WhatsApp Calling API event occurred',
 };
 
 /** Type-narrow an unknown value into a valid `WebhookEvent`. */

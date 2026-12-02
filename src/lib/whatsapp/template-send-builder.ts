@@ -62,11 +62,28 @@ export interface SendTimeParams {
    * override at send time.
    */
   buttonParams?: Record<number, string>;
+  /** Expiration timestamp (epoch ms) for LIMITED_TIME_OFFER templates. */
+  ltoExpirationMs?: number;
+  /** Per-card overrides for CAROUSEL templates. */
+  carouselCards?: Array<{
+    headerMediaUrl?: string;
+    headerMediaId?: string;
+    body?: string[];
+    buttonParams?: Record<number, string>;
+  }>;
 }
 
 export type MetaSendComponent =
   | { type: 'header'; parameters: MetaSendParameter[] }
   | { type: 'body'; parameters: MetaSendParameter[] }
+  | {
+      type: 'limited_time_offer';
+      parameters: Array<{ type: 'limited_time_offer'; limited_time_offer: { expiration_time_ms: number } }>;
+    }
+  | {
+      type: 'carousel';
+      cards: Array<{ card_index: number; components: MetaSendComponent[] }>;
+    }
   | {
       type: 'button';
       sub_type: 'url' | 'quick_reply' | 'copy_code';
@@ -246,12 +263,61 @@ export function buildSendComponents(
   if (header) out.push(header);
   const body = buildBodyComponent(template, params);
   if (body) out.push(body);
+  if (template.limited_time_offer?.has_expiration) {
+    const expMs =
+      params.ltoExpirationMs && Number.isFinite(params.ltoExpirationMs)
+        ? params.ltoExpirationMs
+        : Date.now() + 24 * 60 * 60 * 1000;
+    out.push({
+      type: 'limited_time_offer',
+      parameters: [
+        {
+          type: 'limited_time_offer',
+          limited_time_offer: { expiration_time_ms: Math.round(expMs) },
+        },
+      ],
+    });
+  }
   if (template.buttons?.length) {
     template.buttons.forEach((btn, i) => {
       const override = params.buttonParams?.[i];
       const component = buildButtonComponent(btn, i, override);
       if (component) out.push(component);
     });
+  }
+  if (template.carousel_cards?.length) {
+    const cards = template.carousel_cards.map((card, cardIndex) => {
+      const overrideCard = params.carouselCards?.[cardIndex];
+      const cardComponents: MetaSendComponent[] = [];
+      const cardMediaId = overrideCard?.headerMediaId;
+      const cardMediaUrl = overrideCard?.headerMediaUrl ?? card.header_media_url;
+      if (cardMediaId || cardMediaUrl) {
+        const mediaPayload = cardMediaId ? { id: cardMediaId } : { link: cardMediaUrl };
+        cardComponents.push({
+          type: 'header',
+          parameters: [
+            card.header_type === 'video'
+              ? { type: 'video', video: mediaPayload }
+              : { type: 'image', image: mediaPayload },
+          ],
+        });
+      }
+      if (overrideCard?.body?.length) {
+        const keys = extractTemplateVariables(card.body_text || '');
+        cardComponents.push({
+          type: 'body',
+          parameters: overrideCard.body
+            .slice(0, keys.length || overrideCard.body.length)
+            .map((val, i) => textParameter(keys[i] ?? String(i + 1), String(val))),
+        });
+      }
+      card.buttons?.forEach((btn, bIdx) => {
+        const comp = buildButtonComponent(btn, bIdx, overrideCard?.buttonParams?.[bIdx]);
+        if (comp) cardComponents.push(comp);
+      });
+      return { card_index: cardIndex, components: cardComponents };
+    });
+    out.push({ type: 'carousel', cards });
   }
   return out;
 }

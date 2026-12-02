@@ -119,6 +119,19 @@ export interface Contact {
   email?: string;
   company?: string;
   avatar_url?: string;
+  opted_out?: boolean;
+  opted_out_at?: string | null;
+  opt_out_reason?: string | null;
+  marketing_opt_in?: boolean;
+  ctwa_clid?: string | null;
+  ctwa_source_id?: string | null;
+  ctwa_source_url?: string | null;
+  ctwa_headline?: string | null;
+  ctwa_media_url?: string | null;
+  last_broadcast_at?: string | null;
+  lead_score?: number;
+  lead_stage?: 'new' | 'qualifying' | 'qualified' | 'hot' | 'converted' | 'lost';
+  qualification_data?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
   /** Hydrated by queries that embed `contact_tags(tags(*))` (e.g. the
@@ -195,6 +208,12 @@ export interface Conversation {
   ai_autoreply_disabled?: boolean;
   ai_reply_count?: number;
   ai_handoff_summary?: string | null;
+  ctwa_clid?: string | null;
+  ctwa_source_id?: string | null;
+  ctwa_headline?: string | null;
+  active_ai_agent_id?: string | null;
+  ai_collected_data?: Record<string, unknown>;
+  ai_lead_score?: number;
 }
 
 // ============================================================
@@ -351,6 +370,19 @@ export interface TemplateSampleValues {
   header?: string[];
 }
 
+export interface TemplateCarouselCard {
+  header_type: 'image' | 'video';
+  header_media_url?: string;
+  header_handle?: string;
+  body_text: string;
+  buttons: TemplateButton[];
+}
+
+export interface TemplateLimitedTimeOffer {
+  text: string;
+  has_expiration?: boolean;
+}
+
 export interface MessageTemplate {
   id: string;
   user_id: string;
@@ -364,6 +396,8 @@ export interface MessageTemplate {
   body_text: string;
   footer_text?: string;
   buttons?: TemplateButton[];
+  carousel_cards?: TemplateCarouselCard[] | null;
+  limited_time_offer?: TemplateLimitedTimeOffer | null;
   sample_values?: TemplateSampleValues;
   status?: MessageTemplateStatus;
   meta_template_id?: string;
@@ -443,7 +477,39 @@ export interface Broadcast {
    */
   delivery_locked_at?: string | null;
   delivery_lease_until?: string | null;
+  send_settings?: {
+    throttle_ms?: number;
+    skip_recent_hours?: number;
+    skip_opted_out?: boolean;
+  } | null;
+  media_header_url?: string | null;
+  cta_button_params?: Record<string, string> | null;
+  retarget_from_broadcast_id?: string | null;
+  retarget_segment?: string | null;
+  conversions_count?: number;
+  conversion_revenue?: number;
   created_at: string;
+}
+
+export interface WhatsAppCall {
+  id: string;
+  account_id: string;
+  contact_id: string | null;
+  conversation_id: string | null;
+  handled_by: string | null;
+  call_id: string;
+  direction: 'inbound' | 'outbound';
+  status: 'ringing' | 'pre_accepted' | 'connected' | 'rejected' | 'missed' | 'ended' | 'failed';
+  from_number: string | null;
+  to_number: string | null;
+  offer_sdp: string | null;
+  answer_sdp: string | null;
+  duration_seconds: number | null;
+  error_message: string | null;
+  started_at: string;
+  ended_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface BroadcastRecipient {
@@ -474,6 +540,13 @@ export interface BroadcastRecipient {
    * Added in migration 038; null on rows created before it.
    */
   template_params?: string[] | null;
+  recipient_vars?: {
+    headerText?: string;
+    headerMediaUrl?: string;
+    buttonParams?: Record<number, string>;
+    waUserId?: string;
+  } | null;
+  clicked_at?: string | null;
   created_at: string;
   contact?: Contact;
 }
@@ -496,7 +569,10 @@ export type AutomationTriggerType =
   | 'booking_created'
   | 'booking_payment_proof'
   | 'booking_paid'
-  | 'booking_ticketed';
+  | 'booking_ticketed'
+  | 'ctwa_ad_referral'
+  | 'contact_opted_out'
+  | 'whatsapp_call_missed';
 
 export type AutomationStepType =
   | 'send_message'

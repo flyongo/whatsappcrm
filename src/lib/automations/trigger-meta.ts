@@ -47,6 +47,15 @@ export const TRIGGER_META: Record<AutomationTriggerType, TriggerMeta> = {
   booking_ticketed: {
     pillClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
   },
+  ctwa_ad_referral: {
+    pillClass: 'border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-300',
+  },
+  contact_opted_out: {
+    pillClass: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+  },
+  whatsapp_call_missed: {
+    pillClass: 'border-orange-500/30 bg-orange-500/10 text-orange-300',
+  },
 }
 
 export function isKnownTrigger(t: string): t is AutomationTriggerType {

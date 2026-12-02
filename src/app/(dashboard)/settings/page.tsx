@@ -20,6 +20,7 @@ import { InboxSettings } from '@/components/settings/inbox-settings';
 import { MembersTab } from '@/components/settings/members-tab';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { TravelConnectorsSettings } from '@/components/settings/travel-connectors-settings';
+import { CrmConnectorsSettings } from '@/components/settings/crm-connectors-settings';
 import {
   resolveSection,
   type SettingsSection,
@@ -82,7 +83,12 @@ function SettingsPageInner() {
     fields: <FieldsAndTagsPanel />,
     inbox: <InboxSettings />,
     deals: <DealsSettings />,
-    connectors: <TravelConnectorsSettings />,
+    connectors: (
+      <div className="space-y-8">
+        <TravelConnectorsSettings />
+        <CrmConnectorsSettings />
+      </div>
+    ),
     members: <MembersTab />,
     api: <ApiKeysSettings />,
   };

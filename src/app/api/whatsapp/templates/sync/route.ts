@@ -6,6 +6,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { META_API_BASE } from '@/lib/whatsapp/meta-api'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -26,9 +27,6 @@ const t = getT('Api')
  * they remain visible so the user can notice drift and clean up.
  */
 
-const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
-
 interface MetaButton {
   type: string
   text: string
@@ -42,6 +40,13 @@ interface MetaTemplateComponent {
   text?: string
   format?: string
   buttons?: MetaButton[]
+  limited_time_offer?: {
+    text?: string
+    has_expiration?: boolean
+  }
+  cards?: Array<{
+    components?: MetaTemplateComponent[]
+  }>
   example?: {
     header_text?: string[]
     header_handle?: string[]
@@ -211,9 +216,33 @@ export async function POST() {
       const header = (t.components ?? []).find((c) => c.type === 'HEADER')
       const footer = (t.components ?? []).find((c) => c.type === 'FOOTER')
       const buttons = (t.components ?? []).find((c) => c.type === 'BUTTONS')
+      const lto = (t.components ?? []).find((c) => c.type === 'LIMITED_TIME_OFFER')
+      const carousel = (t.components ?? []).find((c) => c.type === 'CAROUSEL')
 
       const parsedButtons = parseButtons(buttons?.buttons)
       const sampleValues = extractSampleValues(body, header)
+
+      const carouselCards = carousel?.cards?.length
+        ? carousel.cards.map((card) => {
+            const cHeader = (card.components ?? []).find((c) => c.type === 'HEADER')
+            const cBody = (card.components ?? []).find((c) => c.type === 'BODY')
+            const cButtons = (card.components ?? []).find((c) => c.type === 'BUTTONS')
+            const fmt = cHeader?.format?.toUpperCase() === 'VIDEO' ? 'video' : 'image'
+            return {
+              header_type: fmt as 'image' | 'video',
+              header_handle: cHeader?.example?.header_handle?.[0],
+              body_text: cBody?.text ?? '',
+              buttons: parseButtons(cButtons?.buttons),
+            }
+          })
+        : null
+
+      const limitedTimeOffer = lto?.limited_time_offer?.text
+        ? {
+            text: lto.limited_time_offer.text,
+            has_expiration: Boolean(lto.limited_time_offer.has_expiration),
+          }
+        : null
 
       const headerFormat = header?.format?.toUpperCase()
       const headerType =
@@ -237,6 +266,8 @@ export async function POST() {
         body_text: body?.text ?? '',
         footer_text: footer?.text ?? null,
         buttons: parsedButtons.length ? parsedButtons : null,
+        carousel_cards: carouselCards,
+        limited_time_offer: limitedTimeOffer,
         sample_values: sampleValues,
         status: normalizeStatus(t.status),
         meta_template_id: t.id,

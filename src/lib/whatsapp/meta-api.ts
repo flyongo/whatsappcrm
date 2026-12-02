@@ -14,8 +14,8 @@ import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
 
-const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
+export const META_API_VERSION = 'v25.0'
+export const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
 
 export interface MetaSendResult {
   messageId: string
@@ -112,7 +112,7 @@ async function readMetaError(response: Response, fallback: string): Promise<Meta
   })
 }
 
-async function throwMetaError(response: Response, fallback: string): Promise<never> {
+export async function throwMetaError(response: Response, fallback: string): Promise<never> {
   throw await readMetaError(response, fallback)
 }
 
@@ -1259,4 +1259,135 @@ export async function downloadMedia(
     response.headers.get('content-type') || 'application/octet-stream'
   const buffer = Buffer.from(await response.arrayBuffer())
   return { buffer, contentType }
+}
+
+// ============================================================
+// Interactive CTA URL (v21+ / v25) & Direct Media Upload
+// ============================================================
+
+export interface SendInteractiveCtaUrlArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  bodyText: string
+  displayText: string
+  url: string
+  headerText?: string
+  headerImageUrl?: string
+  footerText?: string
+  contextMessageId?: string
+}
+
+/**
+ * Send a WhatsApp Interactive CTA URL button message (great for booking
+ * payment links, hotel vouchers, or flight deal pages without forcing
+ * a template).
+ */
+export async function sendInteractiveCtaUrl(
+  args: SendInteractiveCtaUrlArgs
+): Promise<MetaSendResult> {
+  const {
+    phoneNumberId,
+    accessToken,
+    to,
+    bodyText,
+    displayText,
+    url: targetUrl,
+    headerText,
+    headerImageUrl,
+    footerText,
+    contextMessageId,
+  } = args
+
+  validateInteractiveBody(bodyText)
+  validateInteractiveHeaderFooter(headerText, footerText)
+  if (!displayText || displayText.length > INTERACTIVE_LIMITS.buttonTitleMaxLength) {
+    throw new Error(
+      `CTA button display text must be 1–${INTERACTIVE_LIMITS.buttonTitleMaxLength} characters.`
+    )
+  }
+  if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+    throw new Error('CTA URL must start with http:// or https://')
+  }
+
+  const interactive: Record<string, unknown> = {
+    type: 'cta_url',
+    body: { text: bodyText },
+    action: {
+      name: 'cta_url',
+      parameters: {
+        display_text: displayText,
+        url: targetUrl,
+      },
+    },
+  }
+  if (headerImageUrl) {
+    interactive.header = { type: 'image', image: { link: headerImageUrl } }
+  } else if (headerText) {
+    interactive.header = { type: 'text', text: headerText }
+  }
+  if (footerText) interactive.footer = { text: footerText }
+
+  const payload: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type: 'interactive',
+    interactive,
+  }
+  if (contextMessageId) payload.context = { message_id: contextMessageId }
+
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
+export interface UploadWhatsAppMediaArgs {
+  phoneNumberId: string
+  accessToken: string
+  buffer: Buffer
+  mimeType: string
+  filename: string
+}
+
+/**
+ * Upload media directly to Meta's WhatsApp Media endpoint (`/{phoneNumberId}/media`)
+ * returning a reusable `mediaId`. Useful for tickets, PDFs, or images that need
+ * guaranteed delivery without external URL hotlinking.
+ */
+export async function uploadWhatsAppMedia(
+  args: UploadWhatsAppMediaArgs
+): Promise<{ mediaId: string }> {
+  const { phoneNumberId, accessToken, buffer, mimeType, filename } = args
+  const form = new FormData()
+  form.append('messaging_product', 'whatsapp')
+  form.append('type', mimeType)
+  form.append(
+    'file',
+    new Blob([new Uint8Array(buffer)], { type: mimeType }),
+    filename,
+  )
+
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/media`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: form,
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta media upload failed: ${response.status}`)
+  }
+  const data = (await response.json()) as { id?: string }
+  if (!data.id) throw new Error('Media upload succeeded but returned no id')
+  return { mediaId: data.id }
 }

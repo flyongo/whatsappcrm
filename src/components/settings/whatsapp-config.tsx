@@ -31,6 +31,7 @@ import {
   AccordionContent,
 } from '@/components/ui/accordion';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
+import { WhatsAppCallingCard } from './whatsapp-calling-card';
 
 const MASKED_TOKEN = '••••••••••••••••';
 
@@ -1066,6 +1067,11 @@ export function WhatsAppConfig() {
             </div>
           </CardContent>
         </Card>
+
+        <WhatsAppCallingCard
+          isConnected={connectionStatus === 'connected'}
+          canEdit={canEditSettings}
+        />
       </div>
     </div>
     </section>

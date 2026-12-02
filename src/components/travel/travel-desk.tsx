@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   BadgePercent,
+  BellRing,
   CheckCircle2,
   Compass,
   Copy,
@@ -13,7 +14,9 @@ import {
   Loader2,
   Pencil,
   Plane,
+  Play,
   Plus,
+  Save,
   Search,
   Send,
   Settings2,
@@ -76,12 +79,22 @@ export function TravelDesk() {
   const { accountId, defaultCurrency } = useAuth();
   const canWrite = useCan('send-messages');
 
-  const [tab, setTab] = useState<'bookings' | 'tours' | 'flights' | 'rules'>(
+  const [tab, setTab] = useState<'bookings' | 'tours' | 'flights' | 'rules' | 'scheduler'>(
     'bookings',
   );
   const [bookings, setBookings] = useState<TravelBooking[]>([]);
   const [tours, setTours] = useState<TourPackage[]>([]);
   const [rules, setRules] = useState<TravelFareRule[]>([]);
+  const [schedQuoteEnabled, setSchedQuoteEnabled] = useState(false);
+  const [schedQuoteHours, setSchedQuoteHours] = useState('6');
+  const [schedPreEnabled, setSchedPreEnabled] = useState(false);
+  const [schedPreHours, setSchedPreHours] = useState('24');
+  const [schedCsatEnabled, setSchedCsatEnabled] = useState(false);
+  const [schedCsatHours, setSchedCsatHours] = useState('24');
+  const [schedNegNudge, setSchedNegNudge] = useState(true);
+  const [schedReviewUrl, setSchedReviewUrl] = useState('');
+  const [savingScheduler, setSavingScheduler] = useState(false);
+  const [runningScheduler, setRunningScheduler] = useState(false);
   const [contacts, setContacts] = useState<ContactOption[]>([]);
   const [conversationsByContact, setConversationsByContact] = useState<
     Record<string, string>
@@ -196,7 +209,7 @@ export function TravelDesk() {
     setLoading(true);
     try {
       const supabase = createClient();
-      const [bookingsRes, toursRes, rulesRes, contactsRes, convsRes] =
+      const [bookingsRes, toursRes, rulesRes, schedRes, contactsRes, convsRes] =
         await Promise.all([
           fetch('/api/travel/bookings', { cache: 'no-store' }).then((r) =>
             r.json(),
@@ -205,6 +218,9 @@ export function TravelDesk() {
             r.json(),
           ),
           fetch('/api/travel/fare-rules', { cache: 'no-store' }).then((r) =>
+            r.json(),
+          ),
+          fetch('/api/travel/scheduler-settings', { cache: 'no-store' }).then((r) =>
             r.json(),
           ),
           supabase
@@ -223,6 +239,17 @@ export function TravelDesk() {
       setBookings(bookingsRes.bookings ?? []);
       setTours(toursRes.packages ?? []);
       setRules(rulesRes.rules ?? []);
+      if (schedRes?.settings) {
+        const s = schedRes.settings;
+        setSchedQuoteEnabled(Boolean(s.quote_followup_enabled));
+        setSchedQuoteHours(String(s.quote_followup_hours ?? 6));
+        setSchedPreEnabled(Boolean(s.pre_departure_enabled));
+        setSchedPreHours(String(s.pre_departure_hours ?? 24));
+        setSchedCsatEnabled(Boolean(s.post_trip_csat_enabled));
+        setSchedCsatHours(String(s.post_trip_csat_hours ?? 24));
+        setSchedNegNudge(s.include_negotiation_nudge !== false);
+        setSchedReviewUrl(s.google_review_url ?? '');
+      }
       setContacts((contactsRes.data as ContactOption[] | null) ?? []);
       const convMap: Record<string, string> = {};
       for (const row of (convsRes.data ?? []) as Array<{
@@ -435,6 +462,53 @@ export function TravelDesk() {
       toast.error(err instanceof Error ? err.message : 'Action failed');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleSaveScheduler = async () => {
+    setSavingScheduler(true);
+    try {
+      const res = await fetch('/api/travel/scheduler-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          quote_followup_enabled: schedQuoteEnabled,
+          quote_followup_hours: Math.max(1, Number(schedQuoteHours) || 6),
+          pre_departure_enabled: schedPreEnabled,
+          pre_departure_hours: Math.max(1, Number(schedPreHours) || 24),
+          post_trip_csat_enabled: schedCsatEnabled,
+          post_trip_csat_hours: Math.max(1, Number(schedCsatHours) || 24),
+          include_negotiation_nudge: schedNegNudge,
+          google_review_url: schedReviewUrl.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save reminders');
+      toast.success(t('schedulerSaved'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSavingScheduler(false);
+    }
+  };
+
+  const handleRunSchedulerNow = async () => {
+    setRunningScheduler(true);
+    try {
+      const res = await fetch('/api/travel/scheduler-settings', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Run failed');
+      toast.success(
+        t('schedulerRan', {
+          quotes: data.quoteFollowupsSent ?? 0,
+          departures: data.preDepartureSent ?? 0,
+          csat: data.postTripSent ?? 0,
+        }),
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Run failed');
+    } finally {
+      setRunningScheduler(false);
     }
   };
 
@@ -905,6 +979,15 @@ export function TravelDesk() {
         >
           <SlidersHorizontal className="mr-1.5 h-4 w-4" />
           {t('tabFareRules')}
+        </Button>
+        <Button
+          type="button"
+          variant={tab === 'scheduler' ? 'default' : 'ghost'}
+          size="sm"
+          onClick={() => setTab('scheduler')}
+        >
+          <BellRing className="mr-1.5 h-4 w-4" />
+          {t('tabAutoReminders')}
         </Button>
       </div>
 
@@ -1452,7 +1535,7 @@ export function TravelDesk() {
             </div>
           )}
         </div>
-      ) : (
+      ) : tab === 'rules' ? (
         <div className="space-y-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">
@@ -1533,6 +1616,136 @@ export function TravelDesk() {
               ))}
             </div>
           )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              {t('schedulerDescription')}
+            </p>
+            {canWrite && (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={runningScheduler}
+                  onClick={() => void handleRunSchedulerNow()}
+                >
+                  {runningScheduler ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Play className="mr-1.5 h-4 w-4" />
+                  )}
+                  {t('runRemindersNow')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={savingScheduler}
+                  onClick={() => void handleSaveScheduler()}
+                >
+                  {savingScheduler ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="mr-1.5 h-4 w-4" />
+                  )}
+                  {t('save')}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <Card className="border-border bg-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {t('schedQuoteTitle')}
+                </h3>
+                <Switch
+                  checked={schedQuoteEnabled}
+                  onCheckedChange={setSchedQuoteEnabled}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">{t('schedQuoteDesc')}</p>
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  {t('schedDelayHours')}
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={schedQuoteHours}
+                  onChange={(e) => setSchedQuoteHours(e.target.value)}
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Switch
+                  checked={schedNegNudge}
+                  onCheckedChange={setSchedNegNudge}
+                />
+                {t('schedIncludeNegNudge')}
+              </label>
+            </Card>
+
+            <Card className="border-border bg-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {t('schedPreTitle')}
+                </h3>
+                <Switch
+                  checked={schedPreEnabled}
+                  onCheckedChange={setSchedPreEnabled}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">{t('schedPreDesc')}</p>
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  {t('schedHoursBefore')}
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={schedPreHours}
+                  onChange={(e) => setSchedPreHours(e.target.value)}
+                />
+              </div>
+            </Card>
+
+            <Card className="border-border bg-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {t('schedCsatTitle')}
+                </h3>
+                <Switch
+                  checked={schedCsatEnabled}
+                  onCheckedChange={setSchedCsatEnabled}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">{t('schedCsatDesc')}</p>
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  {t('schedHoursAfter')}
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={schedCsatHours}
+                  onChange={(e) => setSchedCsatHours(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  {t('schedGoogleReviewUrl')}
+                </label>
+                <Input
+                  value={schedReviewUrl}
+                  onChange={(e) => setSchedReviewUrl(e.target.value)}
+                  placeholder="https://g.page/r/..."
+                />
+              </div>
+            </Card>
+          </div>
         </div>
       )}
 

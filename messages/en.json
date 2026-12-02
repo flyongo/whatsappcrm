@@ -17,7 +17,7 @@
     "linkInvalid": "That link couldn’t be used to sign you in. If you were confirming your email, it may already be verified — just sign in below. For a password reset, request a new link and open it in the same browser you requested it from."
   },
   "Sidebar": {
-    "title": "CRM Template for WhatsApp",
+    "title": "FLYONGO CRM",
     "primaryNav": "Primary",
     "dashboard": "Dashboard",
     "inbox": "Inbox",
@@ -525,7 +525,19 @@
       "removeTag": "Remove {tag}",
       "tagUpdateFailed": "Could not update contact tags.",
       "noDeals": "No deals",
-      "addNotePlaceholder": "Add a note..."
+      "addNotePlaceholder": "Add a note...",
+      "optedOutEnabled": "Contact opted out of broadcasts",
+      "optedOutDisabled": "Contact opted back in to broadcasts",
+      "customFieldSaved": "Custom field saved",
+      "marketingOptOutLabel": "Marketing Opt-Out (DND)",
+      "ctwaAdSource": "Click-to-WhatsApp Ad Lead",
+      "travelBookings": "Travel Bookings",
+      "openTravelDesk": "Travel Desk",
+      "noTravelBookings": "No travel bookings yet",
+      "customFields": "Custom Fields",
+      "aiLeadTitle": "AI Lead Qualification",
+      "aiLeadScore": "Lead Score",
+      "aiLeadStage": "Stage"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -536,6 +548,25 @@
       "resumed": "AI resumed.",
       "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
+    },
+    "calling": {
+      "permissionSent": "Call permission request sent to customer",
+      "webrtcUnsupported": "Your browser does not support WebRTC microphone calling",
+      "outboundInitiated": "WhatsApp voice call ringing on customer phone",
+      "callTooltip": "WhatsApp Voice Call",
+      "dialogTitle": "WhatsApp Call — {name}",
+      "dialogDesc": "Meta requires customer permission before outbound business calls.",
+      "permissionLabel": "Call Permission",
+      "permissionExplain": "If permission is pending or expired, send a quick call-permission prompt first. Once granted, start the browser WebRTC voice call.",
+      "requestPermissionButton": "Request Permission",
+      "startVoiceCall": "Start Voice Call",
+      "missingOfferSdp": "Incoming call offer SDP is missing",
+      "callConnected": "WhatsApp voice call connected",
+      "inCallLabel": "Live WhatsApp Voice Call",
+      "incomingCallLabel": "Incoming WhatsApp Call from {number}",
+      "answerButton": "Answer",
+      "rejectButton": "Decline",
+      "hangUpButton": "End Call"
     }
   },
   "Contacts": {
@@ -961,7 +992,12 @@
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
       "unknownError": "Unknown error",
-      "unknownContact": "Unknown"
+      "unknownContact": "Unknown",
+      "retargetButton": "Retarget Segment",
+      "retargetDeliveredNotReplied": "Retarget: Delivered & Not Replied",
+      "retargetNotRead": "Retarget: Sent/Delivered & Not Read",
+      "retargetRead": "Retarget: Opened / Read",
+      "retargetFailed": "Retarget: Failed Only"
     },
     "new": {
       "title": "New Broadcast",
@@ -999,7 +1035,8 @@
           "all": "All Contacts",
           "tags": "Filter by Tags",
           "customField": "Custom Field",
-          "csv": "Upload CSV"
+          "csv": "Upload CSV",
+          "retarget": "Retarget Campaign"
         },
         "allDesc": "Send to all {count} contacts in your database.",
         "allDescLoading": "Send to all contacts in your database.",
@@ -1030,7 +1067,23 @@
         "audienceSummary": "Audience Summary",
         "calculating": "Calculating…",
         "estimatedRecipients": "estimated recipients",
-        "selectTypeForEstimate": "Select an audience type to see the estimate."
+        "selectTypeForEstimate": "Select an audience type to see the estimate.",
+        "retargetDesc": "Follow up with customers from an earlier broadcast based on delivery or reply status",
+        "retargetCampaignLabel": "Source Broadcast Campaign",
+        "retargetSelectCampaign": "Select a past campaign...",
+        "retargetSegmentLabel": "Target Segment",
+        "segmentDeliveredNotReplied": "Delivered but did not reply",
+        "segmentNotRead": "Sent / Delivered but not read",
+        "segmentRead": "Opened / Read campaign",
+        "segmentFailed": "Failed recipients only",
+        "skipOptedOutTitle": "Suppress Opted-Out / STOP Contacts",
+        "skipOptedOutDesc": "Recommended to protect WhatsApp quality rating and compliance",
+        "frequencyCapTitle": "Broadcast Frequency Cap",
+        "frequencyCapDesc": "Skip contacts already messaged by a campaign within:",
+        "freqCapNone": "No cap",
+        "freqCap24h": "Last 24 hours",
+        "freqCap72h": "Last 72 hours",
+        "freqCap7d": "Last 7 days"
       },
       "personalize": {
         "title": "Personalize Variables",
@@ -1091,7 +1144,16 @@
         "estimatedReach": "Estimated Reach",
         "language": "Language",
         "confirmTitle": "Confirm Broadcast",
-        "confirmDesc": "You are about to send this broadcast to <b>{count, number}</b> {count, plural, =1 {contact} other {contacts}} using the <b>{template}</b> template. This action cannot be undone."
+        "confirmDesc": "You are about to send this broadcast to <b>{count, number}</b> {count, plural, =1 {contact} other {contacts}} using the <b>{template}</b> template. This action cannot be undone.",
+        "audienceRetarget": "Campaign Retarget",
+        "scheduleTimeLabel": "Schedule Date & Time (optional)",
+        "scheduleTimeHint": "Leave blank to send immediately in background; pick a time to queue for /api/broadcasts/cron",
+        "throttleLabel": "Delivery Pacing / Throttle",
+        "throttleFast": "Fast (150ms delay)",
+        "throttleBalanced": "Balanced (500ms delay)",
+        "throttleSafe": "Safe Tier-1 Warmup (1500ms delay)",
+        "throttleHint": "Pacing keeps throughput within Meta messaging quality limits",
+        "scheduleButton": "Schedule Broadcast"
       }
     },
     "sending": {
@@ -1226,7 +1288,10 @@
         "booking_created": "Travel booking created",
         "booking_paid": "Booking payment received",
         "booking_ticketed": "Booking ticket / PNR issued",
-        "booking_payment_proof": "Booking payment proof uploaded"
+        "booking_payment_proof": "Booking payment proof uploaded",
+        "ctwa_ad_referral": "Click-to-WhatsApp Ad lead arrived",
+        "contact_opted_out": "Contact opted out (STOP / DND)",
+        "whatsapp_call_missed": "WhatsApp voice call missed"
       },
       "trigger": "Trigger",
       "triggerType": "Trigger type",
@@ -1742,7 +1807,7 @@
       "done": "Done",
       "dialogTitle": "Invite a teammate",
       "networkError": "Could not reach the server. Try again?",
-      "fallbackAccountName": "our wacrm account",
+      "fallbackAccountName": "our FLYONGO account",
       "dialogDesc": "Generate a one-time invite link. Share it via WhatsApp, Slack, or any channel you like — no email service required.",
       "roleLabel": "Role",
       "validForLabel": "Link valid for",
@@ -1759,7 +1824,7 @@
       "labelTooLong": "Label must be {max} characters or fewer",
       "copied": "Invite link copied",
       "clipboardBlocked": "Clipboard blocked — copy the link manually",
-      "whatsappMessage": "Join {accountName} on wacrm using this link (valid for {expiresInDays} days): {url}",
+      "whatsappMessage": "Join {accountName} on FLYONGO using this link (valid for {expiresInDays} days): {url}",
       "createFailed": "Failed to create invitation"
     },
     "tagsAndFields": {
@@ -1880,8 +1945,8 @@
       "saveResubmit": "Save & Resubmit",
       "submitApproval": "Submit for Approval",
       "deleteDialogTitle": "Delete template?",
-      "deleteMetaDesc": "\"{name}\" will be deleted from Meta and from wacrm. Active broadcasts using this template will start failing on their next send. This can't be undone.",
-      "deleteLocalDesc": "\"{name}\" will be deleted from wacrm. It was never submitted to Meta, so no remote cleanup is needed.",
+      "deleteMetaDesc": "\"{name}\" will be deleted from Meta and from FLYONGO. Active broadcasts using this template will start failing on their next send. This can't be undone.",
+      "deleteLocalDesc": "\"{name}\" will be deleted from FLYONGO. It was never submitted to Meta, so no remote cleanup is needed.",
       "deleting": "Deleting…",
       "delete": "Delete",
       "toastLoadFailed": "Failed to load templates",
@@ -1933,7 +1998,7 @@
       "notConnected": "Not Connected",
       "connectedDesc": "Your access token authenticates with Meta. See Registration status below for whether webhooks are actually wired.",
       "notConnectedDesc": "Configure your Meta API credentials below to connect your WhatsApp Business account.",
-      "registered": "Registered — Meta will deliver events to wacrm",
+      "registered": "Registered — Meta will deliver events to FLYONGO",
       "notRegistered": "Not registered — Meta will not deliver events",
       "verifyWithMeta": "Verify with Meta",
       "subscribedSince": "Subscribed since {date}. Click Verify with Meta if events stop arriving.",
@@ -1958,7 +2023,7 @@
       "twoStepPin": "Two-step verification PIN",
       "optional": "(optional)",
       "pinPlaceholder": "6-digit PIN from Meta WhatsApp Manager",
-      "pinHint": "Needed only to wire inbound messages for a production number. Set it in Meta Business Manager → WhatsApp Accounts → Phone Numbers → Two-step verification, then paste it here so wacrm can subscribe the number — otherwise Meta routes inbound events to whichever app last claimed it (the symptom that hits second numbers under a shared WABA). Meta test numbers have no PIN and are pre-registered — leave this blank for them. Leaving it blank also keeps an existing registration untouched.",
+      "pinHint": "Needed only to wire inbound messages for a production number. Set it in Meta Business Manager → WhatsApp Accounts → Phone Numbers → Two-step verification, then paste it here so FLYONGO can subscribe the number — otherwise Meta routes inbound events to whichever app last claimed it (the symptom that hits second numbers under a shared WABA). Meta test numbers have no PIN and are pre-registered — leave this blank for them. Leaving it blank also keeps an existing registration untouched.",
       "webhookTitle": "Webhook Configuration",
       "webhookDesc": "Use this URL as your webhook callback in the Meta App Dashboard.",
       "webhookUrl": "Webhook Callback URL",
@@ -2026,7 +2091,17 @@
       "phoneNumberIdNotNumeric": "Phone Number ID must contain only digits. Copy the numeric id from Meta → WhatsApp → API Setup, not the phone number itself.",
       "wabaIdNotNumeric": "WhatsApp Business Account ID must contain only digits. Copy it from Meta → WhatsApp → API Setup.",
       "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app — inbound webhooks can be delivered.",
-      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it."
+      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it.",
+      "callingSaved": "WhatsApp Calling API settings updated",
+      "callingTitle": "WhatsApp Business Calling API (v25.0)",
+      "callingDesc": "Enable native WebRTC voice calling, call button visibility, and Delhi IST operating hours.",
+      "callingLoading": "Loading calling settings from Meta...",
+      "callingEnableLabel": "Enable WhatsApp Calling API",
+      "callingIconLabel": "Show Call Icon in Customer WhatsApp Chat",
+      "callingHoursLabel": "Enforce Business Call Hours (Mon–Sat, IST)",
+      "callingOpenTime": "Open Time (HHMM, e.g. 0930)",
+      "callingCloseTime": "Close Time (HHMM, e.g. 2030)",
+      "callingSave": "Save Calling Settings"
     },
     "sections": {
       "overview": "Overview",
@@ -2116,6 +2191,10 @@
         "dark": "dark"
       },
       "themes": {
+        "flyongo": {
+          "name": "FLYONGO Indigo & Coral",
+          "tagline": "Signature FLYONGO royal indigo paired with coral highlights."
+        },
         "violet": {
           "name": "Violet",
           "tagline": "The default — confident, slightly playful."
@@ -2233,7 +2312,7 @@
     },
     "aiConfig": {
       "title": "Agent setup",
-      "description": "Bring your own OpenAI, Anthropic, or OpenAI-compatible API key. wacrm calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
+      "description": "Bring your own OpenAI, Anthropic, or OpenAI-compatible API key. FLYONGO calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
       "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
       "providerAndKey": "Provider & key",
@@ -2336,7 +2415,7 @@
     "titleJoin": "Create account & join",
     "title": "Create account",
     "descJoin": "Verify your email, then accept the invitation to join your team.",
-    "desc": "Get started with CRM Template for WhatsApp",
+    "desc": "Get started with FLYONGO WhatsApp CRM",
     "fullNameLabel": "Full name",
     "fullNamePlaceholder": "John Doe",
     "emailLabel": "Email",
@@ -2467,7 +2546,8 @@
       "byModel": "By model",
       "modelCalls": "{tokens} tok · {count, plural, =1 {# call} other {# calls}}",
       "partialWindow": "Showing a partial window — usage is high enough that only the most recent records are summarized here."
-    }
+    },
+    "tabSalesAgents": "Sales AI Agents"
   },
   "Interactive": {
     "replyButtons": "Reply buttons",
@@ -2492,7 +2572,10 @@
     "rowDescriptionPlaceholder": "Description (optional)",
     "addRow": "Add row",
     "addSection": "Add section",
-    "defaultListButton": "Menu"
+    "defaultListButton": "Menu",
+    "ctaUrl": "CTA Link",
+    "ctaDisplayText": "Button Label",
+    "ctaTargetUrl": "Target URL"
   },
   "DashboardShell": {
     "loading": "Loading..."
@@ -2528,7 +2611,7 @@
     "lastMessage": " Last customer message: “{message}”"
   },
   "Metadata": {
-    "description": "Self-hostable CRM template for WhatsApp."
+    "description": "FLYONGO Travel & WhatsApp CRM — All Your Travel. One Go."
   },
   "Currency": {
     "USD": "US Dollar",
@@ -3040,7 +3123,7 @@
       "wabaIdDigits": "WhatsApp Business Account ID must contain only digits — copy it from Meta → WhatsApp → API Setup.",
       "pinDigits": "PIN must be exactly 6 digits.",
       "validateFailed": "Failed to validate configuration",
-      "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one wacrm user.",
+      "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one FLYONGO user.",
       "encryptFailed": "Failed to encrypt token. Check that ENCRYPTION_KEY is a valid 64-character hex string in your environment variables.",
       "updateFailed": "Failed to update configuration",
       "saveFailed": "Failed to save configuration",
@@ -3297,6 +3380,68 @@
     "negotiationModeLabel": "Negotiation Source Mode",
     "negModeLowestAll": "Lowest net fare across Travelogy + all active Net APIs",
     "negModeTravelogyOnly": "Travelogy Net API only",
-    "negModeDiscountQuote": "Floor-capped margin on quoted fare"
+    "negModeDiscountQuote": "Floor-capped margin on quoted fare",
+    "schedulerSaved": "Scheduled travel reminders saved",
+    "schedulerRan": "Sent {quotes} quote follow-ups, {departures} pre-departure & {csat} CSAT reminders",
+    "tabAutoReminders": "Auto Reminders",
+    "schedulerDescription": "Automate abandoned quote recovery, negotiated fare nudges, T-24h web check-in alerts, and post-trip Google review requests.",
+    "runRemindersNow": "Run Due Reminders Now",
+    "schedQuoteTitle": "Abandoned Quote Follow-up",
+    "schedQuoteDesc": "Nudge unpaid quoted/awaiting-payment bookings politely after elapsed hours.",
+    "schedDelayHours": "Trigger After (Hours)",
+    "schedIncludeNegNudge": "Include Negotiate Net Fare nudge on flights",
+    "schedPreTitle": "Pre-Departure / Check-in Alert",
+    "schedPreDesc": "Send PNR, web check-in & baggage reminder before flight/tour departure.",
+    "schedHoursBefore": "Hours Before Travel",
+    "schedCsatTitle": "Post-Trip CSAT & Review",
+    "schedCsatDesc": "Ask for trip rating (1–5) & Google Review link after return/completion.",
+    "schedHoursAfter": "Hours After Return",
+    "schedGoogleReviewUrl": "Google Review Link (optional)"
+  },
+  "SalesAgents": {
+    "title": "Autonomous AI Sales & Concierge Agents",
+    "subtitle": "Configure Jio Haptik / Interakt-style multilingual AI agents that qualify leads, quote live flights & tours, search the web, score buyers, and sync hot deals to CRM.",
+    "newAgent": "New Sales Agent",
+    "editAgent": "Edit Sales Agent",
+    "templatesHeading": "Quick-Start Industry Playbooks",
+    "useTemplate": "Use Playbook",
+    "loadError": "Failed to load AI Sales Agents",
+    "empty": "No AI Sales Agents configured yet. Pick a playbook above or create one.",
+    "defaultBadge": "Default",
+    "setDefault": "Set Default",
+    "edit": "Edit",
+    "fieldName": "Agent Persona Name",
+    "fieldRole": "Role Type",
+    "fieldTone": "Conversation Tone",
+    "fieldThreshold": "Hot Lead Score Threshold (10-100)",
+    "fieldGoal": "Goal & Closing Instructions",
+    "fieldQualFields": "Lead Traits to Collect (comma separated)",
+    "fieldTools": "Enabled Live Tools & Connectors",
+    "fieldAutoSync": "Sync Hot Leads to CRM / Sheets / n8n",
+    "fieldAutoDeal": "Auto-create CRM Deal on Booking",
+    "fieldDefault": "Default Agent for Unassigned Chats",
+    "nameRequired": "Agent name is required",
+    "saveError": "Could not save sales agent",
+    "created": "AI Sales Agent created",
+    "updated": "AI Sales Agent updated",
+    "deleted": "AI Sales Agent deleted",
+    "save": "Save Agent"
+  },
+  "ConnectorsHub": {
+    "title": "Universal CRM, Search RAG & Open-Source Connectors",
+    "subtitle": "Connect HubSpot, Zoho CRM, Google Sheets, n8n/Zapier/Make workflows, Shopify/WooCommerce, Meta CAPI, open-source Web Search RAG (SearXNG/Tavily/DuckDuckGo), and open-source/cloud LLM fallbacks.",
+    "loadError": "Failed to load connectors",
+    "saveError": "Failed to save connector",
+    "saved": "Connector saved securely",
+    "deleted": "Connector deleted",
+    "liveSearchTitle": "Live Web / Knowledge RAG Search Tester",
+    "liveSearchDesc": "Tests your active Search/RAG connector (SearXNG, Tavily, Serper, Firecrawl) with automatic open-source DuckDuckGo fallback.",
+    "testSearchBtn": "Search Web",
+    "connectedHeading": "Configured Connectors",
+    "testConnection": "Test Connection",
+    "catalogHeading": "Available Connector Directory",
+    "connectBtn": "Connect",
+    "connectorName": "Display Name",
+    "saveConnector": "Save Encrypted Connector"
   }
 }

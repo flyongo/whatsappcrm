@@ -1,0 +1,485 @@
+export type CrmConnectorCategory =
+  | 'crm'
+  | 'ecommerce'
+  | 'automation'
+  | 'search_rag'
+  | 'ad_attribution'
+  | 'llm_fallback'
+
+export type CrmConnectorProvider =
+  | 'hubspot'
+  | 'zoho_crm'
+  | 'salesforce'
+  | 'pipedrive'
+  | 'google_sheets'
+  | 'airtable'
+  | 'shopify'
+  | 'woocommerce'
+  | 'n8n'
+  | 'zapier'
+  | 'make'
+  | 'custom_webhook'
+  | 'meta_capi'
+  | 'tavily'
+  | 'searxng'
+  | 'firecrawl'
+  | 'duckduckgo'
+  | 'serper'
+  | 'ollama'
+  | 'vllm'
+  | 'huggingface'
+  | 'openrouter'
+  | 'groq'
+  | 'together'
+  | 'perplexity'
+  | 'deepseek'
+  | 'mistral'
+  | 'xai_grok'
+  | 'cohere'
+  | 'custom_openai'
+
+export interface ConnectorCatalogEntry {
+  provider: CrmConnectorProvider
+  category: CrmConnectorCategory
+  label: string
+  openSource?: boolean
+  description: string
+  defaultBaseUrl?: string
+  configFields: Array<{
+    key: string
+    label: string
+    placeholder: string
+    required?: boolean
+  }>
+  secretFields: Array<{
+    key: string
+    label: string
+    placeholder: string
+    required?: boolean
+  }>
+}
+
+export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
+  // CRM & Data
+  {
+    provider: 'hubspot',
+    category: 'crm',
+    label: 'HubSpot CRM',
+    description: 'Two-way sync of qualified WhatsApp leads, contacts & travel deals.',
+    configFields: [
+      { key: 'pipeline_id', label: 'HubSpot Pipeline ID (optional)', placeholder: 'default' },
+    ],
+    secretFields: [
+      { key: 'access_token', label: 'Private App Token', placeholder: 'pat-na1-...', required: true },
+    ],
+  },
+  {
+    provider: 'zoho_crm',
+    category: 'crm',
+    label: 'Zoho CRM (India / Global)',
+    description: 'Sync WhatsApp leads, tour inquiries & booking values into Zoho Leads/Deals.',
+    defaultBaseUrl: 'https://www.zohoapis.in',
+    configFields: [
+      { key: 'base_url', label: 'Zoho API Domain', placeholder: 'https://www.zohoapis.in' },
+      { key: 'module', label: 'Target Module', placeholder: 'Leads' },
+    ],
+    secretFields: [
+      { key: 'access_token', label: 'OAuth Access Token', placeholder: '1000....', required: true },
+    ],
+  },
+  {
+    provider: 'salesforce',
+    category: 'crm',
+    label: 'Salesforce CRM',
+    description: 'Push high-intent WhatsApp leads and PNR bookings into Salesforce.',
+    configFields: [
+      { key: 'instance_url', label: 'Instance URL', placeholder: 'https://yourorg.my.salesforce.com', required: true },
+    ],
+    secretFields: [
+      { key: 'access_token', label: 'Bearer Access Token', placeholder: '00D...', required: true },
+    ],
+  },
+  {
+    provider: 'pipedrive',
+    category: 'crm',
+    label: 'Pipedrive CRM',
+    description: 'Create Pipedrive Persons & Deals directly from WhatsApp qualification.',
+    configFields: [
+      { key: 'domain', label: 'Company Domain', placeholder: 'https://company.pipedrive.com' },
+    ],
+    secretFields: [
+      { key: 'api_token', label: 'API Token', placeholder: 'pipedrive_api_token', required: true },
+    ],
+  },
+  {
+    provider: 'google_sheets',
+    category: 'crm',
+    label: 'Google Sheets (Apps Script / Webhook)',
+    description: 'Append leads, flight inquiries & UPI payment rows to Google Sheets.',
+    configFields: [
+      { key: 'webhook_url', label: 'Apps Script Web App URL', placeholder: 'https://script.google.com/macros/s/.../exec', required: true },
+      { key: 'sheet_name', label: 'Sheet Tab Name', placeholder: 'TravelLeads' },
+    ],
+    secretFields: [
+      { key: 'bearer_token', label: 'Optional Shared Secret', placeholder: 'optional-secret' },
+    ],
+  },
+  {
+    provider: 'airtable',
+    category: 'crm',
+    label: 'Airtable Base',
+    description: 'Log WhatsApp inquiries, itineraries & lead scores in Airtable.',
+    configFields: [
+      { key: 'base_id', label: 'Base ID', placeholder: 'appXXXXXXXXXXXXXX', required: true },
+      { key: 'table_name', label: 'Table Name', placeholder: 'Leads', required: true },
+    ],
+    secretFields: [
+      { key: 'access_token', label: 'Personal Access Token', placeholder: 'pat...', required: true },
+    ],
+  },
+
+  // E-Commerce
+  {
+    provider: 'shopify',
+    category: 'ecommerce',
+    label: 'Shopify Store',
+    description: 'Lookup orders, sync product catalog & recover abandoned checkouts.',
+    configFields: [
+      { key: 'shop_domain', label: 'Shop Domain', placeholder: 'yourstore.myshopify.com', required: true },
+    ],
+    secretFields: [
+      { key: 'access_token', label: 'Admin API Access Token', placeholder: 'shpat_...', required: true },
+    ],
+  },
+  {
+    provider: 'woocommerce',
+    category: 'ecommerce',
+    label: 'WooCommerce (WordPress)',
+    openSource: true,
+    description: 'Open-source WordPress store sync for orders, COD & packages.',
+    configFields: [
+      { key: 'store_url', label: 'Store URL', placeholder: 'https://shop.flyongo.travel', required: true },
+    ],
+    secretFields: [
+      { key: 'consumer_key', label: 'Consumer Key', placeholder: 'ck_...', required: true },
+      { key: 'consumer_secret', label: 'Consumer Secret', placeholder: 'cs_...', required: true },
+    ],
+  },
+
+  // Workflow Automation
+  {
+    provider: 'n8n',
+    category: 'automation',
+    label: 'n8n Workflows',
+    openSource: true,
+    description: 'Self-hosted/cloud open-source workflow automation triggered on leads & bookings.',
+    configFields: [
+      { key: 'webhook_url', label: 'n8n Production Webhook URL', placeholder: 'https://n8n.yourdomain.com/webhook/...', required: true },
+    ],
+    secretFields: [
+      { key: 'auth_header', label: 'Header Auth Token (optional)', placeholder: 'Bearer ...' },
+    ],
+  },
+  {
+    provider: 'make',
+    category: 'automation',
+    label: 'Make (Integromat)',
+    description: 'Send WhatsApp lead qualification & payment proof events to Make scenarios.',
+    configFields: [
+      { key: 'webhook_url', label: 'Make Custom Webhook URL', placeholder: 'https://hook.eu2.make.com/...', required: true },
+    ],
+    secretFields: [],
+  },
+  {
+    provider: 'zapier',
+    category: 'automation',
+    label: 'Zapier Webhooks',
+    description: 'Trigger 6,000+ Zapier apps from WhatsApp CRM leads & ticket events.',
+    configFields: [
+      { key: 'webhook_url', label: 'Zapier Catch Hook URL', placeholder: 'https://hooks.zapier.com/hooks/catch/...', required: true },
+    ],
+    secretFields: [],
+  },
+  {
+    provider: 'custom_webhook',
+    category: 'automation',
+    label: 'Custom REST / ERP Hook',
+    description: 'Dispatch JSON lead/booking payloads to any internal backend or Travel ERP.',
+    configFields: [
+      { key: 'webhook_url', label: 'Endpoint URL', placeholder: 'https://api.yourdomain.com/crm-hook', required: true },
+    ],
+    secretFields: [
+      { key: 'bearer_token', label: 'Authorization Bearer Token (optional)', placeholder: 'secret-token' },
+    ],
+  },
+
+  // Ads Attribution
+  {
+    provider: 'meta_capi',
+    category: 'ad_attribution',
+    label: 'Meta Conversions API (CAPI)',
+    description: 'Send Lead & Purchase conversion events (with ctwa_clid) back to Meta Ads for ROAS.',
+    configFields: [
+      { key: 'pixel_id', label: 'Meta Dataset / Pixel ID', placeholder: '123456789012345', required: true },
+      { key: 'test_event_code', label: 'Test Event Code (optional)', placeholder: 'TEST12345' },
+    ],
+    secretFields: [
+      { key: 'access_token', label: 'Dataset Access Token', placeholder: 'EAAG...', required: true },
+    ],
+  },
+
+  // Open-Source & Cloud Search / Web Scraping for AI Agent
+  {
+    provider: 'searxng',
+    category: 'search_rag',
+    label: 'SearXNG Metasearch',
+    openSource: true,
+    description: 'Privacy-first open-source metasearch engine giving AI agents live visa, flight & destination answers.',
+    configFields: [
+      { key: 'base_url', label: 'SearXNG Instance URL', placeholder: 'https://searx.yourdomain.com', required: true },
+    ],
+    secretFields: [
+      { key: 'api_key', label: 'Optional Header Token', placeholder: 'optional' },
+    ],
+  },
+  {
+    provider: 'tavily',
+    category: 'search_rag',
+    label: 'Tavily AI Search',
+    description: 'AI-agent search API delivering clean web facts, airline advisories & hotel info.',
+    configFields: [],
+    secretFields: [
+      { key: 'api_key', label: 'Tavily API Key', placeholder: 'tvly-...', required: true },
+    ],
+  },
+  {
+    provider: 'firecrawl',
+    category: 'search_rag',
+    label: 'Firecrawl Web Scraper',
+    openSource: true,
+    description: 'Open-source LLM scraper turning any travel/supplier webpage into clean Markdown.',
+    defaultBaseUrl: 'https://api.firecrawl.dev',
+    configFields: [
+      { key: 'base_url', label: 'Firecrawl Base URL', placeholder: 'https://api.firecrawl.dev' },
+    ],
+    secretFields: [
+      { key: 'api_key', label: 'Firecrawl API Key (blank for self-hosted)', placeholder: 'fc-...' },
+    ],
+  },
+  {
+    provider: 'serper',
+    category: 'search_rag',
+    label: 'Serper.dev (Google Search JSON)',
+    description: 'Fast Google Search results for AI travel concierge live facts.',
+    configFields: [],
+    secretFields: [
+      { key: 'api_key', label: 'Serper API Key', placeholder: 'serper-key', required: true },
+    ],
+  },
+  {
+    provider: 'duckduckgo',
+    category: 'search_rag',
+    label: 'DuckDuckGo Instant Search',
+    openSource: true,
+    description: 'Zero-key instant public factual web lookup for the AI Sales Agent.',
+    configFields: [],
+    secretFields: [],
+  },
+
+  // Additional / Fallback LLM Connectors (Open-Source & Cloud)
+  {
+    provider: 'ollama',
+    category: 'llm_fallback',
+    label: 'Ollama (Open-Source Local / VPS)',
+    openSource: true,
+    defaultBaseUrl: 'http://localhost:11434/v1',
+    description: 'Self-hosted Llama 3, Qwen 2.5, Mistral or Gemma with zero token cost.',
+    configFields: [
+      { key: 'base_url', label: 'Ollama Base URL', placeholder: 'https://ollama.yourdomain.com/v1', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'llama3.3:70b', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Optional API Token', placeholder: 'ollama' }],
+  },
+  {
+    provider: 'vllm',
+    category: 'llm_fallback',
+    label: 'vLLM Inference Server',
+    openSource: true,
+    description: 'High-throughput OpenAI-compatible open-source LLM serving engine.',
+    configFields: [
+      { key: 'base_url', label: 'vLLM Base URL', placeholder: 'https://vllm.yourdomain.com/v1', required: true },
+      { key: 'model', label: 'Model Name', placeholder: 'Qwen/Qwen2.5-72B-Instruct', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Bearer Key (if configured)', placeholder: 'EMPTY' }],
+  },
+  {
+    provider: 'huggingface',
+    category: 'llm_fallback',
+    label: 'Hugging Face Inference',
+    openSource: true,
+    defaultBaseUrl: 'https://router.huggingface.co/v1',
+    description: 'Access open-source Meta Llama, Mistral, Qwen & Indic models on HF Router.',
+    configFields: [
+      { key: 'base_url', label: 'Base URL', placeholder: 'https://router.huggingface.co/v1' },
+      { key: 'model', label: 'HF Repo Model', placeholder: 'meta-llama/Llama-3.3-70B-Instruct', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'HF Token (hf_...)', placeholder: 'hf_...', required: true }],
+  },
+  {
+    provider: 'openrouter',
+    category: 'llm_fallback',
+    label: 'OpenRouter (400+ Models)',
+    defaultBaseUrl: 'https://openrouter.ai/api/v1',
+    description: 'Unified gateway to Claude, GPT, Gemini, Llama, DeepSeek & Qwen.',
+    configFields: [
+      { key: 'model', label: 'Model ID', placeholder: 'google/gemini-2.5-flash', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'OpenRouter API Key', placeholder: 'sk-or-...', required: true }],
+  },
+  {
+    provider: 'groq',
+    category: 'llm_fallback',
+    label: 'Groq Cloud (Ultra-Fast)',
+    defaultBaseUrl: 'https://api.groq.com/openai/v1',
+    description: 'Sub-second LPU inference for real-time WhatsApp voice/chat sales agents.',
+    configFields: [
+      { key: 'model', label: 'Model ID', placeholder: 'llama-3.3-70b-versatile', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Groq API Key', placeholder: 'gsk_...', required: true }],
+  },
+  {
+    provider: 'perplexity',
+    category: 'llm_fallback',
+    label: 'Perplexity Sonar (Live Search LLM)',
+    defaultBaseUrl: 'https://api.perplexity.ai',
+    description: 'Real-time web-grounded LLM ideal for live travel & visa guidance.',
+    configFields: [
+      { key: 'model', label: 'Model ID', placeholder: 'sonar-pro', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Perplexity API Key', placeholder: 'pplx-...', required: true }],
+  },
+  {
+    provider: 'together',
+    category: 'llm_fallback',
+    label: 'Together AI (Open-Source Cloud)',
+    defaultBaseUrl: 'https://api.together.xyz/v1',
+    description: 'Managed open-source Llama, DeepSeek & Qwen inference.',
+    configFields: [
+      { key: 'model', label: 'Model ID', placeholder: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Together API Key', placeholder: 'together_key', required: true }],
+  },
+  {
+    provider: 'deepseek',
+    category: 'llm_fallback',
+    label: 'DeepSeek AI',
+    defaultBaseUrl: 'https://api.deepseek.com/v1',
+    description: 'High-reasoning, low-cost DeepSeek V3/R1 models.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'deepseek-chat', required: true }],
+    secretFields: [{ key: 'api_key', label: 'DeepSeek Key', placeholder: 'sk-...', required: true }],
+  },
+  {
+    provider: 'mistral',
+    category: 'llm_fallback',
+    label: 'Mistral AI',
+    defaultBaseUrl: 'https://api.mistral.ai/v1',
+    description: 'European frontier & multilingual open-weights Mistral models.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'mistral-large-latest', required: true }],
+    secretFields: [{ key: 'api_key', label: 'Mistral API Key', placeholder: 'mistral_key', required: true }],
+  },
+  {
+    provider: 'xai_grok',
+    category: 'llm_fallback',
+    label: 'xAI Grok',
+    defaultBaseUrl: 'https://api.x.ai/v1',
+    description: 'Grok models via xAI OpenAI-compatible API.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'grok-3-mini', required: true }],
+    secretFields: [{ key: 'api_key', label: 'xAI API Key', placeholder: 'xai-...', required: true }],
+  },
+  {
+    provider: 'cohere',
+    category: 'llm_fallback',
+    label: 'Cohere Command (Multilingual)',
+    defaultBaseUrl: 'https://api.cohere.ai/compatibility/v1',
+    description: 'Enterprise multilingual RAG & tool-use models.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'command-a-03-2025', required: true }],
+    secretFields: [{ key: 'api_key', label: 'Cohere API Key', placeholder: 'cohere_key', required: true }],
+  },
+  {
+    provider: 'custom_openai',
+    category: 'llm_fallback',
+    label: 'Custom OpenAI-Compatible Endpoint',
+    description: 'Any Azure OpenAI / LiteLLM / LM Studio / LocalAI gateway.',
+    configFields: [
+      { key: 'base_url', label: 'Base URL', placeholder: 'https://litellm.yourdomain.com/v1', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'gpt-4o-mini', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'sk-...' }],
+  },
+]
+
+export interface CrmConnectorRow {
+  id: string
+  account_id: string
+  created_by: string | null
+  category: CrmConnectorCategory
+  provider: CrmConnectorProvider
+  name: string
+  is_active: boolean
+  config: Record<string, unknown>
+  secrets_encrypted: string | null
+  last_tested_at: string | null
+  last_test_status: string | null
+  last_test_error: string | null
+  last_synced_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CrmConnectorPublic extends Omit<CrmConnectorRow, 'secrets_encrypted' | 'created_by'> {
+  has_secrets: boolean
+  configured_secret_keys: string[]
+}
+
+export interface QualificationFieldSpec {
+  key: string
+  label: string
+  required?: boolean
+  custom_field_id?: string
+}
+
+export type AiSalesAgentRole =
+  | 'sales_qualifier'
+  | 'travel_concierge'
+  | 'support_resolver'
+  | 'cart_booking_recovery'
+  | 'appointment_scheduler'
+
+export type AiSalesAgentTone =
+  | 'professional'
+  | 'friendly'
+  | 'luxury_concierge'
+  | 'multilingual_indian'
+
+export interface AiSalesAgentRow {
+  id: string
+  account_id: string
+  created_by: string | null
+  name: string
+  role_type: AiSalesAgentRole
+  is_active: boolean
+  is_default: boolean
+  goal_prompt: string
+  tone: AiSalesAgentTone
+  qualification_fields: QualificationFieldSpec[]
+  allowed_tools: string[]
+  hot_lead_threshold: number
+  auto_sync_crm: boolean
+  auto_create_deal: boolean
+  created_at: string
+  updated_at: string
+}
+
+export function getCatalogEntry(provider: string): ConnectorCatalogEntry | undefined {
+  return CRM_CONNECTOR_CATALOG.find((c) => c.provider === provider)
+}

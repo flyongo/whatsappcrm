@@ -220,7 +220,7 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         destination_var: "destination",
         departure_date_var: "departure_date",
         passengers_var: "passengers",
-        prompt_text: t("defaultFlightPrompt"),
+        prompt_text: t.raw("defaultFlightPrompt"),
         button_label: t("defaultFlightButton"),
         offline_button_title: t("defaultOfflineQuoteButton"),
         next_node_key: "",

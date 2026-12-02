@@ -2,8 +2,7 @@ import { supabaseAdmin } from './admin-client'
 import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
-import { generateReply } from './generate'
-import { buildSystemPrompt } from './defaults'
+import { runSalesAgentTurn } from './sales-agent'
 import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
@@ -83,7 +82,7 @@ export async function dispatchInboundToAiReply(
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
-      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count')
+      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, active_ai_agent_id')
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr || !conv) return
@@ -130,17 +129,18 @@ export async function dispatchInboundToAiReply(
       latestUserMessage(messages),
     )
 
-    const systemPrompt = buildSystemPrompt({
-      userPrompt: config.systemPrompt,
-      mode: 'auto_reply',
-      knowledge,
-    })
-
-    const { text, handoff, usage } = await generateReply({
-      config,
-      systemPrompt,
-      messages,
-    })
+    const { text, handoff, usage, providerUsed, modelUsed } =
+      await runSalesAgentTurn({
+        db,
+        accountId,
+        conversationId,
+        contactId,
+        config,
+        knowledge,
+        messages,
+        activeSalesAgentId:
+          (conv as { active_ai_agent_id?: string | null }).active_ai_agent_id ?? null,
+      })
 
     // Record token spend on the account's BYO key. Fire-and-forget so it
     // never adds latency to the customer-facing send: `logAiUsage`
@@ -151,8 +151,8 @@ export async function dispatchInboundToAiReply(
       accountId,
       conversationId,
       mode: 'auto_reply',
-      provider: config.provider,
-      model: config.model,
+      provider: providerUsed as Parameters<typeof logAiUsage>[1]['provider'],
+      model: modelUsed,
       usage,
     })
 

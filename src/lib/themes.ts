@@ -14,6 +14,7 @@
  */
 
 export const THEME_IDS = [
+  "flyongo",
   "violet",
   "emerald",
   "cobalt",
@@ -23,7 +24,7 @@ export const THEME_IDS = [
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
-export const DEFAULT_THEME: ThemeId = "violet";
+export const DEFAULT_THEME: ThemeId = "flyongo";
 
 export const STORAGE_KEY = "wacrm.theme";
 
@@ -67,6 +68,12 @@ export interface ThemeMeta {
 }
 
 export const THEMES: ReadonlyArray<ThemeMeta> = [
+  {
+    id: "flyongo",
+    name: "FLYONGO Indigo",
+    tagline: "Signature royal indigo (#290DAD) paired with FLYONGO coral (#FF6045).",
+    swatch: "#290DAD",
+  },
   {
     id: "violet",
     name: "Violet",

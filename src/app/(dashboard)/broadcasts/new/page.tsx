@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { toast } from 'sonner';
 import { MessageTemplate } from '@/types';
+import type { AudienceConfig, RetargetSegment } from '@/lib/broadcast-audience';
 import { Step1ChooseTemplate } from '@/components/broadcasts/step1-choose-template';
 import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audience';
 import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
@@ -22,53 +23,79 @@ const steps = [
 ] as const;
 
 export default function NewBroadcastPage() {
+  return (
+    <Suspense>
+      <NewBroadcastInner />
+    </Suspense>
+  );
+}
+
+function NewBroadcastInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const t = useTranslations('Broadcasts.new');
   const { accountId } = useAuth();
   const { createAndSendBroadcast, isProcessing, progress } = useBroadcastSending();
 
+  const retargetBroadcastParam = searchParams.get('retarget_broadcast');
+  const retargetSegmentParam = searchParams.get('segment') as RetargetSegment | null;
+
   const [currentStep, setCurrentStep] = useState(0);
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
-  const [audience, setAudience] = useState<{
-    type: 'all' | 'tags' | 'custom_field' | 'csv';
-    tagIds?: string[];
-    customField?: {
-      fieldId: string;
-      operator: 'is' | 'is_not' | 'contains';
-      value: string;
-    };
-    csvContacts?: { phone: string; name?: string }[];
-    excludeTagIds?: string[];
-  }>({ type: 'all' });
+  const [audience, setAudience] = useState<AudienceConfig>(() =>
+    retargetBroadcastParam
+      ? {
+          type: 'retarget',
+          skipOptedOut: true,
+          retarget: {
+            broadcastId: retargetBroadcastParam,
+            segment:
+              retargetSegmentParam === 'read' ||
+              retargetSegmentParam === 'not_read' ||
+              retargetSegmentParam === 'failed'
+                ? retargetSegmentParam
+                : 'delivered_not_replied',
+          },
+        }
+      : {
+          type: 'all',
+          skipOptedOut: true,
+        },
+  );
   const [variables, setVariables] = useState<
     Record<string, { type: 'static' | 'field' | 'custom_field'; value: string }>
   >({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [name, setName] = useState('');
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [throttleMs, setThrottleMs] = useState(150);
 
   async function handleSend() {
     if (!template) return;
+
+    const scheduledIso = scheduledAt.trim()
+      ? new Date(scheduledAt).toISOString()
+      : null;
 
     try {
       const { broadcastId, interruption } = await createAndSendBroadcast({
         name,
         template,
-        audience: {
-          type: audience.type,
-          tagIds: audience.tagIds,
-          customField: audience.customField,
-          csvContacts: audience.csvContacts,
-          excludeTagIds: audience.excludeTagIds,
-        },
+        audience,
         variables,
         headerMediaUrl,
+        scheduledAt: scheduledIso,
+        sendSettings: {
+          throttle_ms: throttleMs,
+          skip_opted_out: audience.skipOptedOut !== false,
+          skip_recent_hours: audience.skipRecentHours ?? 0,
+        },
+        serverDispatch: true,
       });
       if (interruption === 'lease_lost') toast.warning(t('toastSendTakenOver'));
       if (interruption === 'lease_error') toast.error(t('toastSendInterrupted'));
       router.push(`/broadcasts/${broadcastId}`);
     } catch (err) {
-      // Previously swallowed with console.error — the wizard would
-      // just no-op, leaving the user confused. Surface the reason.
       const message = err instanceof Error ? err.message : t('broadcastFailed');
       console.error('Broadcast failed:', err);
       toast.error(message);
@@ -110,9 +137,23 @@ export default function NewBroadcastPage() {
       template_name: template.name,
       template_language: template.language ?? 'en_US',
       template_variables: variables,
+      media_header_url: headerMediaUrl.trim() || template.header_media_url || null,
+      send_settings: {
+        throttle_ms: throttleMs,
+        skip_opted_out: audience.skipOptedOut !== false,
+        skip_recent_hours: audience.skipRecentHours ?? 0,
+      },
+      retarget_from_broadcast_id: audience.retarget?.broadcastId ?? null,
+      retarget_segment: audience.retarget?.segment ?? null,
+      scheduled_at: scheduledAt.trim() ? new Date(scheduledAt).toISOString() : null,
       audience_filter: {
         type: audience.type,
         tagIds: audience.tagIds,
+        customField: audience.customField,
+        excludeTagIds: audience.excludeTagIds,
+        skipOptedOut: audience.skipOptedOut !== false,
+        skipRecentHours: audience.skipRecentHours,
+        retarget: audience.retarget,
       },
       status: 'draft',
       total_recipients: 0,
@@ -223,6 +264,10 @@ export default function NewBroadcastPage() {
               onNameChange={setName}
               template={template}
               audience={audience}
+              scheduledAt={scheduledAt}
+              onScheduledAtChange={setScheduledAt}
+              throttleMs={throttleMs}
+              onThrottleMsChange={setThrottleMs}
               onSend={handleSend}
               onSaveDraft={handleSaveDraft}
               onBack={() => setCurrentStep(2)}

@@ -53,10 +53,17 @@ const KEY_PLACEHOLDER: Record<AiProvider, string> = {
 };
 
 const COMPAT_PRESETS = [
-  { label: 'OpenRouter (All LLMs)', baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' },
-  { label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
-  { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  { label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-large-latest' },
+  { label: 'OpenRouter (400+ LLMs)', baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' },
+  { label: 'Groq (Ultra-Fast)', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+  { label: 'Perplexity Sonar (Live Search)', baseUrl: 'https://api.perplexity.ai', model: 'sonar-pro' },
+  { label: 'DeepSeek (V3/R1)', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  { label: 'Mistral AI', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-large-latest' },
+  { label: 'Together AI (Open-Source)', baseUrl: 'https://api.together.xyz/v1', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' },
+  { label: 'xAI (Grok)', baseUrl: 'https://api.x.ai/v1', model: 'grok-3-mini' },
+  { label: 'Cohere (Multilingual)', baseUrl: 'https://api.cohere.ai/compatibility/v1', model: 'command-a-03-2025' },
+  { label: 'HuggingFace Router (Open-Source)', baseUrl: 'https://router.huggingface.co/v1', model: 'meta-llama/Llama-3.3-70B-Instruct' },
+  { label: 'Ollama (Open-Source Local)', baseUrl: 'http://localhost:11434/v1', model: 'llama3.3' },
+  { label: 'vLLM / LM Studio Server', baseUrl: 'http://localhost:8000/v1', model: 'Qwen/Qwen2.5-72B-Instruct' },
 ] as const;
 
 export function AiConfig() {

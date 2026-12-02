@@ -1,25 +1,34 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
-import type { Contact, Deal, ContactNote, Tag } from "@/types";
+import type { Contact, CustomField, Deal, ContactNote, Tag } from "@/types";
+import type { TravelBooking } from "@/lib/travel/types";
 import {
   Phone,
   Mail,
   Copy,
   Check,
-  User,
   Tag as TagIcon,
   DollarSign,
   StickyNote,
   Plus,
   X,
+  Megaphone,
+  ShieldBan,
+  Plane,
+  SlidersHorizontal,
+  ExternalLink,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -55,34 +64,65 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const [savingTags, setSavingTags] = useState(false);
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomField[]>([]);
+  const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [savingFieldId, setSavingFieldId] = useState<string | null>(null);
+  const [bookings, setBookings] = useState<TravelBooking[]>([]);
+  const [optedOut, setOptedOut] = useState<boolean>(Boolean(contact?.opted_out));
+  const [savingOptOut, setSavingOptOut] = useState(false);
+
+  useEffect(() => {
+    setOptedOut(Boolean(contact?.opted_out));
+  }, [contact?.id, contact?.opted_out]);
 
   const fetchContactData = useCallback(async () => {
     if (!contact) return;
 
     const supabase = createClient();
 
-    // Fetch deals, notes, and tags in parallel
-    const [dealsRes, notesRes, tagsRes, allTagsRes] = await Promise.all([
-      supabase
-        .from("deals")
-        .select("*, stage:pipeline_stages(*)")
-        .eq("contact_id", contact.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("contact_notes")
-        .select("*")
-        .eq("contact_id", contact.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("contact_tags")
-        .select("id, tag_id, tags(*)")
-        .eq("contact_id", contact.id),
-      supabase.from("tags").select("*").order("name"),
-    ]);
+    // Fetch deals, notes, tags, custom fields/values, and travel bookings in parallel
+    const [dealsRes, notesRes, tagsRes, allTagsRes, fieldsRes, valuesRes, bookingsRes] =
+      await Promise.all([
+        supabase
+          .from("deals")
+          .select("*, stage:pipeline_stages(*)")
+          .eq("contact_id", contact.id)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("contact_notes")
+          .select("*")
+          .eq("contact_id", contact.id)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("contact_tags")
+          .select("id, tag_id, tags(*)")
+          .eq("contact_id", contact.id),
+        supabase.from("tags").select("*").order("name"),
+        supabase.from("custom_fields").select("*").order("field_name"),
+        supabase
+          .from("contact_custom_values")
+          .select("custom_field_id, value")
+          .eq("contact_id", contact.id),
+        supabase
+          .from("travel_bookings")
+          .select("id, booking_ref, booking_type, status, payment_status, origin, destination, total_amount, currency, pnr")
+          .eq("contact_id", contact.id)
+          .order("created_at", { ascending: false })
+          .limit(5),
+      ]);
 
     if (dealsRes.data) setDeals(dealsRes.data);
     if (notesRes.data) setNotes(notesRes.data);
     if (allTagsRes.data) setAllTags(allTagsRes.data as Tag[]);
+    if (fieldsRes.data) setCustomFields(fieldsRes.data as CustomField[]);
+    if (valuesRes.data) {
+      const valMap: Record<string, string> = {};
+      for (const row of valuesRes.data as Array<{ custom_field_id: string; value: string | null }>) {
+        if (row.value != null) valMap[row.custom_field_id] = row.value;
+      }
+      setCustomValues(valMap);
+    }
+    if (bookingsRes.data) setBookings(bookingsRes.data as TravelBooking[]);
     if (tagsRes.data) {
       const mapped = tagsRes.data
         .filter((ct: Record<string, unknown>) => ct.tags)
@@ -161,6 +201,55 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
     setAddingNote(false);
   }, [contact, newNote, accountId]);
 
+  const handleToggleOptOut = useCallback(async (nextOptOut: boolean) => {
+    if (!contact || savingOptOut) return;
+    setSavingOptOut(true);
+    try {
+      const { error } = await createClient()
+        .from("contacts")
+        .update({
+          opted_out: nextOptOut,
+          opted_out_at: nextOptOut ? new Date().toISOString() : null,
+          marketing_opt_in: !nextOptOut,
+        })
+        .eq("id", contact.id);
+      if (error) throw error;
+      setOptedOut(nextOptOut);
+      toast.success(
+        nextOptOut ? tSidebar("optedOutEnabled") : tSidebar("optedOutDisabled"),
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update opt-out");
+    } finally {
+      setSavingOptOut(false);
+    }
+  }, [contact, savingOptOut, tSidebar]);
+
+  const handleSaveCustomField = useCallback(async (fieldId: string) => {
+    if (!contact || !accountId) return;
+    setSavingFieldId(fieldId);
+    try {
+      const value = customValues[fieldId] ?? "";
+      const { error } = await createClient()
+        .from("contact_custom_values")
+        .upsert(
+          {
+            contact_id: contact.id,
+            custom_field_id: fieldId,
+            account_id: accountId,
+            value,
+          },
+          { onConflict: "contact_id,custom_field_id" },
+        );
+      if (error) throw error;
+      toast.success(tSidebar("customFieldSaved"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save field");
+    } finally {
+      setSavingFieldId(null);
+    }
+  }, [contact, accountId, customValues, tSidebar]);
+
   if (!contact) {
     return (
       <div className="flex h-full w-70 items-center justify-center border-l border-border bg-card">
@@ -219,6 +308,68 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
               <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground">
                 <Mail className="h-4 w-4 text-muted-foreground" />
                 <span className="truncate">{contact.email}</span>
+              </div>
+            )}
+
+            {/* Marketing Opt-out compliance */}
+            <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <ShieldBan className="h-3.5 w-3.5 text-rose-400" />
+                {tSidebar("marketingOptOutLabel")}
+              </span>
+              <Switch
+                checked={optedOut}
+                disabled={!canManageContactTags || savingOptOut}
+                onCheckedChange={(v) => void handleToggleOptOut(v)}
+              />
+            </div>
+
+            {/* CTWA Ad attribution */}
+            {(contact.ctwa_clid || contact.ctwa_headline || contact.ctwa_source_id) && (
+              <div className="rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2 text-xs">
+                <div className="flex items-center gap-1.5 font-medium text-fuchsia-300">
+                  <Megaphone className="h-3.5 w-3.5" />
+                  <span>{tSidebar("ctwaAdSource")}</span>
+                </div>
+                {contact.ctwa_headline && (
+                  <p className="mt-1 text-foreground">{contact.ctwa_headline}</p>
+                )}
+                {contact.ctwa_source_id && (
+                  <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                    Ad ID: {contact.ctwa_source_id}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* AI Sales Qualification & Lead Score */}
+            {((contact.lead_score ?? 0) > 0 ||
+              (contact.lead_stage && contact.lead_stage !== "new") ||
+              Object.keys(contact.qualification_data ?? {}).length > 0) && (
+              <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2 font-medium text-primary">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {tSidebar("aiLeadTitle")}
+                  </span>
+                  <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase">
+                    {contact.lead_stage ?? "qualifying"} · {contact.lead_score ?? 0}
+                  </span>
+                </div>
+                {Object.keys(contact.qualification_data ?? {}).length > 0 && (
+                  <div className="mt-1.5 space-y-1 border-t border-primary/15 pt-1.5">
+                    {Object.entries(contact.qualification_data ?? {}).map(([k, v]) => (
+                      <div key={k} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="capitalize text-muted-foreground">
+                          {k.replace(/_/g, " ")}
+                        </span>
+                        <span className="truncate font-medium text-foreground">
+                          {String(v)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -307,6 +458,99 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
               )}
             </div>
           </div>
+
+          {/* Divider */}
+          <div className="my-4 border-t border-border" />
+
+          {/* Travel Bookings */}
+          <div>
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <Plane className="h-3 w-3" />
+                {tSidebar("travelBookings")}
+              </div>
+              <Link
+                href="/travel"
+                className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+              >
+                {tSidebar("openTravelDesk")}
+                <ExternalLink className="h-2.5 w-2.5" />
+              </Link>
+            </div>
+            <div className="mt-2 space-y-2">
+              {bookings.length === 0 ? (
+                <p className="px-1 text-xs text-muted-foreground">{tSidebar("noTravelBookings")}</p>
+              ) : (
+                bookings.map((bk) => (
+                  <div key={bk.id} className="rounded-lg bg-muted px-3 py-2 text-xs">
+                    <div className="flex items-center justify-between font-medium text-foreground">
+                      <span className="font-mono">{bk.booking_ref}</span>
+                      <span>
+                        {bk.currency} {Number(bk.total_amount).toLocaleString()}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {bk.origin && bk.destination
+                        ? `${bk.origin} → ${bk.destination}`
+                        : bk.destination || bk.booking_type}{' '}
+                      · {bk.status} ({bk.payment_status})
+                    </p>
+                    {bk.pnr && (
+                      <p className="mt-0.5 font-mono text-[10px] text-emerald-400">
+                        PNR: {bk.pnr}
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {customFields.length > 0 && (
+            <>
+              <div className="my-4 border-t border-border" />
+              <div>
+                <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  <SlidersHorizontal className="h-3 w-3" />
+                  {tSidebar("customFields")}
+                </div>
+                <div className="mt-2 space-y-2">
+                  {customFields.map((field) => (
+                    <div key={field.id} className="space-y-1">
+                      <label className="text-[11px] text-muted-foreground">
+                        {field.field_name}
+                      </label>
+                      <div className="flex gap-1">
+                        <Input
+                          value={customValues[field.id] ?? ""}
+                          onChange={(e) =>
+                            setCustomValues((prev) => ({
+                              ...prev,
+                              [field.id]: e.target.value,
+                            }))
+                          }
+                          disabled={!canManageContactTags}
+                          className="h-7 bg-muted text-xs"
+                        />
+                        {canManageContactTags && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-[11px]"
+                            disabled={savingFieldId === field.id}
+                            onClick={() => void handleSaveCustomField(field.id)}
+                          >
+                            <Check className="h-3 w-3" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Divider */}
           <div className="my-4 border-t border-border" />

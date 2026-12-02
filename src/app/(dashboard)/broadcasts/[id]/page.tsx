@@ -35,6 +35,8 @@ import {
   Trash2,
   PlayCircle,
   RotateCcw,
+  Repeat,
+  CalendarClock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -362,15 +364,78 @@ export default function BroadcastDetailPage() {
                 {tStatus(status.label)}
               </span>
             </div>
-            <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               <span>{t('template', { name: broadcast.template_name })}</span>
               <span>-</span>
               <span>
                 {t('createdAt', { date: new Date(broadcast.created_at).toLocaleDateString() })}
               </span>
+              {broadcast.scheduled_at && (
+                <span className="inline-flex items-center gap-1 text-xs text-primary">
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  {new Date(broadcast.scheduled_at).toLocaleString()}
+                </span>
+              )}
             </div>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {broadcast.status !== 'draft' && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-border text-foreground"
+                  />
+                }
+              >
+                <Repeat className="mr-1.5 h-3.5 w-3.5 text-primary" />
+                {t('retargetButton')}
+                <ChevronDown className="ml-1.5 h-3.5 w-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() =>
+                    router.push(
+                      `/broadcasts/new?retarget_broadcast=${broadcastId}&segment=delivered_not_replied`,
+                    )
+                  }
+                >
+                  {t('retargetDeliveredNotReplied')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    router.push(
+                      `/broadcasts/new?retarget_broadcast=${broadcastId}&segment=not_read`,
+                    )
+                  }
+                >
+                  {t('retargetNotRead')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    router.push(
+                      `/broadcasts/new?retarget_broadcast=${broadcastId}&segment=read`,
+                    )
+                  }
+                >
+                  {t('retargetRead')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    router.push(
+                      `/broadcasts/new?retarget_broadcast=${broadcastId}&segment=failed`,
+                    )
+                  }
+                >
+                  {t('retargetFailed')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
         {/* Delete — inline-confirm pattern matches the pipeline-settings
             "Delete Pipeline" flow. Mid-send broadcasts can't be deleted
@@ -414,6 +479,7 @@ export default function BroadcastDetailPage() {
             {t('delete')}
           </Button>
         )}
+        </div>
       </div>
 
       {/* Resume / retry (issue #472). Only rendered when there is

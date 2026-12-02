@@ -2,10 +2,18 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { countAudience } from '@/lib/broadcast-audience';
+import {
+  countAudience,
+  type AudienceConfig,
+  type AudienceType,
+  type CustomFieldFilter,
+  type CustomFieldOperator,
+  type RetargetSegment,
+} from '@/lib/broadcast-audience';
 import { parseBroadcastCsv } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import {
   Users,
@@ -17,24 +25,15 @@ import {
   ArrowRight,
   ArrowLeft,
   X,
+  Repeat,
+  ShieldBan,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
-type CustomFieldOperator = 'is' | 'is_not' | 'contains';
-
-interface CustomFieldFilter {
-  fieldId: string;
-  operator: CustomFieldOperator;
-  value: string;
-}
-
-interface AudienceConfig {
-  type: AudienceType;
-  tagIds?: string[];
-  customField?: CustomFieldFilter;
-  csvContacts?: { phone: string; name?: string }[];
-  excludeTagIds?: string[];
+interface BroadcastSummaryOption {
+  id: string;
+  name: string;
+  sent_count: number;
 }
 
 interface Step2Props {
@@ -88,9 +87,16 @@ export function Step2SelectAudience({
       description: t('selectAudience.csvDesc'),
       icon: Upload,
     },
+    {
+      type: 'retarget',
+      label: t('selectAudience.method.retarget'),
+      description: t('selectAudience.retargetDesc'),
+      icon: Repeat,
+    },
   ], [t]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
+  const [pastBroadcasts, setPastBroadcasts] = useState<BroadcastSummaryOption[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
   const [loadingFields, setLoadingFields] = useState(false);
   const [estimatedCount, setEstimatedCount] = useState<number | null>(null);
@@ -113,8 +119,17 @@ export function Step2SelectAudience({
       setLoadingTags(true);
       try {
         const supabase = createClient();
-        const { data } = await supabase.from('tags').select('*').order('name');
-        setTags(data ?? []);
+        const [{ data: tagRows }, { data: bcRows }] = await Promise.all([
+          supabase.from('tags').select('*').order('name'),
+          supabase
+            .from('broadcasts')
+            .select('id, name, sent_count')
+            .in('status', ['sent', 'sending', 'failed'])
+            .order('created_at', { ascending: false })
+            .limit(30),
+        ]);
+        setTags(tagRows ?? []);
+        setPastBroadcasts((bcRows as BroadcastSummaryOption[] | null) ?? []);
       } finally {
         setLoadingTags(false);
       }
@@ -238,7 +253,8 @@ export function Step2SelectAudience({
       audience.customField.value.length > 0) ||
     (audience.type === 'csv' &&
       audience.csvContacts &&
-      audience.csvContacts.length > 0);
+      audience.csvContacts.length > 0) ||
+    (audience.type === 'retarget' && Boolean(audience.retarget?.broadcastId));
 
   return (
     <div className="space-y-6">
@@ -269,6 +285,13 @@ export function Step2SelectAudience({
                       : undefined,
                   csvContacts:
                     option.type === 'csv' ? audience.csvContacts : undefined,
+                  retarget:
+                    option.type === 'retarget'
+                      ? audience.retarget ?? {
+                          broadcastId: pastBroadcasts[0]?.id ?? '',
+                          segment: 'delivered_not_replied',
+                        }
+                      : undefined,
                 })
               }
               className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-all ${
@@ -426,6 +449,62 @@ export function Step2SelectAudience({
         </div>
       )}
 
+      {/* Retarget previous campaign UI */}
+      {audience.type === 'retarget' && (
+        <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs text-muted-foreground">
+                {t('selectAudience.retargetCampaignLabel')}
+              </label>
+              <select
+                value={audience.retarget?.broadcastId ?? ''}
+                onChange={(e) =>
+                  onUpdate({
+                    ...audience,
+                    retarget: {
+                      broadcastId: e.target.value,
+                      segment: audience.retarget?.segment ?? 'delivered_not_replied',
+                    },
+                  })
+                }
+                className="w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground"
+              >
+                <option value="">{t('selectAudience.retargetSelectCampaign')}</option>
+                {pastBroadcasts.map((bc) => (
+                  <option key={bc.id} value={bc.id}>
+                    {bc.name} ({bc.sent_count})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs text-muted-foreground">
+                {t('selectAudience.retargetSegmentLabel')}
+              </label>
+              <select
+                value={audience.retarget?.segment ?? 'delivered_not_replied'}
+                onChange={(e) =>
+                  onUpdate({
+                    ...audience,
+                    retarget: {
+                      broadcastId: audience.retarget?.broadcastId ?? '',
+                      segment: e.target.value as RetargetSegment,
+                    },
+                  })
+                }
+                className="w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground"
+              >
+                <option value="delivered_not_replied">{t('selectAudience.segmentDeliveredNotReplied')}</option>
+                <option value="not_read">{t('selectAudience.segmentNotRead')}</option>
+                <option value="read">{t('selectAudience.segmentRead')}</option>
+                <option value="failed">{t('selectAudience.segmentFailed')}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Exclude list — applies regardless of audience type */}
       <div className="rounded-xl border border-border bg-card/50 p-4">
         <div className="mb-3 flex items-center gap-2">
@@ -460,6 +539,52 @@ export function Step2SelectAudience({
             })}
           </div>
         )}
+      </div>
+
+      {/* Compliance: Opt-out suppression & frequency capping */}
+      <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldBan className="h-4 w-4 text-emerald-400" />
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                {t('selectAudience.skipOptedOutTitle')}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t('selectAudience.skipOptedOutDesc')}
+              </p>
+            </div>
+          </div>
+          <Switch
+            checked={audience.skipOptedOut !== false}
+            onCheckedChange={(checked) =>
+              onUpdate({ ...audience, skipOptedOut: checked })
+            }
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <div>
+            <p className="text-sm font-medium text-foreground">
+              {t('selectAudience.frequencyCapTitle')}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {t('selectAudience.frequencyCapDesc')}
+            </p>
+          </div>
+          <select
+            value={String(audience.skipRecentHours ?? 0)}
+            onChange={(e) =>
+              onUpdate({ ...audience, skipRecentHours: Number(e.target.value) || 0 })
+            }
+            className="rounded-md border border-border bg-muted px-3 py-1.5 text-xs text-foreground"
+          >
+            <option value="0">{t('selectAudience.freqCapNone')}</option>
+            <option value="24">{t('selectAudience.freqCap24h')}</option>
+            <option value="72">{t('selectAudience.freqCap72h')}</option>
+            <option value="168">{t('selectAudience.freqCap7d')}</option>
+          </select>
+        </div>
       </div>
 
       {/* Audience Summary */}

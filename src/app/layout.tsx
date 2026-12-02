@@ -30,15 +30,23 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const metadata: Metadata = {
   title: {
-    default: "wacrm",
-    template: "%s — wacrm",
+    default: "FLYONGO CRM",
+    template: "%s — FLYONGO",
   },
   robots: {
     index: false,
     follow: false,
   },
+  manifest: "/site.webmanifest",
   icons: {
-    icon: [{ url: "/icon" }],
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" },
+      { url: "/favicon.ico" },
+      { url: "/icon" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+    other: [{ rel: "mask-icon", url: "/safari-pinned-tab.svg", color: "#290DAD" }],
   },
   formatDetection: {
     email: false,
@@ -48,7 +56,10 @@ const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#020617",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FBF3E5" },
+    { media: "(prefers-color-scheme: dark)", color: "#151126" },
+  ],
   colorScheme: "dark light",
 };
 

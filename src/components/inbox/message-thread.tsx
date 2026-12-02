@@ -27,7 +27,10 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
+  Megaphone,
 } from "lucide-react";
+import { canSendMessages } from "@/lib/auth/roles";
+import { WhatsAppCallBanner, WhatsAppCallButton } from "./whatsapp-call-controls";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
@@ -192,7 +195,8 @@ export function MessageThread({
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
 
-  const { user } = useAuth();
+  const { user, accountId, accountRole } = useAuth();
+  const canCall = accountRole ? canSendMessages(accountRole) : false;
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1048,9 +1052,28 @@ export function MessageThread({
             <Clock className="h-3 w-3" />
             {sessionInfo.remaining}
           </Badge>
+          {(conversation.ctwa_headline || contact.ctwa_headline || contact.ctwa_clid) && (
+            <Badge
+              variant="outline"
+              className="hidden gap-1 border-fuchsia-500/40 bg-fuchsia-500/10 text-[10px] text-fuchsia-300 md:inline-flex"
+              title={conversation.ctwa_headline || contact.ctwa_headline || "Click-to-WhatsApp Ad Lead"}
+            >
+              <Megaphone className="h-3 w-3" />
+              <span className="max-w-28 truncate">
+                {conversation.ctwa_headline || contact.ctwa_headline || "Meta Ad"}
+              </span>
+            </Badge>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
+          <WhatsAppCallButton
+            conversationId={conversation.id}
+            contactId={contact.id}
+            contactPhone={contact.phone}
+            contactName={displayName}
+            canCall={canCall}
+          />
           {/* Contact-panel toggle — desktop only. The contact sidebar
               eats a chunk of horizontal width that crowds the thread on
               smaller laptops; this lets agents reclaim it when they just
@@ -1191,6 +1214,14 @@ export function MessageThread({
           </DropdownMenu>
         </div>
       </div>
+
+      {accountId && (
+        <WhatsAppCallBanner
+          accountId={accountId}
+          conversationId={conversation.id}
+          canCall={canCall}
+        />
+      )}
 
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">

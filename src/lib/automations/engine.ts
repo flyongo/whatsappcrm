@@ -50,6 +50,12 @@ export interface AutomationContext {
   agent_id?: string
   /** Button / list-row id the customer tapped, for interactive_reply. */
   interactive_reply_id?: string
+  /** Optional WhatsApp Calling API / CTWA ad metadata for newer triggers. */
+  call_id?: string
+  from_number?: string
+  ctwa_clid?: string
+  ctwa_source_id?: string
+  ctwa_headline?: string
 }
 
 export interface DispatchInput {

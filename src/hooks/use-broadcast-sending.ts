@@ -51,6 +51,16 @@ interface BroadcastPayload {
    * falls back to the template's stored URL only when this is empty.
    */
   headerMediaUrl?: string;
+  /** Optional ISO timestamp to schedule the broadcast instead of sending immediately. */
+  scheduledAt?: string | null;
+  /** Throttling & frequency cap controls persisted on `broadcasts.send_settings`. */
+  sendSettings?: {
+    throttle_ms?: number;
+    skip_recent_hours?: number;
+    skip_opted_out?: boolean;
+  };
+  /** Dispatch send via background server endpoint (default true). */
+  serverDispatch?: boolean;
 }
 
 export type BroadcastSendInterruption = 'lease_lost' | 'lease_error';
@@ -330,6 +340,17 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
       // ── Step 2: Create broadcast row ──────────────────────────────
       setProgress(10);
+      const isScheduled = Boolean(payload.scheduledAt);
+      const headerType = payload.template.header_type;
+      const isMediaHeader =
+        headerType === 'image' ||
+        headerType === 'video' ||
+        headerType === 'document';
+      const resolvedMediaHeaderUrl =
+        isMediaHeader && payload.headerMediaUrl?.trim()
+          ? payload.headerMediaUrl.trim()
+          : payload.template.header_media_url || null;
+
       const { data: broadcast, error: broadcastError } = await supabase
         .from('broadcasts')
         .insert({
@@ -339,13 +360,25 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           template_name: payload.template.name,
           template_language: payload.template.language ?? 'en_US',
           template_variables: payload.variables,
+          media_header_url: resolvedMediaHeaderUrl,
+          send_settings: payload.sendSettings ?? {
+            throttle_ms: 150,
+            skip_opted_out: payload.audience.skipOptedOut !== false,
+            skip_recent_hours: payload.audience.skipRecentHours ?? 0,
+          },
+          retarget_from_broadcast_id: payload.audience.retarget?.broadcastId ?? null,
+          retarget_segment: payload.audience.retarget?.segment ?? null,
+          scheduled_at: payload.scheduledAt ?? null,
           audience_filter: {
             type: payload.audience.type,
             tagIds: payload.audience.tagIds,
             customField: payload.audience.customField,
             excludeTagIds: payload.audience.excludeTagIds,
+            skipOptedOut: payload.audience.skipOptedOut !== false,
+            skipRecentHours: payload.audience.skipRecentHours,
+            retarget: payload.audience.retarget,
           },
-          status: 'sending',
+          status: isScheduled ? 'scheduled' : 'sending',
           total_recipients: contacts.length,
           sent_count: 0,
           delivered_count: 0,
@@ -392,6 +425,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         contact_id: contact.id,
         status: 'pending' as const,
         template_params: paramsByContact.get(contact.id) ?? [],
+        recipient_vars: {
+          ...(resolvedMediaHeaderUrl ? { headerMediaUrl: resolvedMediaHeaderUrl } : {}),
+          ...(contact.wa_user_id ? { waUserId: contact.wa_user_id } : {}),
+        },
       }));
 
       for (let i = 0; i < recipientRows.length; i += INSERT_BATCH_SIZE) {
@@ -422,6 +459,28 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         }
       }
 
+      // Scheduled broadcasts wait for `/api/broadcasts/cron`; immediate broadcasts
+      // hand off to server-side background delivery when enabled so closing
+      // the tab never stalls the campaign.
+      if (isScheduled) {
+        setProgress(100);
+        return { broadcastId: broadcast.id, interruption: null };
+      }
+
+      if (payload.serverDispatch !== false) {
+        setProgress(50);
+        const dispatchRes = await fetch('/api/whatsapp/broadcast/dispatch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ broadcast_id: broadcast.id }),
+        });
+        if (dispatchRes.ok) {
+          setProgress(100);
+          return { broadcastId: broadcast.id, interruption: null };
+        }
+        // If server dispatch returned 409 or unavailable, fall through to wizard pass.
+      }
+
       // ── Step 4: Fetch recipients back (joined contact) ────────────
       setProgress(30);
       let recipients: BroadcastRecipient[];
@@ -442,15 +501,6 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       let failedCount = 0;
       const totalRecipients = recipients.length;
 
-      // Media-header templates (image/video/document) require a media
-      // URL on every send. Collected in the personalize step and applied
-      // to all recipients; falls back to the template's stored URL on the
-      // server when omitted.
-      const headerType = payload.template.header_type;
-      const isMediaHeader =
-        headerType === 'image' ||
-        headerType === 'video' ||
-        headerType === 'document';
       const headerMediaUrl = payload.headerMediaUrl?.trim();
       const messageParams =
         isMediaHeader && headerMediaUrl ? { headerMediaUrl } : undefined;

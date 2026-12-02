@@ -17,7 +17,7 @@
     "linkInvalid": "Não foi possível entrar com esse link. Se estava confirmando seu e-mail, ele já pode estar verificado — basta entrar abaixo. Para redefinir a senha, peça um novo link e abra-o no mesmo navegador em que o solicitou."
   },
   "Sidebar": {
-    "title": "Modelo de CRM para WhatsApp",
+    "title": "FLYONGO CRM",
     "primaryNav": "Principal",
     "dashboard": "Painel",
     "inbox": "Caixa de entrada",
@@ -525,7 +525,19 @@
       "removeTag": "Remover {tag}",
       "tagUpdateFailed": "Não foi possível atualizar as tags do contato.",
       "noDeals": "Sem negócios",
-      "addNotePlaceholder": "Adicionar uma nota..."
+      "addNotePlaceholder": "Adicionar uma nota...",
+      "optedOutEnabled": "Contato removido de transmissões de marketing",
+      "optedOutDisabled": "Contato reinscrito em transmissões",
+      "customFieldSaved": "Campo personalizado salvo",
+      "marketingOptOutLabel": "Opt-out de Marketing (DND)",
+      "ctwaAdSource": "Lead de Anúncio Click-to-WhatsApp",
+      "travelBookings": "Reservas de Viagem",
+      "openTravelDesk": "Travel Desk",
+      "noTravelBookings": "Nenhuma reserva ainda",
+      "customFields": "Campos Personalizados",
+      "aiLeadTitle": "Qualificação Lead AI",
+      "aiLeadScore": "Pontuação",
+      "aiLeadStage": "Estágio"
     },
     "aiBanner": {
       "pausedTitle": "O assistente de IA está pausado aqui",
@@ -536,6 +548,25 @@
       "resumed": "IA retomada.",
       "updateError": "Não foi possível atualizar o assistente de IA.",
       "networkError": "Não foi possível conectar ao servidor."
+    },
+    "calling": {
+      "permissionSent": "Solicitação de permissão enviada ao cliente",
+      "webrtcUnsupported": "Seu navegador não suporta chamadas de áudio WebRTC",
+      "outboundInitiated": "Chamada WhatsApp tocando no telefone do cliente",
+      "callTooltip": "Chamada de Voz WhatsApp",
+      "dialogTitle": "Chamada WhatsApp — {name}",
+      "dialogDesc": "A Meta exige permissão do cliente antes de ligações ativas.",
+      "permissionLabel": "Permissão de Chamada",
+      "permissionExplain": "Se pendente ou expirada, envie primeiro um pedido de permissão. Quando concedida, inicie a chamada WebRTC.",
+      "requestPermissionButton": "Solicitar Permissão",
+      "startVoiceCall": "Iniciar Chamada",
+      "missingOfferSdp": "SDP offer da chamada ausente",
+      "callConnected": "Chamada de voz conectada",
+      "inCallLabel": "Chamada WhatsApp em andamento",
+      "incomingCallLabel": "Chamada recebida de {number}",
+      "answerButton": "Atender",
+      "rejectButton": "Recusar",
+      "hangUpButton": "Encerrar"
     }
   },
   "Contacts": {
@@ -961,7 +992,12 @@
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
       "unknownError": "Erro desconhecido",
-      "unknownContact": "Desconhecido"
+      "unknownContact": "Desconhecido",
+      "retargetButton": "Retargeting",
+      "retargetDeliveredNotReplied": "Retarget: Entregue sem resposta",
+      "retargetNotRead": "Retarget: Não lido",
+      "retargetRead": "Retarget: Lido",
+      "retargetFailed": "Retarget: Apenas falhos"
     },
     "new": {
       "title": "Novo disparo",
@@ -999,7 +1035,8 @@
           "all": "Todos os contatos",
           "tags": "Filtrar por tags",
           "customField": "Campo personalizado",
-          "csv": "Enviar CSV"
+          "csv": "Enviar CSV",
+          "retarget": "Retargeting"
         },
         "allDesc": "Enviar para todos os {count} contatos do seu banco de dados.",
         "allDescLoading": "Enviar para todos os contatos do seu banco de dados.",
@@ -1030,7 +1067,23 @@
         "audienceSummary": "Resumo do público",
         "calculating": "Calculando…",
         "estimatedRecipients": "destinatários estimados",
-        "selectTypeForEstimate": "Selecione um tipo de público para ver a estimativa."
+        "selectTypeForEstimate": "Selecione um tipo de público para ver a estimativa.",
+        "retargetDesc": "Reengaje contatos de uma campanha anterior por status de entrega ou resposta",
+        "retargetCampaignLabel": "Campanha de Origem",
+        "retargetSelectCampaign": "Selecione uma campanha...",
+        "retargetSegmentLabel": "Segmento",
+        "segmentDeliveredNotReplied": "Entregue sem resposta",
+        "segmentNotRead": "Enviado/Entregue não lido",
+        "segmentRead": "Aberto / Lido",
+        "segmentFailed": "Apenas falhos",
+        "skipOptedOutTitle": "Suprimir contatos Opt-out / STOP",
+        "skipOptedOutDesc": "Recomendado para proteger sua qualidade na Meta",
+        "frequencyCapTitle": "Limite de Frequência",
+        "frequencyCapDesc": "Ignorar contatos que receberam campanha nas últimas:",
+        "freqCapNone": "Sem limite",
+        "freqCap24h": "Últimas 24 horas",
+        "freqCap72h": "Últimas 72 horas",
+        "freqCap7d": "Últimos 7 dias"
       },
       "personalize": {
         "title": "Personalizar variáveis",
@@ -1091,7 +1144,16 @@
         "estimatedReach": "Alcance estimado",
         "language": "Idioma",
         "confirmTitle": "Confirmar disparo",
-        "confirmDesc": "Você está prestes a enviar este disparo para <b>{count, number}</b> {count, plural, =1 {contato} other {contatos}} usando o modelo <b>{template}</b>. Esta ação não pode ser desfeita."
+        "confirmDesc": "Você está prestes a enviar este disparo para <b>{count, number}</b> {count, plural, =1 {contato} other {contatos}} usando o modelo <b>{template}</b>. Esta ação não pode ser desfeita.",
+        "audienceRetarget": "Retargeting de Campanha",
+        "scheduleTimeLabel": "Agendar Data e Hora (opcional)",
+        "scheduleTimeHint": "Deixe em branco para enviar agora; defina para agendar via /api/broadcasts/cron",
+        "throttleLabel": "Cadência de Envio",
+        "throttleFast": "Rápido (150ms)",
+        "throttleBalanced": "Equilibrado (500ms)",
+        "throttleSafe": "Seguro Tier-1 (1500ms)",
+        "throttleHint": "Mantém os disparos dentro dos limites da Meta",
+        "scheduleButton": "Agendar Transmissão"
       }
     },
     "sending": {
@@ -1226,7 +1288,10 @@
         "booking_created": "Reserva de viagem criada",
         "booking_paid": "Pagamento de reserva recebido",
         "booking_ticketed": "Bilhete / PNR emitido",
-        "booking_payment_proof": "Comprovante de pagamento da reserva enviado"
+        "booking_payment_proof": "Comprovante de pagamento da reserva enviado",
+        "ctwa_ad_referral": "Lead de anúncio Click-to-WhatsApp",
+        "contact_opted_out": "Contato pediu STOP / descadastro",
+        "whatsapp_call_missed": "Chamada de voz WhatsApp perdida"
       },
       "trigger": "Gatilho",
       "triggerType": "Tipo de gatilho",
@@ -1742,7 +1807,7 @@
       "done": "Concluído",
       "dialogTitle": "Convidar um colega",
       "networkError": "Não foi possível conectar ao servidor. Tentar novamente?",
-      "fallbackAccountName": "nossa conta do wacrm",
+      "fallbackAccountName": "nossa conta do FLYONGO",
       "dialogDesc": "Gere um link de convite de uso único. Compartilhe pelo WhatsApp, Slack ou qualquer outro canal — não é preciso serviço de e-mail.",
       "roleLabel": "Função",
       "validForLabel": "Link válido por",
@@ -1759,7 +1824,7 @@
       "labelTooLong": "O rótulo deve ter no máximo {max} caracteres",
       "copied": "Link do convite copiado",
       "clipboardBlocked": "Área de transferência bloqueada — copie o link manualmente",
-      "whatsappMessage": "Entre em {accountName} no wacrm usando este link (válido por {expiresInDays, plural, =1 {# dia} other {# dias}}): {url}",
+      "whatsappMessage": "Entre em {accountName} no FLYONGO usando este link (válido por {expiresInDays, plural, =1 {# dia} other {# dias}}): {url}",
       "createFailed": "Falha ao criar o convite"
     },
     "tagsAndFields": {
@@ -1880,8 +1945,8 @@
       "saveResubmit": "Salvar e reenviar",
       "submitApproval": "Enviar para aprovação",
       "deleteDialogTitle": "Excluir modelo?",
-      "deleteMetaDesc": "\"{name}\" será excluído da Meta e do wacrm. Disparos ativos que usam este modelo começarão a falhar no próximo envio. Não é possível desfazer.",
-      "deleteLocalDesc": "\"{name}\" será excluído do wacrm. Ele nunca foi enviado à Meta, então não há limpeza remota necessária.",
+      "deleteMetaDesc": "\"{name}\" será excluído da Meta e do FLYONGO. Disparos ativos que usam este modelo começarão a falhar no próximo envio. Não é possível desfazer.",
+      "deleteLocalDesc": "\"{name}\" será excluído do FLYONGO. Ele nunca foi enviado à Meta, então não há limpeza remota necessária.",
       "deleting": "Excluindo…",
       "delete": "Excluir",
       "toastLoadFailed": "Falha ao carregar os modelos",
@@ -1933,7 +1998,7 @@
       "notConnected": "Não conectado",
       "connectedDesc": "Seu token de acesso autentica com a Meta. Veja o status de registro abaixo para saber se os webhooks estão realmente conectados.",
       "notConnectedDesc": "Configure abaixo suas credenciais da API da Meta para conectar sua conta do WhatsApp Business.",
-      "registered": "Registrado — a Meta entregará eventos ao wacrm",
+      "registered": "Registrado — a Meta entregará eventos ao FLYONGO",
       "notRegistered": "Não registrado — a Meta não entregará eventos",
       "verifyWithMeta": "Verificar com a Meta",
       "subscribedSince": "Inscrito desde {date}. Clique em Verificar com a Meta se os eventos pararem de chegar.",
@@ -1958,7 +2023,7 @@
       "twoStepPin": "PIN de verificação em duas etapas",
       "optional": "(opcional)",
       "pinPlaceholder": "PIN de 6 dígitos do Gerenciador do WhatsApp da Meta",
-      "pinHint": "Necessário apenas para receber mensagens em um número de produção. Defina-o em Meta Business Manager → Contas do WhatsApp → Números de telefone → Verificação em duas etapas e cole-o aqui para que o wacrm possa inscrever o número — caso contrário, a Meta encaminha os eventos recebidos para o último app que reivindicou o número (o sintoma que afeta segundos números em um WABA compartilhado). Números de teste da Meta não têm PIN e já vêm registrados — deixe em branco para eles. Deixar em branco também mantém um registro existente intacto.",
+      "pinHint": "Necessário apenas para receber mensagens em um número de produção. Defina-o em Meta Business Manager → Contas do WhatsApp → Números de telefone → Verificação em duas etapas e cole-o aqui para que o FLYONGO possa inscrever o número — caso contrário, a Meta encaminha os eventos recebidos para o último app que reivindicou o número (o sintoma que afeta segundos números em um WABA compartilhado). Números de teste da Meta não têm PIN e já vêm registrados — deixe em branco para eles. Deixar em branco também mantém um registro existente intacto.",
       "webhookTitle": "Configuração do webhook",
       "webhookDesc": "Use esta URL como callback do webhook no painel do app da Meta.",
       "webhookUrl": "URL de callback do webhook",
@@ -2026,7 +2091,17 @@
       "phoneNumberIdNotNumeric": "O Phone Number ID deve conter apenas dígitos. Copie o id numérico em Meta → WhatsApp → Configuração da API, não o número de telefone em si.",
       "wabaIdNotNumeric": "O ID da conta do WhatsApp Business deve conter apenas dígitos. Copie-o em Meta → WhatsApp → Configuração da API.",
       "wabaSubscribed": "A conta do WhatsApp Business está inscrita neste app — os webhooks de entrada podem ser entregues.",
-      "wabaNotSubscribed": "A conta do WhatsApp Business não está inscrita neste app, então a Meta não entregará webhooks de entrada. Informe novamente o token de acesso e salve de novo para inscrevê-la."
+      "wabaNotSubscribed": "A conta do WhatsApp Business não está inscrita neste app, então a Meta não entregará webhooks de entrada. Informe novamente o token de acesso e salve de novo para inscrevê-la.",
+      "callingSaved": "Configurações de chamadas WhatsApp atualizadas",
+      "callingTitle": "API de Chamadas WhatsApp Business (v25.0)",
+      "callingDesc": "Ative chamadas de voz WebRTC, visibilidade do ícone e horário comercial (IST).",
+      "callingLoading": "Carregando configurações da Meta...",
+      "callingEnableLabel": "Ativar API de Chamadas WhatsApp",
+      "callingIconLabel": "Exibir ícone de chamada no chat",
+      "callingHoursLabel": "Aplicar horário comercial (Seg–Sáb, IST)",
+      "callingOpenTime": "Abertura (HHMM, ex.: 0930)",
+      "callingCloseTime": "Fechamento (HHMM, ex.: 2030)",
+      "callingSave": "Salvar chamadas"
     },
     "sections": {
       "overview": "Visão geral",
@@ -2116,6 +2191,10 @@
         "dark": "escuro"
       },
       "themes": {
+        "flyongo": {
+          "name": "FLYONGO Índigo & Coral",
+          "tagline": "Índigo real exclusivo da FLYONGO combinado com detalhes em coral."
+        },
         "violet": {
           "name": "Violeta",
           "tagline": "O padrão — transmite confiança com um toque descontraído."
@@ -2233,7 +2312,7 @@
     },
     "aiConfig": {
       "title": "Configuração do agente",
-      "description": "Use sua própria chave da OpenAI, Anthropic ou de uma API compatível com OpenAI. O wacrm acessa o provedor diretamente com sua chave — sem cobrança de IA por usuário, e seus dados continuam sob seu controle. Essa configuração é usada nas respostas redigidas por IA na caixa de entrada, no bot de resposta automática e na Área de testes.",
+      "description": "Use sua própria chave da OpenAI, Anthropic ou de uma API compatível com OpenAI. O FLYONGO acessa o provedor diretamente com sua chave — sem cobrança de IA por usuário, e seus dados continuam sob seu controle. Essa configuração é usada nas respostas redigidas por IA na caixa de entrada, no bot de resposta automática e na Área de testes.",
       "adminOnlyConfig": "Somente administradores e proprietários podem alterar a configuração de IA.",
       "loadFailed": "Falha ao carregar a configuração de IA",
       "providerAndKey": "Provedor e chave",
@@ -2336,7 +2415,7 @@
     "titleJoin": "Criar conta e entrar na equipe",
     "title": "Criar conta",
     "descJoin": "Confirme seu e-mail e depois aceite o convite para entrar na sua equipe.",
-    "desc": "Comece a usar o Modelo de CRM para WhatsApp",
+    "desc": "Comece com o FLYONGO WhatsApp CRM",
     "fullNameLabel": "Nome completo",
     "fullNamePlaceholder": "João Silva",
     "emailLabel": "E-mail",
@@ -2467,7 +2546,8 @@
       "byModel": "Por modelo",
       "modelCalls": "{tokens} tok · {count, plural, =1 {# chamada} other {# chamadas}}",
       "partialWindow": "Exibindo uma janela parcial — o uso é alto o suficiente para que apenas os registros mais recentes sejam resumidos aqui."
-    }
+    },
+    "tabSalesAgents": "Agentes AI de Vendas"
   },
   "Interactive": {
     "replyButtons": "Botões de resposta",
@@ -2492,7 +2572,10 @@
     "rowDescriptionPlaceholder": "Descrição (opcional)",
     "addRow": "Adicionar linha",
     "addSection": "Adicionar seção",
-    "defaultListButton": "Menu"
+    "defaultListButton": "Menu",
+    "ctaUrl": "Link CTA",
+    "ctaDisplayText": "Texto do botão",
+    "ctaTargetUrl": "URL de destino"
   },
   "DashboardShell": {
     "loading": "Carregando..."
@@ -2528,7 +2611,7 @@
     "lastMessage": " Última mensagem do cliente: “{message}”"
   },
   "Metadata": {
-    "description": "Modelo de CRM para WhatsApp que você pode hospedar por conta própria."
+    "description": "FLYONGO Travel & WhatsApp CRM — Todas as suas viagens em um só lugar."
   },
   "Currency": {
     "USD": "Dólar americano",
@@ -3040,7 +3123,7 @@
       "wabaIdDigits": "O WhatsApp Business Account ID deve conter apenas dígitos — copie-o de Meta → WhatsApp → API Setup.",
       "pinDigits": "O PIN deve ter exatamente 6 dígitos.",
       "validateFailed": "Falha ao validar a configuração",
-      "numberLinkedElsewhere": "Este número do WhatsApp já está vinculado a outra conta nesta instância. Cada número de telefone só pode ser conectado a um usuário do wacrm.",
+      "numberLinkedElsewhere": "Este número do WhatsApp já está vinculado a outra conta nesta instância. Cada número de telefone só pode ser conectado a um usuário do FLYONGO.",
       "encryptFailed": "Falha ao criptografar o token. Verifique se a ENCRYPTION_KEY é uma string hexadecimal válida de 64 caracteres nas suas variáveis de ambiente.",
       "updateFailed": "Falha ao atualizar a configuração",
       "saveFailed": "Falha ao salvar a configuração",
@@ -3297,6 +3380,68 @@
     "negotiationModeLabel": "Modo de origem da negociação",
     "negModeLowestAll": "Menor tarifa líquida entre Travelogy + todas as APIs Net ativas",
     "negModeTravelogyOnly": "Apenas API Net da Travelogy",
-    "negModeDiscountQuote": "Margem mínima sobre tarifa cotada"
+    "negModeDiscountQuote": "Margem mínima sobre tarifa cotada",
+    "schedulerSaved": "Lembretes automáticos salvos",
+    "schedulerRan": "Enviados {quotes} lembretes de cotação, {departures} pré-embarque e {csat} CSAT",
+    "tabAutoReminders": "Lembretes Auto",
+    "schedulerDescription": "Automatize recuperação de cotações, lembretes de check-in T-24h e pedidos de avaliação pós-viagem.",
+    "runRemindersNow": "Executar Pendentes Agora",
+    "schedQuoteTitle": "Follow-up de Cotação",
+    "schedQuoteDesc": "Lembra reservas não pagas após as horas configuradas.",
+    "schedDelayHours": "Disparar Após (Horas)",
+    "schedIncludeNegNudge": "Incluir oferta de tarifa líquida em voos",
+    "schedPreTitle": "Alerta Pré-Embarque / Check-in",
+    "schedPreDesc": "Envia PNR e dicas de web check-in antes da viagem.",
+    "schedHoursBefore": "Horas Antes da Viagem",
+    "schedCsatTitle": "CSAT e Avaliação Pós-Viagem",
+    "schedCsatDesc": "Solicita nota (1–5) e avaliação no Google após retorno.",
+    "schedHoursAfter": "Horas Após o Retorno",
+    "schedGoogleReviewUrl": "Link de Avaliação Google (opcional)"
+  },
+  "SalesAgents": {
+    "title": "Agentes AI Autônomos de Vendas e Concierge",
+    "subtitle": "Configure agentes AI multilíngues estilo Jio Haptik / Interakt para qualificar leads, cotar voos e passeios e sincronizar com CRM.",
+    "newAgent": "Novo Agente de Vendas",
+    "editAgent": "Editar Agente de Vendas",
+    "templatesHeading": "Modelos Rápidos por Setor",
+    "useTemplate": "Usar Modelo",
+    "loadError": "Falha ao carregar agentes AI",
+    "empty": "Nenhum agente AI de vendas configurado ainda.",
+    "defaultBadge": "Padrão",
+    "setDefault": "Definir Padrão",
+    "edit": "Editar",
+    "fieldName": "Nome do Agente",
+    "fieldRole": "Tipo de Função",
+    "fieldTone": "Tom da Conversa",
+    "fieldThreshold": "Limite Lead Quente (10-100)",
+    "fieldGoal": "Objetivo e Instruções de Fechamento",
+    "fieldQualFields": "Dados para Coletar (separados por vírgula)",
+    "fieldTools": "Ferramentas ao Vivo Ativadas",
+    "fieldAutoSync": "Sincronizar Leads Quentes com CRM / Sheets / n8n",
+    "fieldAutoDeal": "Criar Negócio Automático ao Reservar",
+    "fieldDefault": "Agente Padrão para Novos Chats",
+    "nameRequired": "Nome do agente é obrigatório",
+    "saveError": "Não foi possível salvar agente",
+    "created": "Agente AI de vendas criado",
+    "updated": "Agente AI de vendas atualizado",
+    "deleted": "Agente AI de vendas excluído",
+    "save": "Salvar Agente"
+  },
+  "ConnectorsHub": {
+    "title": "Conectores Universais CRM, Busca RAG e Open Source",
+    "subtitle": "Conecte HubSpot, Zoho CRM, Google Sheets, n8n/Zapier/Make, Shopify/WooCommerce, Meta CAPI, busca web RAG e modelos LLM de fallback.",
+    "loadError": "Falha ao carregar conectores",
+    "saveError": "Falha ao salvar conector",
+    "saved": "Conector salvo com criptografia",
+    "deleted": "Conector excluído",
+    "liveSearchTitle": "Teste de Busca Web RAG ao Vivo",
+    "liveSearchDesc": "Testa seu conector ativo de busca web com fallback DuckDuckGo.",
+    "testSearchBtn": "Buscar Web",
+    "connectedHeading": "Conectores Configurados",
+    "testConnection": "Testar Conexão",
+    "catalogHeading": "Diretório de Conectores Disponíveis",
+    "connectBtn": "Conectar",
+    "connectorName": "Nome de Exibição",
+    "saveConnector": "Salvar Conector Criptografado"
   }
 }
