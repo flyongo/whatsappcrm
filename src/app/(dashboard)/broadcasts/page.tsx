@@ -31,6 +31,7 @@ import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
+import { downloadCsv } from '@/lib/export/csv';
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -101,7 +102,6 @@ export default function BroadcastsPage() {
 
   function downloadOverviewCsv() {
     const header = ['Name', 'Kind', 'Template', 'Status', 'Total', 'Sent', 'Delivered', 'Read', 'Replied', 'Failed', 'Clicks', 'Created At'];
-    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = filteredBroadcasts.map((b) => [
       b.name,
       b.campaign_kind ?? 'broadcast',
@@ -116,14 +116,9 @@ export default function BroadcastsPage() {
       b.clicks_count ?? 0,
       b.created_at,
     ]);
-    const csv = [header, ...rows].map((r) => r.map(escape).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `campaigns-overview-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`campaigns-overview-${new Date().toISOString().slice(0, 10)}.csv`, header, rows, {
+      emptyMessage: 'No campaigns match your current filter',
+    });
   }
 
   // Used to kick off polling only while something is actively sending.

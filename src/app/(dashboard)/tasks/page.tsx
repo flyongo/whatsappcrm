@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Calendar, CheckCircle2, Loader2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -24,6 +24,8 @@ export default function TasksPage() {
   const [assignedTo, setAssignedTo] = useState('')
   const [contactId, setContactId] = useState('')
 
+  const assignedInitRef = useRef(false)
+
   const loadTasks = useCallback(async () => {
     setLoading(true)
     try {
@@ -36,13 +38,16 @@ export default function TasksPage() {
       setTasks(data.tasks ?? [])
       setMembers(data.members ?? [])
       setContacts(data.contacts ?? [])
-      if (!assignedTo && data.currentUserId) setAssignedTo(data.currentUserId)
+      if (!assignedInitRef.current && data.currentUserId) {
+        assignedInitRef.current = true
+        setAssignedTo(data.currentUserId)
+      }
     } catch {
       toast.error('Network error loading tasks')
     } finally {
       setLoading(false)
     }
-  }, [scope, statusFilter, assignedTo])
+  }, [scope, statusFilter])
 
   useEffect(() => {
     void loadTasks()

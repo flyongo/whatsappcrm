@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { downloadCsv } from '@/lib/export/csv'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -221,7 +222,8 @@ export default function CommercePage() {
 
   function exportOrdersCsv() {
     const header = ['Order Number', 'Customer', 'Phone', 'Total INR', 'Payment Method', 'Payment Status', 'Order Status', 'Fulfillment', 'Pincode', 'City', 'Created At']
-    const rows = orders.map((o) => [
+    const source = filteredOrders.length > 0 ? filteredOrders : orders
+    const rows = source.map((o) => [
       o.order_number,
       o.shipping_name || o.contact?.name || '',
       o.shipping_phone || o.contact?.phone || '',
@@ -234,16 +236,9 @@ export default function CommercePage() {
       o.shipping_city || '',
       o.created_at,
     ])
-    const csv = [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `whatsapp-orders-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadCsv(`whatsapp-orders-${new Date().toISOString().slice(0, 10)}.csv`, header, rows, {
+      emptyMessage: 'No orders to export',
+    })
   }
 
   const totalGmv = orders

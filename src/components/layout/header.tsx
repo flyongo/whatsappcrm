@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ModeToggle } from "@/components/layout/mode-toggle";
 import { AiAssistantDrawer } from "@/components/layout/ai-assistant-drawer";
+import { CommandPalette } from "@/components/layout/command-palette";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
@@ -110,6 +111,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
+        <CommandPalette />
         <select
           aria-label="Agent availability"
           value={availability}

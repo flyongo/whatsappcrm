@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
+import { downloadCsv } from '@/lib/export/csv';
 import type { Contact, Tag, ContactTag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -385,6 +386,35 @@ export default function ContactsPage() {
               {t('customFieldsBtn')}
             </Button>
           )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              const target =
+                selected.size > 0
+                  ? contacts.filter((c) => selected.has(c.id))
+                  : contacts;
+              const headers = ['Name', 'Phone', 'Email', 'Company', 'Lead Stage', 'Opted Out', 'Created At'];
+              const rows = target.map((c) => [
+                c.name ?? '',
+                c.phone ?? '',
+                c.email ?? '',
+                c.company ?? '',
+                c.lead_stage ?? '',
+                c.opted_out ? 'Yes' : 'No',
+                c.created_at ?? '',
+              ]);
+              downloadCsv(
+                `contacts-${new Date().toISOString().slice(0, 10)}.csv`,
+                headers,
+                rows,
+                { emptyMessage: 'No contacts to export' },
+              );
+            }}
+            className="border-border text-muted-foreground hover:bg-muted"
+          >
+            Export CSV
+          </Button>
           <GatedButton
             variant="outline"
             canAct={canEdit}

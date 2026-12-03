@@ -24,8 +24,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { GitBranch, Plus, ChevronDown, Settings } from "lucide-react";
+import { GitBranch, Plus, ChevronDown, Settings, Download } from "lucide-react";
 import { toast } from "sonner";
+import { downloadCsv } from "@/lib/export/csv";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -83,18 +84,23 @@ export default function PipelinesPage() {
       .order("created_at");
     if (error) {
       console.error("Failed to load pipelines:", error.message);
+      toast.error(t("toastFailedLoadPipelines"));
       return [];
     }
     return data ?? [];
-  }, [supabase]);
+  }, [supabase, t]);
 
   const loadStages = useCallback(
     async (pipelineId: string) => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("pipeline_stages")
         .select("*")
         .eq("pipeline_id", pipelineId)
         .order("position");
+      if (error) {
+        toast.error(error.message || "Failed to load pipeline stages");
+        return [];
+      }
       return data ?? [];
     },
     [supabase],
@@ -102,11 +108,15 @@ export default function PipelinesPage() {
 
   const loadDeals = useCallback(
     async (pipelineId: string) => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("deals")
         .select("*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)")
         .eq("pipeline_id", pipelineId)
         .order("created_at", { ascending: false });
+      if (error) {
+        toast.error(error.message || "Failed to load deals");
+        return [];
+      }
       return (data ?? []) as Deal[];
     },
     [supabase],
@@ -369,7 +379,33 @@ export default function PipelinesPage() {
           </DropdownMenu>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={deals.length === 0}
+            onClick={() => {
+              const stageMap = new Map(stages.map((s) => [s.id, s.name]));
+              downloadCsv(
+                `deals-${selectedPipeline?.name || 'pipeline'}-${new Date().toISOString().slice(0, 10)}.csv`,
+                ['Title', 'Stage', 'Value', 'Contact', 'Phone', 'Assignee', 'Expected Close', 'Created At'],
+                deals.map((d) => [
+                  d.title,
+                  stageMap.get(d.stage_id) ?? d.stage_id,
+                  d.value ?? 0,
+                  d.contact?.name ?? '',
+                  d.contact?.phone ?? '',
+                  d.assignee?.full_name ?? '',
+                  d.expected_close_date ?? '',
+                  d.created_at,
+                ]),
+              );
+            }}
+            className="border-border bg-card text-foreground hover:bg-muted"
+          >
+            <Download className="mr-1 h-4 w-4" />
+            Export CSV
+          </Button>
           <GatedButton
             variant="outline"
             canAct={canEditSettings}

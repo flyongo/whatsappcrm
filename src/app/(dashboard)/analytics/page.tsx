@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { downloadCsv } from '@/lib/export/csv';
 import {
   BarChart3,
   Download,
@@ -144,14 +145,9 @@ export default function AnalyticsPage() {
       t.closedConversations,
       t.assignedConversations,
     ]);
-    const csv = [header, ...rows].map((r) => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `flyongo-analytics-${days}d.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`flyongo-analytics-${days}d.csv`, header, rows, {
+      emptyMessage: 'No analytics timeline rows to export',
+    });
   }
 
   const maxMsgs = Math.max(

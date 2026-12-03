@@ -52,7 +52,12 @@ export default function AgentsPage() {
         {t('description')}
       </p>
 
-      {decided && (
+      {!decided ? (
+        <div className="mt-6 space-y-4 animate-pulse">
+          <div className="h-9 w-full max-w-md rounded-lg bg-muted" />
+          <div className="h-64 rounded-xl border border-border bg-card" />
+        </div>
+      ) : (
         <Tabs
           value={tab}
           onValueChange={(v) => setTab(v as Tab)}

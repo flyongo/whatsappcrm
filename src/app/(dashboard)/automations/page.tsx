@@ -91,47 +91,62 @@ export default function AutomationsPage() {
     setAutomations((prev) =>
       prev?.map((x) => (x.id === a.id ? { ...x, is_active: next } : x)) ?? prev,
     )
-    const res = await fetch(`/api/automations/${a.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ is_active: next }),
-    })
-    if (!res.ok) {
-      // Roll back on error.
+    try {
+      const res = await fetch(`/api/automations/${a.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ is_active: next }),
+      })
+      if (!res.ok) {
+        setAutomations((prev) =>
+          prev?.map((x) => (x.id === a.id ? { ...x, is_active: !next } : x)) ?? prev,
+        )
+        const body = await res.json().catch(() => ({}))
+        toast.error(body?.error ?? t("toasts.updateError"))
+        return
+      }
+      toast.success(next ? t("toasts.activated") : t("toasts.paused"))
+    } catch {
       setAutomations((prev) =>
         prev?.map((x) => (x.id === a.id ? { ...x, is_active: !next } : x)) ?? prev,
       )
-      const body = await res.json().catch(() => ({}))
-      toast.error(body?.error ?? t("toasts.updateError"))
-      return
+      toast.error(t("toasts.updateError"))
     }
-    toast.success(next ? t("toasts.activated") : t("toasts.paused"))
   }
 
   async function duplicate(a: Automation) {
-    const res = await fetch(`/api/automations/${a.id}/duplicate`, { method: "POST" })
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}))
-      toast.error(body?.error ?? t("toasts.duplicateError"))
-      return
+    try {
+      const res = await fetch(`/api/automations/${a.id}/duplicate`, { method: "POST" })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        toast.error(body?.error ?? t("toasts.duplicateError"))
+        return
+      }
+      toast.success(t("toasts.duplicated"))
+      load()
+    } catch {
+      toast.error(t("toasts.duplicateError"))
     }
-    toast.success(t("toasts.duplicated"))
-    load()
   }
 
   async function confirmDelete() {
     if (!pendingDelete) return
     setDeleting(true)
-    const res = await fetch(`/api/automations/${pendingDelete.id}`, { method: "DELETE" })
-    setDeleting(false)
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}))
-      toast.error(body?.error ?? t("toasts.deleteError"))
-      return
+    try {
+      const res = await fetch(`/api/automations/${pendingDelete.id}`, { method: "DELETE" })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        toast.error(body?.error ?? t("toasts.deleteError"))
+        return
+      }
+      toast.success(t("toasts.deleted"))
+      setPendingDelete(null)
+      load()
+    } catch {
+      toast.error(t("toasts.deleteError"))
+    } finally {
+      setDeleting(false)
     }
-    toast.success(t("toasts.deleted"))
-    setPendingDelete(null)
-    load()
   }
 
   async function startFromTemplate(slug: TemplateSlug) {
@@ -142,7 +157,7 @@ export default function AutomationsPage() {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2">
         <p className="text-sm text-red-400">{error}</p>
-        <Button variant="outline" onClick={() => window.location.reload()}>
+        <Button variant="outline" onClick={() => { setError(null); load() }}>
           {t("retry")}
         </Button>
       </div>

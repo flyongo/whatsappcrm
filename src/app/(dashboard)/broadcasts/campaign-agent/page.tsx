@@ -117,6 +117,8 @@ export default function CampaignAgentPage() {
       if (data.suggestedFollowup) setFollowupMessage(data.suggestedFollowup);
       toast.success('Campaign Agent prepared your plan');
       setStep(2);
+    } catch {
+      toast.error('Network error while planning campaign');
     } finally {
       setPlanning(false);
     }
@@ -125,6 +127,18 @@ export default function CampaignAgentPage() {
   async function handleLaunch() {
     if (!templateName) {
       toast.error('Select an approved WhatsApp template first');
+      return;
+    }
+    if (audienceMode === 'segment' && !segmentId) {
+      toast.error('Please select a saved segment');
+      return;
+    }
+    if (audienceMode === 'list' && !listId) {
+      toast.error('Please select a contact list');
+      return;
+    }
+    if (audienceMode === 'tag' && selectedTagIds.length === 0) {
+      toast.error('Please select at least one tag');
       return;
     }
     setLaunching(true);
@@ -150,13 +164,15 @@ export default function CampaignAgentPage() {
           scheduledAt: scheduledAt || null,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(data.error ?? 'Failed to launch AI Campaign');
         return;
       }
       toast.success('AI Campaign Agent launched!');
       router.push(`/broadcasts/${data.broadcast.id}`);
+    } catch {
+      toast.error('Network error while launching AI Campaign');
     } finally {
       setLaunching(false);
     }
@@ -294,8 +310,8 @@ export default function CampaignAgentPage() {
                     <option value="">No approved templates found</option>
                   ) : (
                     templates.map((t) => (
-                      <option key={t.name} value={t.name}>
-                        {t.name} ({t.category})
+                      <option key={`${t.name}::${t.language || 'en_US'}`} value={t.name}>
+                        {t.name} ({t.category}{t.language ? ` · ${t.language}` : ''})
                       </option>
                     ))
                   )}
@@ -310,8 +326,8 @@ export default function CampaignAgentPage() {
                 >
                   <option value="">None (Single Template)</option>
                   {templates.map((t) => (
-                    <option key={t.name} value={t.name}>
-                      {t.name} ({t.category})
+                    <option key={`${t.name}::${t.language || 'en_US'}`} value={t.name}>
+                      {t.name} ({t.category}{t.language ? ` · ${t.language}` : ''})
                     </option>
                   ))}
                 </select>

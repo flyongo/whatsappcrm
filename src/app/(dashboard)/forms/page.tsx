@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Download, FileSpreadsheet, ListOrdered, Pencil, Plus, Smartphone, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { downloadCsv } from '@/lib/export/csv'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -183,21 +184,14 @@ export default function FormsAndListsPage() {
   function exportSubmissionsCsv() {
     if (!viewingSubsFor) return
     const rows = submissions.map((s) => [
-      s.contact?.name || '',
+      s.contact?.name || 'Guest',
       s.contact?.phone || '',
       s.submitted_at,
       JSON.stringify(s.responses),
     ])
-    const csv = [['Contact', 'Phone', 'Submitted At', 'Responses JSON'], ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
-      .join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${viewingSubsFor.name.toLowerCase().replace(/\s+/g, '-')}-submissions.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadCsv(`${viewingSubsFor.name}-submissions.csv`, ['Contact', 'Phone', 'Submitted At', 'Responses JSON'], rows, {
+      emptyMessage: 'No form submissions to export',
+    })
   }
 
   return (

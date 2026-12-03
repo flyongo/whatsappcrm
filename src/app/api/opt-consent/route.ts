@@ -59,7 +59,7 @@ export async function GET(request: Request) {
         ev.source,
       ])
       const escape = (v: string) => `"${String(v).replace(/"/g, '""')}"`
-      const csv = [header, ...rows].map((r) => r.map(escape).join(',')).join('\n')
+      const csv = `\uFEFF${[header, ...rows].map((r) => r.map(escape).join(',')).join('\n')}`
       return new NextResponse(csv, {
         status: 200,
         headers: {

@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { downloadCsv } from '@/lib/export/csv'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -290,11 +291,34 @@ export default function MetaChannelsPage() {
 
       {tab === 'leads' && (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Meta Lead Ads Instant Form Submissions</CardTitle>
-            <CardDescription>
-              Real-time leads captured from Facebook &amp; Instagram Instant Forms (`leadgen` webhook).
-            </CardDescription>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">Meta Lead Ads Instant Form Submissions</CardTitle>
+              <CardDescription>
+                Real-time leads captured from Facebook &amp; Instagram Instant Forms (`leadgen` webhook).
+              </CardDescription>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={leads.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  `meta-lead-ads-${new Date().toISOString().slice(0, 10)}.csv`,
+                  ['Full Name', 'Phone', 'Email', 'Form ID', 'Ad ID', 'Captured At'],
+                  leads.map((l) => [
+                    l.full_name ?? '',
+                    l.phone ?? '',
+                    l.email ?? '',
+                    l.form_id ?? '',
+                    l.ad_id ?? '',
+                    l.created_at,
+                  ]),
+                )
+              }
+            >
+              Export Leads CSV
+            </Button>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             {leads.length === 0 ? (
