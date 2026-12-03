@@ -165,7 +165,7 @@ export function AiConfig() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!accountId || loadedAccountIdRef.current === accountId) return;
@@ -232,7 +232,7 @@ export function AiConfig() {
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (activateEverywhere = false) => {
     if (!model.trim()) {
       toast.error(t('missingModel'));
       return;
@@ -247,15 +247,24 @@ export function AiConfig() {
     }
     setSaving(true);
     try {
+      const payload = buildBody();
+      if (activateEverywhere) {
+        payload.is_active = true;
+        payload.auto_reply_enabled = true;
+      }
       const res = await fetch('/api/ai/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildBody()),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (res.ok) {
         invalidateAiAccountStatus();
-        toast.success(t('saveSuccess'));
+        toast.success(
+          activateEverywhere
+            ? 'AI Key saved & activated across all CRM modules + Auto-Reply!'
+            : t('saveSuccess'),
+        );
         await fetchConfig();
       } else {
         toast.error(data.error ?? t('saveFailed'));
@@ -768,10 +777,17 @@ export function AiConfig() {
             <span />
           )}
 
-          <Button onClick={handleSave} disabled={disabled}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {t('save')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => void handleSave(false)} disabled={disabled}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {t('save')}
+            </Button>
+            <Button onClick={() => void handleSave(true)} disabled={disabled}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              <Sparkles className="mr-1.5 h-4 w-4" />
+              Save &amp; Activate Everywhere
+            </Button>
+          </div>
         </div>
       </div>
     </div>

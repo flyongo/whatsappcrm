@@ -149,6 +149,34 @@ export async function POST(request: Request) {
       }
     }
 
+    if (!apiKey) {
+      const { data: poolRows } = await supabase
+        .from('crm_connectors')
+        .select('provider, config, secrets_encrypted')
+        .eq('account_id', accountId)
+        .eq('category', 'llm_fallback')
+        .eq('is_active', true)
+      for (const row of poolRows ?? []) {
+        if (!row.secrets_encrypted) continue
+        const mapped: AiProvider =
+          row.provider === 'openai' || row.provider === 'anthropic' || row.provider === 'gemini'
+            ? row.provider
+            : 'openai_compatible'
+        if (mapped !== provider) continue
+        try {
+          const parsed = JSON.parse(decrypt(row.secrets_encrypted as string)) as { api_key?: string }
+          if (parsed.api_key) {
+            apiKey = parsed.api_key
+            const cfgObj = (row.config ?? {}) as { base_url?: string }
+            if (!baseUrl && cfgObj.base_url) baseUrl = cfgObj.base_url
+            break
+          }
+        } catch {
+          // skip invalid secret
+        }
+      }
+    }
+
     const liveModels = apiKey
       ? await fetchLiveProviderModels({ provider, apiKey, baseUrl })
       : null

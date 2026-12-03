@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { generateReply } from './generate'
+import { generateBestEnsembleReply } from './ensemble'
 import { generateOpenAiCompatible } from './providers/openai-compatible'
 import { buildSystemPrompt, HANDOFF_SENTINEL, aiRequestTimeoutMs } from './defaults'
 import type { AiConfig, AiUsage, ChatMessage, GenerateResult } from './types'
@@ -195,9 +196,29 @@ async function generateReplyWithFallback(
   args: { config: AiConfig; systemPrompt: string; messages: ChatMessage[] },
 ): Promise<{ res: GenerateResult; provider: string; model: string }> {
   try {
-    const res = await generateReply(args)
-    return { res, provider: args.config.provider, model: args.config.model }
+    const ensemble = await generateBestEnsembleReply({
+      db,
+      accountId,
+      fallbackConfig: args.config,
+      systemPrompt: args.systemPrompt,
+      messages: args.messages,
+    })
+    return {
+      res: {
+        text: ensemble.text,
+        handoff: ensemble.handoff,
+        usage: ensemble.usage,
+      },
+      provider: ensemble.winner.provider,
+      model: ensemble.winner.model,
+    }
   } catch (primaryErr) {
+    try {
+      const res = await generateReply(args)
+      return { res, provider: args.config.provider, model: args.config.model }
+    } catch {
+      // Continue to legacy connector fallback loop below
+    }
     let fallbackRows: CrmConnectorRow[] = []
     try {
       const { data } = await db

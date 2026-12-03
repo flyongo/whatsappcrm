@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle } from 'lucide-react';
+import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle, FlaskConical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,6 +33,7 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
   const [pool, setPool] = useState<PoolConnector[]>([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
+  const [testingId, setTestingId] = useState<string | null>(null);
 
   const [presetId, setPresetId] = useState('amazon_bedrock');
   const [modelId, setModelId] = useState('amazon.ergo-1.0');
@@ -128,6 +129,21 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
     }
   }
 
+  async function testEntry(item: PoolConnector) {
+    setTestingId(item.id);
+    try {
+      const res = await fetch(`/api/connectors/${item.id}/test`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        toast.success(data.detail || `${item.name} is ready`);
+      } else {
+        toast.error(data.error || `Test failed for ${item.name}`);
+      }
+    } finally {
+      setTestingId(null);
+    }
+  }
+
   const activeCount = pool.filter((p) => p.is_active).length;
 
   return (
@@ -177,6 +193,21 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
                 </div>
                 {canEdit && (
                   <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-[11px]"
+                      disabled={testingId === item.id}
+                      onClick={() => void testEntry(item)}
+                    >
+                      {testingId === item.id ? (
+                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                      ) : (
+                        <FlaskConical className="mr-1 h-3 w-3" />
+                      )}
+                      Test
+                    </Button>
                     <Switch
                       checked={item.is_active}
                       onCheckedChange={(v) => void toggleActive(item, v)}
