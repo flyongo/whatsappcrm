@@ -17,6 +17,8 @@ import { ContactSidebar } from "@/components/inbox/contact-sidebar";
 import { toast } from "sonner";
 import { WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMobileShell } from "../dashboard-shell";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   applyMessageUpdate,
   applyRealtimeInsert,
@@ -107,7 +109,13 @@ function InboxPageInner() {
     return () => mq.removeEventListener?.("change", apply);
   }, []);
 
+  const [mobileContactOpen, setMobileContactOpen] = useState(false);
+
   const handleToggleContactPanel = useCallback(() => {
+    if (!panelFits) {
+      setMobileContactOpen((prev) => !prev);
+      return;
+    }
     setContactPanelOpen((prev) => {
       const next = !prev;
       try {
@@ -117,7 +125,7 @@ function InboxPageInner() {
       }
       return next;
     });
-  }, []);
+  }, [panelFits]);
 
   // Fire the deep-link auto-select exactly once per URL — subsequent
   // list refreshes (realtime, manual refetch) must not snap the user
@@ -580,15 +588,16 @@ function InboxPageInner() {
     [activeConversation]
   );
 
-  // On mobile (<lg) we show a SINGLE pane — either the list or the
-  // thread — rather than cramming both side-by-side. Selecting a
-  // conversation slides the thread in; the thread's back button pops
-  // it back to the list. On lg+ both panes render side-by-side as
-  // before, unchanged.
+  const { setHideMobileNav } = useMobileShell();
   const hasActiveConv = !!activeConversation;
 
+  useEffect(() => {
+    setHideMobileNav(hasActiveConv);
+    return () => setHideMobileNav(false);
+  }, [hasActiveConv, setHideMobileNav]);
+
   return (
-    <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden sm:-m-6">
+    <div className="-m-4 flex h-[calc(100%+2rem)] flex-col overflow-hidden sm:-m-6 sm:h-[calc(100%+3rem)]">
       {/* WhatsApp connection banner — in the flex column, not absolute,
           so it pushes the panels down instead of overlapping them. */}
       {whatsappConnected === false && (
@@ -602,12 +611,12 @@ function InboxPageInner() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Left panel: Conversation list.
-            Hidden on mobile when a conversation is selected so the
-            thread can occupy the full width. Always visible on lg+. */}
+            Hidden on phones (<md) when a conversation is selected so the
+            thread can occupy the full width. Always visible on md+ (tablets & desktop). */}
         <div
           className={cn(
-            "flex h-full min-w-0 flex-1 lg:flex-none",
-            hasActiveConv ? "hidden lg:flex" : "flex",
+            "flex h-full min-w-0 flex-1 md:flex-none",
+            hasActiveConv ? "hidden md:flex" : "flex",
           )}
         >
           <ConversationList
@@ -621,9 +630,8 @@ function InboxPageInner() {
         </div>
 
         {/* Center panel: Message thread.
-            Hidden on mobile when no conversation is selected so the
-            list can occupy the full width. Always visible on lg+
-            (shows its own empty-state if no thread is picked yet).
+            Hidden on phones (<md) when no conversation is selected so the
+            list can occupy the full width. Always visible on md+.
 
             `min-w-0` is load-bearing: without it, a single wide piece
             of content inside the thread (long quote preview, very
@@ -632,8 +640,8 @@ function InboxPageInner() {
             on the right. Issue #165. */}
         <div
           className={cn(
-            "flex h-full min-w-0 flex-1 lg:flex",
-            hasActiveConv ? "flex" : "hidden lg:flex",
+            "flex h-full min-w-0 flex-1 md:flex",
+            hasActiveConv ? "flex" : "hidden md:flex",
           )}
         >
           <MessageThread
@@ -649,21 +657,37 @@ function InboxPageInner() {
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}
-            contactPanelOpen={contactPanelOpen}
+            contactPanelOpen={panelFits ? contactPanelOpen : mobileContactOpen}
             onToggleContactPanel={handleToggleContactPanel}
           />
         </div>
 
-        {/* Right panel: Contact sidebar — desktop only, and only when the
-            agent hasn't collapsed it via the thread-header toggle (#258).
-            Below `lg` it isn't rendered at all (`panelFits`), so the
-            toggle — which is itself desktop-only — never affects it. */}
+        {/* Right panel: Contact sidebar — docked on lg+ when open, and
+            rendered inside a slide-over Sheet on mobile/tablet (<lg) so
+            tags, deals, notes, AI summary & whisper notes are 100%
+            accessible on every device. */}
         {contactPanelOpen && panelFits && (
           <div className="hidden lg:block">
             <ContactSidebar contact={activeContact} conversationId={activeConversation?.id ?? null} />
           </div>
         )}
       </div>
+
+      <Sheet
+        open={mobileContactOpen && !panelFits && !!activeConversation}
+        onOpenChange={setMobileContactOpen}
+      >
+        <SheetContent
+          side="right"
+          className="w-full max-w-sm gap-0 p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <SheetTitle className="sr-only">{activeContact?.name || "Contact Details"}</SheetTitle>
+          <ContactSidebar
+            contact={activeContact}
+            conversationId={activeConversation?.id ?? null}
+          />
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

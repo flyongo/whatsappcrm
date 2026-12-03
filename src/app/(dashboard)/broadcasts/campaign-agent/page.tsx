@@ -193,7 +193,7 @@ export default function CampaignAgentPage() {
       </div>
 
       {/* 4-Step Bar */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
           { num: 1, label: '1. Goal' },
           { num: 2, label: '2. Audience' },

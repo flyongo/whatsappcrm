@@ -162,7 +162,7 @@ export default function TasksPage() {
             My Tasks
           </Button>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {['all', 'todo', 'in_progress', 'completed'].map((st) => (
             <Button
               key={st}

@@ -275,7 +275,7 @@ export function ContactSidebar({ contact, conversationId = null }: ContactSideba
 
   if (!contact) {
     return (
-      <div className="flex h-full w-70 items-center justify-center border-l border-border bg-card">
+      <div className="flex h-full w-full items-center justify-center border-l border-border bg-card lg:w-70">
         <p className="text-sm text-muted-foreground">{tThread("selectConversation")}</p>
       </div>
     );
@@ -290,7 +290,7 @@ export function ContactSidebar({ contact, conversationId = null }: ContactSideba
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="flex h-full w-70 flex-col border-l border-border bg-card">
+    <div className="flex h-full w-full flex-col border-l border-border bg-card lg:w-70">
       <ScrollArea className="flex-1">
         <div className="p-4">
           {/* Contact Info */}

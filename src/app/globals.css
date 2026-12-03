@@ -261,14 +261,25 @@ html[data-theme="rose"] {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+  }
   body {
     @apply bg-background text-foreground;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
   }
   .recharts-cartesian-axis-tick-value {
     fill: var(--muted-foreground);
   }
-  html {
-    @apply font-sans;
+  /* Prevent iOS Safari auto-zoom on form controls < 16px on mobile screens */
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea,
+    select {
+      font-size: max(16px, 1em);
+    }
   }
 }
 

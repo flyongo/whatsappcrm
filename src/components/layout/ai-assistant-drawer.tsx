@@ -105,7 +105,14 @@ export function AiAssistantDrawer() {
       </Button>
 
       {open && (
-        <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-border bg-card shadow-2xl">
+        <>
+          <button
+            type="button"
+            aria-label="Close AI Copilot"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-40 bg-background/60 backdrop-blur-xs"
+          />
+          <div className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-md flex-col border-l border-border bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div className="flex items-center gap-2">
               <Bot className="size-5 text-primary" />
@@ -166,7 +173,7 @@ export function AiAssistantDrawer() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && void sendPrompt()}
                 placeholder="Ask anything or dictate..."
-                className="h-8 text-xs"
+                className="h-9 text-base md:h-8 md:text-xs"
               />
               <Button
                 type="button"
@@ -179,6 +186,7 @@ export function AiAssistantDrawer() {
             </div>
           </div>
         </div>
+        </>
       )}
     </>
   );

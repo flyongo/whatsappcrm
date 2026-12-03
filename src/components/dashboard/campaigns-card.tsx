@@ -89,7 +89,7 @@ export function CampaignsCard({ data }: { data: DashboardOverview | null }) {
                     })}
                   </span>
                 </div>
-                <dl className="mt-2 grid grid-cols-4 gap-0.5 overflow-hidden rounded-lg text-xs">
+                <dl className="mt-2 grid grid-cols-2 gap-0.5 overflow-hidden rounded-lg text-xs sm:grid-cols-4">
                   {[
                     { label: t('delivered'), value: format.number(b.delivered) },
                     { label: t('read'), value: percent(ratio(b.read, b.delivered)) },

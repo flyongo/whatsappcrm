@@ -635,8 +635,10 @@ export function ContactDetailView({
                             {note.note_text}
                           </p>
                           <button
+                            type="button"
                             onClick={() => deleteNote(note.id)}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-400 transition-all cursor-pointer shrink-0"
+                            aria-label="Delete note"
+                            className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-muted-foreground hover:text-red-400 transition-all cursor-pointer shrink-0 p-1"
                           >
                             <Trash2 className="size-3.5" />
                           </button>

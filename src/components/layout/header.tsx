@@ -35,6 +35,8 @@ const pageTitles: Record<string, string> = {
   "/channels": "channels",
   "/analytics": "analytics",
   "/automations": "automations",
+  "/flows": "sidebar:flows",
+  "/agents": "sidebar:aiAgents",
   "/settings": "settings",
 };
 
@@ -56,9 +58,13 @@ import { useTranslations } from "next-intl";
 
 export function Header({ onOpenSidebar }: HeaderProps) {
   const t = useTranslations("Header");
+  const tSidebar = useTranslations("Sidebar");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
   const titleKey = getPageTitleKey(pathname);
+  const resolvedTitle = titleKey.startsWith("sidebar:")
+    ? tSidebar(titleKey.slice("sidebar:".length))
+    : t(titleKey as string);
   const [availability, setAvailability] = useState<"online" | "away" | "offline">("online");
 
   useEffect(() => {
@@ -89,17 +95,17 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-6">
       <div className="flex min-w-0 items-center gap-2">
-        {/* Hamburger — mobile only. 44×44 hit target per Apple HIG. */}
+        {/* Hamburger — mobile/tablet only. 44×44 hit target per Apple HIG. */}
         <button
           type="button"
           onClick={onOpenSidebar}
           aria-label={t("openMenu")}
-          className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
         >
           <Menu className="h-5 w-5" />
         </button>
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {t(titleKey as string)}
+          {resolvedTitle}
         </h1>
       </div>
 
@@ -108,7 +114,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           aria-label="Agent availability"
           value={availability}
           onChange={(e) => void updateAvailability(e.target.value as "online" | "away" | "offline")}
-          className="hidden h-8 rounded-md border border-border bg-muted/60 px-2 text-xs font-medium text-foreground sm:inline-block"
+          className="h-8 max-w-[6.25rem] rounded-md border border-border bg-muted/60 px-1.5 text-xs font-medium text-foreground sm:max-w-none sm:px-2"
         >
           <option value="online">🟢 Online</option>
           <option value="away">🟡 Away</option>
