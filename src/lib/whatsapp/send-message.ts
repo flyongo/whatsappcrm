@@ -42,6 +42,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { sendMetaSocialMessage } from '@/lib/meta/omnichannel-send';
 import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
 import {
   mapTemplateCategoryToCreditCategory,
@@ -242,6 +243,76 @@ export async function sendMessageToConversation(
   }
 
   const contact = conversation.contact;
+  const convChannel = (conversation as { channel?: string; external_thread_id?: string | null }).channel || 'whatsapp';
+  const externalThreadId = (conversation as { external_thread_id?: string | null }).external_thread_id;
+
+  // Omnichannel Meta Messenger / Instagram direct DM outbound send
+  if (convChannel === 'messenger' || convChannel === 'instagram') {
+    const { data: metaChannel } = await db
+      .from('meta_channels')
+      .select('page_id, external_account_id, access_token_enc')
+      .eq('account_id', accountId)
+      .eq('channel', convChannel)
+      .eq('is_active', true)
+      .limit(1)
+      .maybeSingle();
+
+    if (!metaChannel?.access_token_enc) {
+      throw new SendMessageError(
+        'channel_not_configured',
+        `Connect your Meta ${convChannel} channel & token in Meta Channels Hub first.`,
+        400,
+      );
+    }
+    const recipientId =
+      externalThreadId ||
+      String(contact?.phone || '').replace(/^(messenger|instagram):/, '');
+    if (!recipientId) {
+      throw new SendMessageError('bad_request', `Missing ${convChannel} recipient ID`, 400);
+    }
+
+    const socialRes = await sendMetaSocialMessage({
+      channel: convChannel,
+      pageId: metaChannel.page_id || metaChannel.external_account_id,
+      accessToken: decrypt(metaChannel.access_token_enc),
+      recipientId,
+      text: contentText || '',
+      mediaUrl,
+    });
+
+    const { data: savedMsg, error: msgErr } = await db
+      .from('messages')
+      .insert({
+        conversation_id: conversationId,
+        sender_type: 'agent',
+        sender_id: senderId ?? null,
+        content_type: isMediaKind ? messageType : 'text',
+        content_text: contentText || null,
+        media_url: mediaUrl || null,
+        message_id: socialRes.messageId,
+        status: 'sent',
+      })
+      .select('id')
+      .single();
+
+    if (msgErr || !savedMsg) {
+      throw new SendMessageError('db_error', 'Message sent to Meta but failed to save locally', 500);
+    }
+
+    await db
+      .from('conversations')
+      .update({
+        last_message_text: contentText || `[${messageType}]`,
+        last_message_at: new Date().toISOString(),
+        last_replied_by: 'agent',
+      })
+      .eq('id', conversationId);
+
+    return {
+      messageId: savedMsg.id as string,
+      whatsappMessageId: socialRes.messageId,
+    };
+  }
 
   // A contact is addressable by phone number OR by business-scoped user
   // ID. Meta withholds the phone number for a customer who has adopted

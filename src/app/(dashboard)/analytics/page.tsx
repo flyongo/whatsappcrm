@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 
 interface TimelineDay {
   date: string;
@@ -71,12 +72,40 @@ interface AnalyticsPayload {
     openTasks: number;
     completedTasks: number;
   };
+  hourlyHeatmap?: number[][];
 }
 
 export default function AnalyticsPage() {
   const [days, setDays] = useState(14);
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [aiQuestion, setAiQuestion] = useState('');
+  const [aiAnswer, setAiAnswer] = useState<string | null>(null);
+  const [askingAi, setAskingAi] = useState(false);
+
+  async function askAnalyticsAi() {
+    if (!aiQuestion.trim() || !data) return;
+    setAskingAi(true);
+    try {
+      const res = await fetch('/api/analytics/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: aiQuestion,
+          metrics: {
+            broadcastSummary: data.broadcastSummary,
+            contactSummary: data.contactSummary,
+            commerceSummary: data.commerceSummary,
+            funnelSummary: data.funnelSummary,
+          },
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      setAiAnswer(d.answer || d.error || 'No answer returned.');
+    } finally {
+      setAskingAi(false);
+    }
+  }
 
   const load = useCallback(async (d = days) => {
     setLoading(true);
@@ -396,6 +425,69 @@ export default function AnalyticsPage() {
                     ))}
                   </tbody>
                 </table>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Wati CX Intelligence: AI Analytics Q&A + 7x24 Hourly Activity Heatmap */}
+          <Card className="border-primary/20 bg-primary/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Ask FlyOnGo Meta AI About Your Analytics</CardTitle>
+              <CardDescription>
+                Natural-language insights across WhatsApp, Instagram, Messenger, Commerce GMV, and Agent SLAs.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex gap-2">
+                <Input
+                  className="bg-background"
+                  placeholder="e.g. How are my broadcast reply rates and commerce GMV trending?"
+                  value={aiQuestion}
+                  onChange={(e) => setAiQuestion(e.target.value)}
+                />
+                <Button size="sm" onClick={askAnalyticsAi} disabled={askingAi}>
+                  {askingAi ? 'Analyzing…' : 'Ask AI'}
+                </Button>
+              </div>
+              {aiAnswer && (
+                <div className="rounded-md border border-border bg-card p-3 text-xs text-foreground">
+                  {aiAnswer}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {data.hourlyHeatmap && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Ticket Volume Heatmap (Day × Hour)</CardTitle>
+                <CardDescription>Peak customer messaging hours across all Meta channels</CardDescription>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <div className="min-w-[640px] space-y-1 text-[10px]">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, dIdx) => (
+                    <div key={day} className="flex items-center gap-1">
+                      <span className="w-8 text-muted-foreground">{day}</span>
+                      <div className="grid flex-1 grid-cols-24 gap-1">
+                        {(data.hourlyHeatmap?.[dIdx] ?? []).map((cnt, hr) => (
+                          <div
+                            key={hr}
+                            title={`${day} ${hr}:00 — ${cnt} messages`}
+                            className={`h-4 rounded-sm ${
+                              cnt === 0
+                                ? 'bg-muted/50'
+                                : cnt <= 2
+                                  ? 'bg-emerald-500/30'
+                                  : cnt <= 6
+                                    ? 'bg-emerald-500/60'
+                                    : 'bg-emerald-500'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </CardContent>
             </Card>
           )}

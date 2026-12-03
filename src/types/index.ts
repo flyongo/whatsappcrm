@@ -1019,7 +1019,7 @@ export interface ConversationCreditLog {
 // Interakt Ultra-Advanced Omnichannel & Commerce Suite (069)
 // ============================================================
 
-export type ChannelType = 'whatsapp' | 'instagram' | 'rcs' | 'sms';
+export type ChannelType = 'whatsapp' | 'instagram' | 'messenger' | 'webchat' | 'whatsapp_call' | 'rcs' | 'sms';
 export type AgentAvailabilityStatus = 'online' | 'away' | 'offline';
 
 export interface CommerceSettings {
@@ -1281,5 +1281,43 @@ export interface VoiceAiLog {
   callback_time: string | null;
   notes: string | null;
   whatsapp_summary_sent: boolean;
+  created_at: string;
+}
+
+// ============================================================
+// FlyOnGo Meta CRM Omnichannel & Lead Ads Suite (070)
+// ============================================================
+
+export interface MetaChannel {
+  id: string;
+  account_id: string;
+  channel: 'messenger' | 'instagram' | 'meta_lead_ads' | 'webchat';
+  display_name: string;
+  external_account_id: string;
+  page_id: string | null;
+  verify_token: string | null;
+  auto_welcome_enabled: boolean;
+  auto_welcome_text: string | null;
+  default_flow_id: string | null;
+  is_active: boolean;
+  config: Record<string, unknown>;
+  last_webhook_at: string | null;
+  created_at: string;
+}
+
+export interface MetaLeadSubmission {
+  id: string;
+  account_id: string;
+  contact_id: string | null;
+  leadgen_id: string;
+  form_id: string | null;
+  form_name: string | null;
+  page_id: string | null;
+  ad_id: string | null;
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  raw_fields: Record<string, unknown>;
+  auto_messaged: boolean;
   created_at: string;
 }

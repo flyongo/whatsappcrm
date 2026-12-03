@@ -84,8 +84,8 @@ export function ConversationList({
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
-  const [channelFilter, setChannelFilter] = useState<"all" | "whatsapp" | "instagram" | "rcs" | "sms">("all");
-  const [replyFilter, setReplyFilter] = useState<"all" | "unreplied" | "manual" | "bot">("all");
+  const [channelFilter, setChannelFilter] = useState<"all" | "whatsapp" | "instagram" | "messenger" | "webchat" | "whatsapp_call" | "rcs" | "sms">("all");
+  const [replyFilter, setReplyFilter] = useState<"all" | "unreplied" | "manual" | "bot" | "favorites">("all");
 
   // Keep the latest callback in a ref so the fetch effect below can
   // have a stable, empty-dep identity. Previously the fetch useCallback
@@ -201,6 +201,7 @@ export function ConversationList({
 
     if (replyFilter !== "all") {
       result = result.filter((c) => {
+        if (replyFilter === "favorites") return Boolean((c as Conversation & { is_favorite?: boolean }).is_favorite);
         const lastBy = (c as Conversation & { last_replied_by?: string }).last_replied_by || "none";
         if (replyFilter === "unreplied") return lastBy === "customer" || lastBy === "none";
         if (replyFilter === "manual") return lastBy === "agent";
@@ -267,6 +268,9 @@ export function ConversationList({
             <option value="all">All Channels</option>
             <option value="whatsapp">WhatsApp</option>
             <option value="instagram">Instagram</option>
+            <option value="messenger">Messenger</option>
+            <option value="webchat">WebChat</option>
+            <option value="whatsapp_call">WA Call</option>
             <option value="rcs">RCS</option>
             <option value="sms">SMS</option>
           </select>
@@ -280,6 +284,7 @@ export function ConversationList({
             <option value="unreplied">Unreplied</option>
             <option value="manual">Replied Manually</option>
             <option value="bot">Replied by Bot/AI</option>
+            <option value="favorites">⭐ Favorites</option>
           </select>
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">

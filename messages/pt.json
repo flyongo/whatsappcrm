@@ -17,7 +17,7 @@
     "linkInvalid": "Não foi possível entrar com esse link. Se estava confirmando seu e-mail, ele já pode estar verificado — basta entrar abaixo. Para redefinir a senha, peça um novo link e abra-o no mesmo navegador em que o solicitou."
   },
   "Sidebar": {
-    "title": "FLYONGO CRM",
+    "title": "FlyOnGo Meta CRM",
     "primaryNav": "Principal",
     "dashboard": "Painel",
     "inbox": "Caixa de entrada",
@@ -47,7 +47,8 @@
     "analytics": "Análises",
     "commerce": "Comércio",
     "forms": "Formulários e Listas",
-    "tasks": "Tarefas"
+    "tasks": "Tarefas",
+    "channels": "Canais Meta"
   },
   "Header": {
     "dashboard": "Painel",
@@ -70,7 +71,8 @@
     "analytics": "Análises",
     "commerce": "Comércio",
     "forms": "Formulários e Listas",
-    "tasks": "Tarefas"
+    "tasks": "Tarefas",
+    "channels": "Canais Meta"
   },
   "ModeToggle": {
     "switchMode": "Mudar para o modo {mode}"

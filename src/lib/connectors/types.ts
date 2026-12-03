@@ -14,6 +14,9 @@ export type CrmConnectorProvider =
   | 'pipedrive'
   | 'freshworks_crm'
   | 'freshdesk'
+  | 'bitrix24'
+  | 'kylas'
+  | 'superleap'
   | 'google_sheets'
   | 'airtable'
   | 'shopify'
@@ -21,6 +24,11 @@ export type CrmConnectorProvider =
   | 'opencart'
   | 'amazon_smartbiz'
   | 'yampi'
+  | 'yotpo'
+  | 'eber'
+  | 'aitrillion'
+  | 'swipe'
+  | 'socket'
   | 'payu'
   | 'cashfree'
   | 'zoho_books'
@@ -29,6 +37,8 @@ export type CrmConnectorProvider =
   | 'judgeme'
   | 'calendly'
   | 'facebook_lead_forms'
+  | 'google_ads_ctwa'
+  | 'tiktok_ads'
   | 'clevertap'
   | 'webengage'
   | 'moengage'
@@ -676,6 +686,87 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
     description: 'Connect Instagram Business DMs, story replies & Price-Please comments.',
     configFields: [{ key: 'ig_business_id', label: 'Instagram Account ID', placeholder: '178414...', required: true }],
     secretFields: [{ key: 'access_token', label: 'Instagram Graph Token', placeholder: 'IGAA...', required: true }],
+  },
+  // Wati + Meta Omnichannel Ecosystem
+  {
+    provider: 'bitrix24',
+    category: 'crm',
+    label: 'Bitrix24 CRM',
+    description: 'Sync Meta & WhatsApp leads, deals and pipelines with Bitrix24.',
+    configFields: [{ key: 'webhook_url', label: 'Bitrix24 REST Webhook', placeholder: 'https://company.bitrix24.in/rest/...', required: true }],
+    secretFields: [],
+  },
+  {
+    provider: 'kylas',
+    category: 'crm',
+    label: 'Kylas Sales CRM',
+    description: 'Indian SMB CRM sync for qualified Meta & WhatsApp leads.',
+    configFields: [{ key: 'base_url', label: 'API Host', placeholder: 'https://api.kylas.io/v1' }],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'kylas_...', required: true }],
+  },
+  {
+    provider: 'superleap',
+    category: 'crm',
+    label: 'Superleap AI CRM',
+    description: 'Sync conversational pipeline updates & tasks with Superleap.',
+    configFields: [{ key: 'workspace_id', label: 'Workspace ID', placeholder: 'sl_...' }],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'sl_key_...', required: true }],
+  },
+  {
+    provider: 'yotpo',
+    category: 'ecommerce',
+    label: 'Yotpo Reviews & Loyalty',
+    description: 'Request WhatsApp reviews & loyalty point redemptions via Yotpo.',
+    configFields: [{ key: 'app_key', label: 'App Key', placeholder: 'yotpo_app', required: true }],
+    secretFields: [{ key: 'secret_key', label: 'Secret Key', placeholder: 'yotpo_sec', required: true }],
+  },
+  {
+    provider: 'eber',
+    category: 'ecommerce',
+    label: 'Eber Loyalty',
+    description: 'Send loyalty tier rewards & cashback alerts on WhatsApp.',
+    configFields: [{ key: 'merchant_id', label: 'Merchant ID', placeholder: 'eb_...' }],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'eb_key_...', required: true }],
+  },
+  {
+    provider: 'aitrillion',
+    category: 'ecommerce',
+    label: 'aiTrillion Marketing',
+    description: 'Trigger abandoned cart, loyalty & review flows from aiTrillion.',
+    configFields: [{ key: 'site_id', label: 'Site ID', placeholder: 'ai_...' }],
+    secretFields: [{ key: 'api_key', label: 'API Key', placeholder: 'ait_...', required: true }],
+  },
+  {
+    provider: 'swipe',
+    category: 'ecommerce',
+    label: 'Swipe Billing & GST Invoices',
+    description: 'Send Swipe GST PDF invoices & UPI links automatically on WhatsApp.',
+    configFields: [{ key: 'gstin', label: 'Business GSTIN (optional)', placeholder: '27AAA...' }],
+    secretFields: [{ key: 'api_key', label: 'Swipe API Token', placeholder: 'sw_...', required: true }],
+  },
+  {
+    provider: 'socket',
+    category: 'automation',
+    label: 'MSG91 / Viasocket',
+    description: 'No-code workflow automation bridge for Indian SaaS & Meta events.',
+    configFields: [{ key: 'webhook_url', label: 'Viasocket Flow URL', placeholder: 'https://flow.sokt.io/func/...', required: true }],
+    secretFields: [],
+  },
+  {
+    provider: 'google_ads_ctwa',
+    category: 'ad_attribution',
+    label: 'Google Ads Click-to-WhatsApp',
+    description: 'Attribute & convert Google Search/YouTube Click-to-WhatsApp leads.',
+    configFields: [{ key: 'customer_id', label: 'Google Ads Customer ID', placeholder: '123-456-7890', required: true }],
+    secretFields: [{ key: 'conversion_token', label: 'Conversion Webhook Secret', placeholder: 'gads_...', required: true }],
+  },
+  {
+    provider: 'tiktok_ads',
+    category: 'ad_attribution',
+    label: 'TikTok Messaging Ads',
+    description: 'Capture Click-to-Messaging leads and fire server-side conversions.',
+    configFields: [{ key: 'advertiser_id', label: 'Advertiser ID', placeholder: '701234...', required: true }],
+    secretFields: [{ key: 'access_token', label: 'Access Token', placeholder: 'tt_...', required: true }],
   },
 ]
 

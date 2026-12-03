@@ -94,7 +94,12 @@ export async function GET(request: Request) {
         .limit(1000),
     ])
 
+    const hourlyHeatmap: number[][] = Array.from({ length: 7 }, () => Array(24).fill(0))
     for (const m of (msgs ?? []) as Array<{ sender_type: string; created_at: string }>) {
+      const dt = new Date(m.created_at)
+      if (!Number.isNaN(dt.getTime())) {
+        hourlyHeatmap[dt.getDay()][dt.getHours()] += 1
+      }
       const key = m.created_at.slice(0, 10)
       if (!buckets[key]) continue
       if (m.sender_type === 'customer') buckets[key].customerMessages += 1
@@ -243,6 +248,7 @@ export async function GET(request: Request) {
       },
       agentPerformance,
       funnelSummary,
+      hourlyHeatmap,
     })
   } catch (err) {
     return toErrorResponse(err)

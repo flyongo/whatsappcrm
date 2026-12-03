@@ -188,6 +188,8 @@ export async function testCrmConnectorConnection(
       case 'zapier':
       case 'pabbly':
       case 'rcs_business':
+      case 'bitrix24':
+      case 'socket':
       case 'custom_webhook': {
         const hook = String(cfg.webhook_url || '').trim()
         if (!hook || !isDeliverableUrl(hook)) {
@@ -305,7 +307,15 @@ export async function testCrmConnectorConnection(
       case 'facebook_lead_forms':
       case 'msg91_sms':
       case 'twilio_sms':
-      case 'instagram_graph': {
+      case 'instagram_graph':
+      case 'kylas':
+      case 'superleap':
+      case 'yotpo':
+      case 'eber':
+      case 'aitrillion':
+      case 'swipe':
+      case 'google_ads_ctwa':
+      case 'tiktok_ads': {
         const hasKey =
           Object.values(secrets).some((v) => typeof v === 'string' && v.trim().length > 0) ||
           Object.values(cfg).some((v) => typeof v === 'string' && v.trim().length > 0)

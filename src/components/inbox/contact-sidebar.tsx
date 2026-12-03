@@ -718,6 +718,39 @@ export function ContactSidebar({ contact, conversationId = null }: ContactSideba
                 )}
 
                 <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-[11px]"
+                    onClick={async () => {
+                      await fetch("/api/inbox/flags", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ conversation_id: conversationId, is_favorite: true }),
+                      });
+                      toast.success("Starred conversation");
+                    }}
+                  >
+                    ⭐ Star
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-[11px] text-destructive"
+                    onClick={async () => {
+                      await fetch("/api/inbox/flags", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ conversation_id: conversationId, is_blocked: true }),
+                      });
+                      toast.success("Chat marked blocked");
+                    }}
+                  >
+                    🚫 Block
+                  </Button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
                   <select
                     aria-label="Snooze conversation"
                     className="h-7 flex-1 rounded border border-border bg-muted px-2 text-[11px]"

@@ -715,6 +715,38 @@ export function MessageComposer({
                 <Zap className="mr-2 h-4 w-4" />
                 {t("quickReplies")}
               </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={async () => {
+                  if (!text.trim()) return;
+                  const res = await fetch("/api/inbox/translate", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ text, action: "rephrase_professional" }),
+                  });
+                  const d = await res.json().catch(() => ({}));
+                  if (d.result) setText(d.result);
+                  else toast.error(d.error || "Configure AI key first");
+                }}
+              >
+                <Sparkles className="mr-2 h-4 w-4" />
+                AI Rephrase Professional
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={async () => {
+                  if (!text.trim()) return;
+                  const res = await fetch("/api/inbox/translate", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ text, action: "translate", target_language: "Hindi" }),
+                  });
+                  const d = await res.json().catch(() => ({}));
+                  if (d.result) setText(d.result);
+                  else toast.error(d.error || "Configure AI key first");
+                }}
+              >
+                <Sparkles className="mr-2 h-4 w-4" />
+                Translate to Hindi
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
