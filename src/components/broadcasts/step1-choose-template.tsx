@@ -1,11 +1,25 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { useAuth } from '@/hooks/use-auth';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
-import { Loader2, FileText, ArrowRight } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import {
+  ArrowRight,
+  FileText,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { TemplateWhatsappPreview } from '@/components/settings/template-whatsapp-preview';
 
 const categoryColors: Record<string, string> = {
   Marketing: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
@@ -15,41 +29,92 @@ const categoryColors: Record<string, string> = {
 
 interface Step1Props {
   selectedTemplate: MessageTemplate | null;
+  initialTemplateId?: string | null;
   onSelect: (template: MessageTemplate) => void;
   onNext: () => void;
   onBack: () => void;
 }
 
-export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Props) {
+export function Step1ChooseTemplate({
+  selectedTemplate,
+  initialTemplateId,
+  onSelect,
+  onNext,
+  onBack,
+}: Step1Props) {
   const t = useTranslations('Broadcasts.wizard');
+  const { accountId } = useAuth();
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [draftCount, setDraftCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<
+    'ALL' | 'Marketing' | 'Utility' | 'Authentication'
+  >('ALL');
+
+  const fetchTemplates = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const supabase = createClient();
+      let q = supabase
+        .from('message_templates')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (accountId) q = q.eq('account_id', accountId);
+
+      const { data, error: fetchError } = await q;
+      if (fetchError) throw fetchError;
+
+      const all = (data ?? []) as MessageTemplate[];
+      const approved = all.filter((tpl) => tpl.status === 'APPROVED');
+      const drafts = all.filter((tpl) => !tpl.status || tpl.status === 'DRAFT');
+
+      setTemplates(approved);
+      setDraftCount(drafts.length);
+
+      if (initialTemplateId && !selectedTemplate) {
+        const match = approved.find((tpl) => tpl.id === initialTemplateId);
+        if (match) onSelect(match);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('chooseTemplate.errorLoad'));
+    } finally {
+      setLoading(false);
+    }
+  }, [accountId, initialTemplateId, onSelect, selectedTemplate, t]);
 
   useEffect(() => {
-    async function fetchTemplates() {
-      try {
-        const supabase = createClient();
-        // Only APPROVED templates can be sent via Meta — anything else
-        // would 400 at broadcast time. Hide them rather than letting
-        // the user pick a template that will fail.
-        const { data, error: fetchError } = await supabase
-          .from('message_templates')
-          .select('*')
-          .eq('status', 'APPROVED')
-          .order('created_at', { ascending: false });
+    void fetchTemplates();
+  }, [fetchTemplates]);
 
-        if (fetchError) throw fetchError;
-        setTemplates(data ?? []);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : t('chooseTemplate.errorLoad'));
-      } finally {
-        setLoading(false);
+  async function handleSyncFromMeta() {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const res = await fetch('/api/whatsapp/templates/sync', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || 'Could not sync templates from Meta');
+        return;
       }
+      toast.success(`Synced ${data.total ?? 0} templates from Meta`);
+      await fetchTemplates();
+    } finally {
+      setSyncing(false);
     }
+  }
 
-    fetchTemplates();
-  }, []);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return templates.filter((tpl) => {
+      if (categoryFilter !== 'ALL' && tpl.category !== categoryFilter) return false;
+      if (!q) return true;
+      return `${tpl.name} ${tpl.body_text} ${tpl.language || ''}`.toLowerCase().includes(q);
+    });
+  }, [templates, search, categoryFilter]);
 
   if (loading) {
     return (
@@ -68,54 +133,166 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('chooseTemplate.subtitle')}
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t('chooseTemplate.subtitle')}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {draftCount > 0 && (
+            <Link
+              href="/settings?tab=templates"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/20"
+            >
+              <Sparkles className="size-3.5" />
+              {draftCount} Saved {draftCount === 1 ? 'Draft' : 'Drafts'}
+            </Link>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleSyncFromMeta}
+            disabled={syncing}
+          >
+            <RefreshCw className={`mr-1.5 size-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            {syncing ? 'Syncing…' : 'Sync Meta'}
+          </Button>
+          <Link
+            href="/settings?tab=templates"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            <Plus className="size-3.5" />
+            Template Studio
+          </Link>
+        </div>
       </div>
 
+      {/* Search & Category Filter */}
+      {templates.length > 0 && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search approved templates by name or message…"
+              className="bg-background pl-9"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {(['ALL', 'Marketing', 'Utility', 'Authentication'] as const).map((cat) => (
+              <Button
+                key={cat}
+                type="button"
+                size="sm"
+                variant={categoryFilter === cat ? 'default' : 'outline'}
+                className="h-8 text-xs"
+                onClick={() => setCategoryFilter(cat)}
+              >
+                {cat === 'ALL' ? 'All' : cat}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {templates.length === 0 ? (
-        <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-border bg-card/50">
-          <FileText className="mb-2 h-8 w-8 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">{t('chooseTemplate.noTemplates')}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
+        <div className="flex h-52 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card/50 p-6 text-center">
+          <FileText className="h-8 w-8 text-muted-foreground" />
+          <p className="text-sm font-medium text-foreground">{t('chooseTemplate.noTemplates')}</p>
+          <p className="text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
+          <Link
+            href="/settings?tab=templates"
+            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="size-3.5" />
+            Open Template Studio
+          </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.map((template) => {
-            const isSelected = selectedTemplate?.id === template.id;
-            const catColor = categoryColors[template.category] ?? categoryColors.Utility;
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {filtered.length === 0 ? (
+              <div className="col-span-full rounded-xl border border-border bg-card/40 p-8 text-center text-xs text-muted-foreground">
+                No approved templates match &ldquo;{search}&rdquo;.
+              </div>
+            ) : (
+              filtered.map((template) => {
+                const isSelected = selectedTemplate?.id === template.id;
+                const catColor = categoryColors[template.category] ?? categoryColors.Utility;
 
-            return (
-              <button
-                key={template.id}
-                onClick={() => onSelect(template)}
-                className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-all ${
-                  isSelected
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                    : 'border-border bg-card/50 hover:border-border hover:bg-card'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <h3 className="text-sm font-medium text-foreground">{template.name}</h3>
-                  <span
-                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${catColor}`}
+                return (
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => onSelect(template)}
+                    className={`flex cursor-pointer flex-col gap-2.5 rounded-xl border p-4 text-left transition-all duration-150 ${
+                      isSelected
+                        ? 'border-primary bg-primary/8 ring-1 ring-primary/40 shadow-xs'
+                        : 'border-border bg-card/60 hover:border-primary/30 hover:bg-card'
+                    }`}
                   >
-                    {template.category}
-                  </span>
-                </div>
-                <p className="line-clamp-3 text-xs text-muted-foreground">{template.body_text}</p>
-                <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                  <span>{template.language ?? 'en_US'}</span>
-                  {/* Status is omitted on purpose — every template
-                      shown here is already filtered to APPROVED,
-                      so the chip carried no information. */}
-                </div>
-              </button>
-            );
-          })}
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="truncate text-sm font-semibold text-foreground">
+                        {template.name}
+                      </h3>
+                      <span
+                        className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${catColor}`}
+                      >
+                        {template.category}
+                      </span>
+                    </div>
+                    <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                      {template.body_text}
+                    </p>
+                    <div className="mt-auto flex flex-wrap items-center gap-2 pt-1 text-[10px] text-muted-foreground">
+                      <span className="uppercase">{template.language ?? 'en_US'}</span>
+                      {template.header_type && (
+                        <Badge variant="outline" className="h-4 px-1.5 text-[9px] uppercase">
+                          {template.header_type}
+                        </Badge>
+                      )}
+                      {template.buttons && template.buttons.length > 0 && (
+                        <Badge variant="secondary" className="h-4 px-1.5 text-[9px]">
+                          {template.buttons.length} {template.buttons.length === 1 ? 'button' : 'buttons'}
+                        </Badge>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Live WhatsApp Preview Panel */}
+          <div className="space-y-2 lg:sticky lg:top-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Live Template Preview
+            </p>
+            {selectedTemplate ? (
+              <TemplateWhatsappPreview
+                name={selectedTemplate.name}
+                headerType={selectedTemplate.header_type ?? 'none'}
+                headerText={selectedTemplate.header_content}
+                headerMediaUrl={selectedTemplate.header_media_url}
+                bodyText={selectedTemplate.body_text}
+                bodySamples={selectedTemplate.sample_values?.body ?? []}
+                footerText={selectedTemplate.footer_text}
+                buttons={selectedTemplate.buttons}
+                templateFormat={selectedTemplate.template_format}
+                carouselCards={selectedTemplate.carousel_cards}
+              />
+            ) : (
+              <div className="flex h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/40 p-6 text-center text-xs text-muted-foreground">
+                <FileText className="mb-2 size-6 opacity-60" />
+                Select any approved template on the left to preview the exact WhatsApp message bubble.
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -80,10 +80,31 @@ export function TemplateLibraryGallery() {
                   ))}
                 </div>
               )}
-              <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => copyBody(item.id, item.body)}>
-                {copiedId === item.id ? <Check className="mr-1 size-3" /> : <Copy className="mr-1 size-3" />}
-                Copy Sample Body
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="default"
+                  className="h-7 text-[11px]"
+                  onClick={() => {
+                    window.dispatchEvent(
+                      new CustomEvent('flyongo:use-template-sample', {
+                        detail: {
+                          name: item.name,
+                          category: item.category,
+                          body: item.body,
+                          buttons: item.buttons,
+                        },
+                      }),
+                    )
+                  }}
+                >
+                  Use in Studio
+                </Button>
+                <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => copyBody(item.id, item.body)}>
+                  {copiedId === item.id ? <Check className="mr-1 size-3" /> : <Copy className="mr-1 size-3" />}
+                  Copy Sample Body
+                </Button>
+              </div>
             </div>
           ))}
         </div>

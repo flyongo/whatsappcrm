@@ -205,6 +205,19 @@ export async function PATCH(
         footer_text: payload.footer_text ?? null,
         buttons: payload.buttons ?? null,
         sample_values: payload.sample_values ?? null,
+        ...(payload.template_format ? { template_format: payload.template_format } : {}),
+        ...(typeof payload.ttl_seconds === 'number' && payload.ttl_seconds > 0
+          ? { ttl_seconds: Math.round(payload.ttl_seconds) }
+          : { ttl_seconds: null }),
+        ...(payload.carousel_cards?.length
+          ? { carousel_cards: payload.carousel_cards }
+          : { carousel_cards: null }),
+        ...((payload as { ai_review_score?: number }).ai_review_score !== undefined
+          ? { ai_review_score: (payload as { ai_review_score?: number }).ai_review_score }
+          : {}),
+        ...((payload as { ai_review_report?: Record<string, unknown> }).ai_review_report
+          ? { ai_review_report: (payload as { ai_review_report?: Record<string, unknown> }).ai_review_report }
+          : {}),
         status: 'PENDING',
         submission_error: null,
         rejection_reason: null,

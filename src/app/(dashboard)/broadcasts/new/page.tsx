@@ -254,6 +254,7 @@ function NewBroadcastInner() {
           {currentStep === 0 && (
             <Step1ChooseTemplate
               selectedTemplate={template}
+              initialTemplateId={searchParams.get('template')}
               onSelect={setTemplate}
               onNext={() => setCurrentStep(1)}
               onBack={() => router.push('/broadcasts')}

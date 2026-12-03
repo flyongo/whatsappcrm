@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -16,7 +17,13 @@ import {
   Globe,
   ShieldCheck,
   TrendingUp,
+  Search,
+  Eye,
+  Copy,
+  Send,
+  Save,
 } from 'lucide-react';
+import { TemplateWhatsappPreview } from './template-whatsapp-preview';
 import { createClient } from '@/lib/supabase/client';
 import {
   uploadAccountMedia,
@@ -236,14 +243,20 @@ export function TemplateManager() {
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [form, setForm] = useState<TemplateFormData>(emptyForm);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'APPROVED' | 'DRAFT' | 'PENDING' | 'ATTENTION'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'Marketing' | 'Utility' | 'Authentication'>('ALL');
+  const [previewTemplate, setPreviewTemplate] = useState<MessageTemplate | null>(null);
   // Non-null when the dialog is editing an existing row — switches the
-  // submit handler from POST /submit to PATCH /[id] and changes the
-  // dialog title + CTA. Set to the template id to pre-fill from a row.
+  // submit handler from POST /submit to PATCH /[id] when meta_template_id
+  // is set, or updates the local draft. Set to the template id to pre-fill from a row.
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const editingTemplate = templates.find((template) => template.id === editingId);
+  const isSubmittedEdit = editingId !== null && Boolean(editingTemplate?.meta_template_id);
   const categoryLocked =
     editingTemplate !== undefined && !canEditTemplateCategory(editingTemplate.status);
   // Template selected for the confirm-delete dialog. The destructive
@@ -489,13 +502,91 @@ export function TemplateManager() {
     void loadPreviousPrompts();
   }
 
+  function openClone(template: MessageTemplate) {
+    setEditingId(null);
+    setAiAssistResult(null);
+    setForm({
+      name: `${template.name}_copy`.slice(0, 60),
+      category: template.category,
+      template_format: template.template_format ?? 'DEFAULT',
+      language: template.language || 'en_US',
+      header_format: (template.header_type ?? 'none') as HeaderFormat,
+      header_content: template.header_content ?? '',
+      header_media_url: template.header_media_url ?? '',
+      header_sample: template.sample_values?.header?.[0] ?? '',
+      body_text: template.body_text,
+      body_samples: template.sample_values?.body ?? [],
+      footer_text: template.footer_text ?? '',
+      buttons: template.buttons ?? [],
+      carousel_cards: template.carousel_cards ?? [],
+      ttl_enabled: typeof template.ttl_seconds === 'number' && template.ttl_seconds > 0,
+      ttl_seconds: template.ttl_seconds ?? 3600,
+    });
+    setDialogOpen(true);
+    void loadPreviousPrompts();
+  }
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        name: string;
+        category: MessageTemplate['category'];
+        body: string;
+        buttons?: string[];
+      }>).detail;
+      if (!detail) return;
+      setEditingId(null);
+      setAiAssistResult(null);
+      setForm({
+        ...emptyForm,
+        name: detail.name,
+        category: detail.category,
+        body_text: detail.body,
+        buttons: (detail.buttons ?? []).map((b) => ({ type: 'QUICK_REPLY', text: b })),
+      });
+      setDialogOpen(true);
+      void loadPreviousPrompts();
+    };
+    window.addEventListener('flyongo:use-template-sample', handler);
+    return () => window.removeEventListener('flyongo:use-template-sample', handler);
+  }, []);
+
+  async function handleSaveDraft() {
+    if (savingDraft || submitting) return;
+    try {
+      setSavingDraft(true);
+      const payload = buildSubmitPayload();
+      const res = await fetch('/api/whatsapp/templates/draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          id: editingId && !editingTemplate?.meta_template_id ? editingId : undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not save template draft');
+      }
+      if (accountId) await fetchTemplates(accountId);
+      toast.success(data.updated ? 'Template draft updated!' : 'Template saved as draft!');
+      setDialogOpen(false);
+      setForm(emptyForm);
+      setEditingId(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save template draft');
+    } finally {
+      setSavingDraft(false);
+    }
+  }
+
   async function handleSubmit() {
     // AUTHENTICATION is blocked by the persistent banner + disabled
     // submit button; this is a defensive second line of defense.
     if (form.category === 'Authentication') return;
     try {
       setSubmitting(true);
-      const isEdit = editingId !== null;
+      const isEdit = isSubmittedEdit;
       const url = isEdit
         ? `/api/whatsapp/templates/${editingId}`
         : '/api/whatsapp/templates/submit';
@@ -783,6 +874,71 @@ export function TemplateManager() {
         }
       />
 
+      {templates.length > 0 && (
+        <div className="space-y-3 rounded-xl border border-border bg-card/60 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'ALL', label: `All (${templates.length})` },
+                {
+                  id: 'APPROVED',
+                  label: `Approved (${templates.filter((x) => x.status === 'APPROVED').length})`,
+                },
+                {
+                  id: 'DRAFT',
+                  label: `Drafts (${templates.filter((x) => !x.status || x.status === 'DRAFT').length})`,
+                },
+                {
+                  id: 'PENDING',
+                  label: `Pending (${templates.filter((x) => x.status === 'PENDING' || x.status === 'IN_APPEAL').length})`,
+                },
+                {
+                  id: 'ATTENTION',
+                  label: `Rejected / Paused (${templates.filter((x) => x.status === 'REJECTED' || x.status === 'PAUSED' || x.status === 'DISABLED').length})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <Button
+                key={tab.id}
+                type="button"
+                size="sm"
+                variant={statusFilter === tab.id ? 'default' : 'ghost'}
+                className="h-7 text-xs"
+                onClick={() => setStatusFilter(tab.id)}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search templates by name, copy, or language…"
+                className="h-8 bg-background pl-8 text-xs"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {(['ALL', 'Marketing', 'Utility', 'Authentication'] as const).map((cat) => (
+                <Button
+                  key={cat}
+                  type="button"
+                  size="sm"
+                  variant={categoryFilter === cat ? 'secondary' : 'outline'}
+                  className="h-8 text-xs"
+                  onClick={() => setCategoryFilter(cat)}
+                >
+                  {cat === 'ALL' ? 'All Categories' : categoryLabel(cat)}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {templates.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
@@ -794,12 +950,34 @@ export function TemplateManager() {
         </Card>
       ) : (
         <div className="grid gap-3 xl:grid-cols-2">
-          {templates.map((template) => {
+          {templates
+            .filter((template) => {
+              const st = template.status || 'DRAFT';
+              if (statusFilter === 'APPROVED' && st !== 'APPROVED') return false;
+              if (statusFilter === 'DRAFT' && st !== 'DRAFT') return false;
+              if (statusFilter === 'PENDING' && st !== 'PENDING' && st !== 'IN_APPEAL') return false;
+              if (
+                statusFilter === 'ATTENTION' &&
+                st !== 'REJECTED' &&
+                st !== 'PAUSED' &&
+                st !== 'DISABLED'
+              ) {
+                return false;
+              }
+              if (categoryFilter !== 'ALL' && template.category !== categoryFilter) return false;
+              if (searchQuery.trim()) {
+                const q = searchQuery.trim().toLowerCase();
+                const hay = `${template.name} ${template.body_text} ${template.language || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
+              return true;
+            })
+            .map((template) => {
             const statusKey = template.status || 'DRAFT';
             const status = templateStatusConfig[statusKey];
             return (
-              <Card key={template.id}>
-                <CardContent className="flex items-start justify-between pt-4">
+              <Card key={template.id} className="hover:border-primary/30">
+                <CardContent className="flex flex-col justify-between gap-3 pt-4">
                   <div className="space-y-2 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-medium text-foreground">{template.name}</h3>
@@ -815,6 +993,11 @@ export function TemplateManager() {
                         <span className="text-xs text-muted-foreground uppercase">
                           {template.language}
                         </span>
+                      )}
+                      {template.template_format && template.template_format !== 'DEFAULT' && (
+                        <Badge variant="outline" className="text-[10px]">
+                          {template.template_format.replace(/_/g, ' ')}
+                        </Badge>
                       )}
                       {template.quality_score && (
                         <span
@@ -853,33 +1036,63 @@ export function TemplateManager() {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0 ml-2">
-                    {statusKey === 'APPROVED' && (
+                  <div className="flex flex-wrap items-center justify-between gap-1 border-t border-border/60 pt-2.5">
+                    <div className="flex flex-wrap items-center gap-1">
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => openEdit(template)}
-                        title={t('editTitle')}
-                        aria-label={t('editLabel')}
-                        className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2"
+                        onClick={() => setPreviewTemplate(template)}
+                        className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                       >
-                        <Pencil className="size-3.5" />
-                        {t('edit')}
+                        <Eye className="mr-1 size-3.5" />
+                        Preview
                       </Button>
-                    )}
-                    {(statusKey === 'REJECTED' || statusKey === 'PAUSED') && (
+                      {(statusKey === 'APPROVED' || statusKey === 'DRAFT') && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEdit(template)}
+                          title={t('editTitle')}
+                          aria-label={t('editLabel')}
+                          className="h-7 px-2 text-xs text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                        >
+                          <Pencil className="mr-1 size-3.5" />
+                          {statusKey === 'DRAFT' ? 'Edit Draft' : t('edit')}
+                        </Button>
+                      )}
+                      {(statusKey === 'REJECTED' || statusKey === 'PAUSED') && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEdit(template)}
+                          title={t('resubmitTitle')}
+                          aria-label={t('resubmitLabel')}
+                          className="h-7 px-2 text-xs text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                        >
+                          <RotateCcw className="mr-1 size-3.5" />
+                          {t('resubmit')}
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => openEdit(template)}
-                        title={t('resubmitTitle')}
-                        aria-label={t('resubmitLabel')}
-                        className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2"
+                        onClick={() => openClone(template)}
+                        title="Clone as Draft"
+                        className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                       >
-                        <RotateCcw className="size-3.5" />
-                        {t('resubmit')}
+                        <Copy className="mr-1 size-3.5" />
+                        Clone
                       </Button>
-                    )}
+                      {statusKey === 'APPROVED' && (
+                        <Link
+                          href={`/broadcasts/new?template=${encodeURIComponent(template.id)}`}
+                          className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                        >
+                          <Send className="size-3" />
+                          Broadcast
+                        </Link>
+                      )}
+                    </div>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -895,12 +1108,12 @@ export function TemplateManager() {
                           ? t('deleteMetaLocallyTitle')
                           : t('deleteLocallyTitle')
                       }
-                      className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 h-8 w-8"
+                      className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 h-7 w-7"
                     >
                       {deletingId === template.id ? (
-                        <Loader2 className="size-4 animate-spin" />
+                        <Loader2 className="size-3.5 animate-spin" />
                       ) : (
-                        <Trash2 className="size-4" />
+                        <Trash2 className="size-3.5" />
                       )}
                     </Button>
                   </div>
@@ -921,15 +1134,15 @@ export function TemplateManager() {
           }
         }}
       >
-        <DialogContent className="bg-popover border-border sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="bg-popover border-border sm:max-w-5xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">
-              {editingId ? t('dialogEditTitle') : t('dialogNewTitle')}
+              {isSubmittedEdit ? t('dialogEditTitle') : editingId ? 'Edit Template Draft' : t('dialogNewTitle')}
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              {editingId
+              {isSubmittedEdit
                 ? t('dialogEditDesc')
-                : t('dialogNewDesc')}
+                : 'Design your WhatsApp template with live preview. Save as a local draft anytime or submit directly to Meta.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -940,7 +1153,8 @@ export function TemplateManager() {
             </div>
           )}
 
-          <div className="space-y-4 py-2">
+          <div className="grid gap-6 py-2 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <div className="space-y-4">
             {/* India-First Quick Presets + AI Template Studio & Scorer (Meta v27.0) */}
             <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1559,7 +1773,25 @@ export function TemplateManager() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('bodyText')}</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-muted-foreground">{t('bodyText')}</Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    const nextIdx = bodyVarCount + 1;
+                    setForm((prev) => ({
+                      ...prev,
+                      body_text: `${prev.body_text}${prev.body_text && !prev.body_text.endsWith(' ') ? ' ' : ''}{{${nextIdx}}}`,
+                    }));
+                  }}
+                >
+                  <Plus className="mr-1 size-3" />
+                  {`Insert {{${bodyVarCount + 1}}}`}
+                </Button>
+              </div>
               <Textarea
                 placeholder={t.raw('bodyPlaceholder')}
                 value={form.body_text}
@@ -1771,7 +2003,26 @@ export function TemplateManager() {
             </div>
           </div>
 
-          <DialogFooter className="bg-popover border-border">
+          <div className="space-y-2 lg:sticky lg:top-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Live WhatsApp Preview
+            </p>
+            <TemplateWhatsappPreview
+              name={form.name}
+              headerType={form.header_format}
+              headerText={form.header_content}
+              headerMediaUrl={form.header_media_url}
+              bodyText={form.body_text}
+              bodySamples={form.body_samples}
+              footerText={form.footer_text}
+              buttons={form.buttons}
+              templateFormat={form.template_format}
+              carouselCards={form.carousel_cards}
+            />
+          </div>
+          </div>
+
+          <DialogFooter className="bg-popover border-border gap-2">
             <Button
               variant="outline"
               onClick={() => setDialogOpen(false)}
@@ -1779,21 +2030,88 @@ export function TemplateManager() {
             >
               {t('cancel')}
             </Button>
+            {!isSubmittedEdit && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleSaveDraft}
+                disabled={savingDraft || submitting}
+              >
+                {savingDraft ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Saving Draft…
+                  </>
+                ) : (
+                  <>
+                    <Save className="size-4" />
+                    Save as Draft
+                  </>
+                )}
+              </Button>
+            )}
             <Button
               onClick={handleSubmit}
-              disabled={submitting || form.category === 'Authentication'}
+              disabled={submitting || savingDraft || form.category === 'Authentication'}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {submitting ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  {editingId ? t('saving') : t('submitting')}
+                  {isSubmittedEdit ? t('saving') : t('submitting')}
                 </>
-              ) : editingId ? (
+              ) : isSubmittedEdit ? (
                 t('saveResubmit')
               ) : (
                 t('submitApproval')
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Live Preview Modal */}
+      <Dialog
+        open={previewTemplate !== null}
+        onOpenChange={(open) => {
+          if (!open) setPreviewTemplate(null);
+        }}
+      >
+        <DialogContent className="bg-popover border-border sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-popover-foreground">
+              {previewTemplate?.name}
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              {previewTemplate?.category} · {previewTemplate?.language || 'en_US'} · {previewTemplate?.status || 'DRAFT'}
+            </DialogDescription>
+          </DialogHeader>
+          {previewTemplate && (
+            <TemplateWhatsappPreview
+              name={previewTemplate.name}
+              headerType={previewTemplate.header_type ?? 'none'}
+              headerText={previewTemplate.header_content}
+              headerMediaUrl={previewTemplate.header_media_url}
+              bodyText={previewTemplate.body_text}
+              bodySamples={previewTemplate.sample_values?.body ?? []}
+              footerText={previewTemplate.footer_text}
+              buttons={previewTemplate.buttons}
+              templateFormat={previewTemplate.template_format}
+              carouselCards={previewTemplate.carousel_cards}
+            />
+          )}
+          <DialogFooter>
+            {previewTemplate?.status === 'APPROVED' && (
+              <Link
+                href={`/broadcasts/new?template=${encodeURIComponent(previewTemplate.id)}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                <Send className="size-3.5" />
+                Use in Broadcast
+              </Link>
+            )}
+            <Button variant="outline" onClick={() => setPreviewTemplate(null)}>
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>
