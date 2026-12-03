@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       q,
       supabase
         .from('profiles')
-        .select('id, full_name, email, account_role')
+        .select('id, user_id, full_name, email, account_role')
         .eq('account_id', accountId),
       supabase
         .from('contacts')

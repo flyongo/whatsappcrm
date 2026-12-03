@@ -73,25 +73,47 @@ export function ContactSidebar({ contact, conversationId = null }: ContactSideba
   const [optedOut, setOptedOut] = useState<boolean>(Boolean(contact?.opted_out));
   const [savingOptOut, setSavingOptOut] = useState(false);
 
-  // Interakt Ultra: AI Thread Summary + Sentiment + Whisper Notes + Snooze
+  // Interakt Ultra: AI Thread Summary + Sentiment + Whisper Notes + Snooze + Flags
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [aiSentiment, setAiSentiment] = useState<string | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [whisperNotes, setWhisperNotes] = useState<Array<{ id: string; author_name: string | null; note: string; created_at: string }>>([]);
   const [whisperDraft, setWhisperDraft] = useState("");
+  const [savingWhisper, setSavingWhisper] = useState(false);
   const [snoozedUntil, setSnoozedUntil] = useState<string | null>(null);
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [isBlocked, setIsBlocked] = useState(false);
 
   useEffect(() => {
     setAiSummary(null);
     setAiSentiment(null);
     setSnoozedUntil(null);
+    setIsFavorite(false);
+    setIsBlocked(false);
     if (!conversationId) {
       setWhisperNotes([]);
       return;
     }
+    const supabase = createClient();
+    supabase
+      .from("conversations")
+      .select("is_favorite, is_blocked, snoozed_until, ai_summary, ai_sentiment")
+      .eq("id", conversationId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        setIsFavorite(Boolean(data.is_favorite));
+        setIsBlocked(Boolean(data.is_blocked));
+        setSnoozedUntil(data.snoozed_until ?? null);
+        if (data.ai_summary) setAiSummary(data.ai_summary);
+        if (data.ai_sentiment) setAiSentiment(data.ai_sentiment);
+      });
+
     fetch(`/api/inbox/notes?conversation_id=${encodeURIComponent(conversationId)}`)
-      .then((r) => r.json())
-      .then((d) => setWhisperNotes(d.notes ?? []))
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) setWhisperNotes(d.notes ?? []);
+      })
       .catch(() => {});
   }, [conversationId]);
 
@@ -693,6 +715,10 @@ export function ContactSidebar({ contact, conversationId = null }: ContactSideba
                           body: JSON.stringify({ conversation_id: conversationId }),
                         });
                         const d = await r.json().catch(() => ({}));
+                        if (!r.ok) {
+                          toast.error(d.error || "Could not summarize conversation");
+                          return;
+                        }
                         if (d.ai_summary) {
                           setAiSummary(d.ai_summary);
                           setAiSentiment(d.ai_sentiment || null);
@@ -720,33 +746,45 @@ export function ContactSidebar({ contact, conversationId = null }: ContactSideba
                 <div className="flex items-center gap-1.5">
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant={isFavorite ? "default" : "outline"}
                     className="h-7 px-2 text-[11px]"
                     onClick={async () => {
-                      await fetch("/api/inbox/flags", {
+                      const next = !isFavorite;
+                      const res = await fetch("/api/inbox/flags", {
                         method: "PUT",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ conversation_id: conversationId, is_favorite: true }),
+                        body: JSON.stringify({ conversation_id: conversationId, is_favorite: next }),
                       });
-                      toast.success("Starred conversation");
+                      if (!res.ok) {
+                        toast.error("Could not update favorite status");
+                        return;
+                      }
+                      setIsFavorite(next);
+                      toast.success(next ? "Starred conversation" : "Removed star");
                     }}
                   >
-                    ⭐ Star
+                    {isFavorite ? "★ Starred" : "☆ Star"}
                   </Button>
                   <Button
                     size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-[11px] text-destructive"
+                    variant={isBlocked ? "destructive" : "outline"}
+                    className={cn("h-7 px-2 text-[11px]", !isBlocked && "text-destructive")}
                     onClick={async () => {
-                      await fetch("/api/inbox/flags", {
+                      const next = !isBlocked;
+                      const res = await fetch("/api/inbox/flags", {
                         method: "PUT",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ conversation_id: conversationId, is_blocked: true }),
+                        body: JSON.stringify({ conversation_id: conversationId, is_blocked: next }),
                       });
-                      toast.success("Chat marked blocked");
+                      if (!res.ok) {
+                        toast.error("Could not update block status");
+                        return;
+                      }
+                      setIsBlocked(next);
+                      toast.success(next ? "Chat marked blocked" : "Chat unblocked");
                     }}
                   >
-                    🚫 Block
+                    {isBlocked ? "🚫 Blocked" : "🚫 Block"}
                   </Button>
                 </div>
 
@@ -759,12 +797,16 @@ export function ContactSidebar({ contact, conversationId = null }: ContactSideba
                       const hrs = Number(e.target.value);
                       if (!hrs) return;
                       const until = hrs < 0 ? null : new Date(Date.now() + hrs * 3600_000).toISOString();
-                      setSnoozedUntil(until);
-                      await fetch("/api/inbox/snooze", {
+                      const res = await fetch("/api/inbox/snooze", {
                         method: "PUT",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ conversation_id: conversationId, snoozed_until: until }),
                       });
+                      if (!res.ok) {
+                        toast.error("Could not update snooze");
+                        return;
+                      }
+                      setSnoozedUntil(until);
                       toast.success(until ? `Snoozed for ${hrs}h` : "Snooze cleared");
                     }}
                   >
@@ -784,26 +826,59 @@ export function ContactSidebar({ contact, conversationId = null }: ContactSideba
                       placeholder="Whisper to teammates (hidden from customer)…"
                       value={whisperDraft}
                       onChange={(e) => setWhisperDraft(e.target.value)}
+                      onKeyDown={async (e) => {
+                        if (e.key !== "Enter" || !whisperDraft.trim() || savingWhisper) return;
+                        e.preventDefault();
+                        setSavingWhisper(true);
+                        try {
+                          const res = await fetch("/api/inbox/notes", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ conversation_id: conversationId, note: whisperDraft }),
+                          });
+                          const d = await res.json().catch(() => ({}));
+                          if (!res.ok) {
+                            toast.error(d.error || "Could not add whisper note");
+                            return;
+                          }
+                          if (d.note) {
+                            setWhisperNotes((prev) => [d.note, ...prev]);
+                            setWhisperDraft("");
+                          }
+                        } finally {
+                          setSavingWhisper(false);
+                        }
+                      }}
                     />
                     <Button
                       size="sm"
                       variant="outline"
                       className="h-7 px-2 text-xs"
-                      disabled={!whisperDraft.trim()}
+                      disabled={!whisperDraft.trim() || savingWhisper}
                       onClick={async () => {
-                        const res = await fetch("/api/inbox/notes", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ conversation_id: conversationId, note: whisperDraft }),
-                        });
-                        const d = await res.json().catch(() => ({}));
-                        if (d.note) {
-                          setWhisperNotes((prev) => [d.note, ...prev]);
-                          setWhisperDraft("");
+                        if (savingWhisper) return;
+                        setSavingWhisper(true);
+                        try {
+                          const res = await fetch("/api/inbox/notes", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ conversation_id: conversationId, note: whisperDraft }),
+                          });
+                          const d = await res.json().catch(() => ({}));
+                          if (!res.ok) {
+                            toast.error(d.error || "Could not add whisper note");
+                            return;
+                          }
+                          if (d.note) {
+                            setWhisperNotes((prev) => [d.note, ...prev]);
+                            setWhisperDraft("");
+                          }
+                        } finally {
+                          setSavingWhisper(false);
                         }
                       }}
                     >
-                      Add
+                      {savingWhisper ? "…" : "Add"}
                     </Button>
                   </div>
                   {whisperNotes.map((w) => (

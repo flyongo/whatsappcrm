@@ -1,10 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { Bot, Loader2, Mic, Send, Sparkles, X } from 'lucide-react';
+import { Bot, Loader2, Mic, Send, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 
 const STARTER_PROMPTS = [
   'Draft a Diwali flight deal WhatsApp template in Hinglish',
@@ -104,25 +110,18 @@ export function AiAssistantDrawer() {
         <span className="hidden sm:inline">AI Copilot</span>
       </Button>
 
-      {open && (
-        <>
-          <button
-            type="button"
-            aria-label="Close AI Copilot"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 bg-background/60 backdrop-blur-xs"
-          />
-          <div className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-md flex-col border-l border-border bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <div className="flex items-center gap-2">
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent
+          side="right"
+          className="flex h-dvh w-full max-w-md flex-col gap-0 p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:max-w-md"
+        >
+          <SheetHeader className="border-b border-border px-4 py-3 pr-12">
+            <SheetTitle className="flex items-center gap-2 text-base">
               <Bot className="size-5 text-primary" />
-              <span className="font-semibold text-foreground">FLYONGO AI Copilot</span>
+              <span>FLYONGO AI Copilot</span>
               <Badge variant="secondary" className="text-[10px]">PRO</Badge>
-            </div>
-            <Button variant="ghost" size="icon-sm" onClick={() => setOpen(false)}>
-              <X className="size-4" />
-            </Button>
-          </div>
+            </SheetTitle>
+          </SheetHeader>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             <div className="flex flex-wrap gap-1.5">
@@ -131,7 +130,7 @@ export function AiAssistantDrawer() {
                   key={p}
                   type="button"
                   onClick={() => void sendPrompt(p)}
-                  className="rounded-full border border-border bg-muted/50 px-2.5 py-1 text-left text-[11px] text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                  className="cursor-pointer rounded-full border border-border bg-muted/50 px-2.5 py-1 text-left text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
                 >
                   {p}
                 </button>
@@ -185,9 +184,8 @@ export function AiAssistantDrawer() {
               </Button>
             </div>
           </div>
-        </div>
-        </>
-      )}
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

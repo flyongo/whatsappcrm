@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   Check,
@@ -35,6 +36,24 @@ const AD_TYPE_LABELS: Record<AdsCampaign['ad_type'], string> = {
 };
 
 export default function AdsManagerPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdsManagerInner />
+    </Suspense>
+  );
+}
+
+function AdsManagerInner() {
+  const searchParams = useSearchParams();
+  const initialTypeParam = searchParams.get('type');
+  const resolvedInitialType: AdsCampaign['ad_type'] =
+    initialTypeParam === 'whatsapp_status' ||
+    initialTypeParam === 'lead_form' ||
+    initialTypeParam === 'website_to_whatsapp' ||
+    initialTypeParam === 'click_to_whatsapp'
+      ? initialTypeParam
+      : 'click_to_whatsapp';
+
   const [tab, setTab] = useState<'campaigns' | 'ads_agent' | 'growth_tools' | 'ig_quickflows'>('ads_agent');
   const [ads, setAds] = useState<AdsCampaign[]>([]);
   const [flows, setFlows] = useState<Array<{ id: string; name: string; status: string }>>([]);
@@ -42,7 +61,19 @@ export default function AdsManagerPage() {
   const [loading, setLoading] = useState(true);
 
   // AI Ads Agent state
-  const [adType, setAdType] = useState<AdsCampaign['ad_type']>('click_to_whatsapp');
+  const [adType, setAdType] = useState<AdsCampaign['ad_type']>(resolvedInitialType);
+
+  useEffect(() => {
+    if (
+      initialTypeParam === 'whatsapp_status' ||
+      initialTypeParam === 'lead_form' ||
+      initialTypeParam === 'website_to_whatsapp' ||
+      initialTypeParam === 'click_to_whatsapp'
+    ) {
+      setAdType(initialTypeParam);
+      setTab('ads_agent');
+    }
+  }, [initialTypeParam]);
   const [businessName, setBusinessName] = useState('FLYONGO Travel');
   const [websiteUrl, setWebsiteUrl] = useState('https://flyongo.com');
   const [targetAudience, setTargetAudience] = useState('Indian families & business travellers planning 2026 trips');
@@ -145,6 +176,10 @@ export default function AdsManagerPage() {
         return;
       }
       toast.success('Ad campaign & Meta Ad Flow Trigger saved!');
+      setHeadline('');
+      setPrimaryText('');
+      setImagePrompt('');
+      setMetaAdId('');
       setTab('campaigns');
       await loadData();
     } finally {
@@ -153,20 +188,32 @@ export default function AdsManagerPage() {
   }
 
   async function handleToggle(ad: AdsCampaign) {
-    await fetch('/api/ads', {
+    const res = await fetch('/api/ads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'toggle', id: ad.id, status: ad.status }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      toast.error(d.error ?? 'Could not update ad status');
+      return;
+    }
+    toast.success(ad.status === 'active' ? 'Campaign paused' : 'Campaign activated');
     await loadData();
   }
 
   async function handleDelete(id: string) {
-    await fetch('/api/ads', {
+    const res = await fetch('/api/ads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'delete', id }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      toast.error(d.error ?? 'Could not delete campaign');
+      return;
+    }
+    toast.success('Campaign deleted');
     await loadData();
   }
 

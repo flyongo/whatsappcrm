@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import {
   BarChart3,
   Download,
@@ -83,15 +84,17 @@ export default function AnalyticsPage() {
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
   const [askingAi, setAskingAi] = useState(false);
 
-  async function askAnalyticsAi() {
-    if (!aiQuestion.trim() || !data) return;
+  async function askAnalyticsAi(qOverride?: string) {
+    const cleanQ = (qOverride ?? aiQuestion).trim();
+    if (!cleanQ || !data || askingAi) return;
+    if (qOverride) setAiQuestion(qOverride);
     setAskingAi(true);
     try {
       const res = await fetch('/api/analytics/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          question: aiQuestion,
+          question: cleanQ,
           metrics: {
             broadcastSummary: data.broadcastSummary,
             contactSummary: data.contactSummary,
@@ -101,7 +104,11 @@ export default function AnalyticsPage() {
         }),
       });
       const d = await res.json().catch(() => ({}));
-      setAiAnswer(d.answer || d.error || 'No answer returned.');
+      if (!res.ok) {
+        toast.error(d.error || 'Could not analyze metrics');
+        return;
+      }
+      setAiAnswer(d.answer || 'No answer returned.');
     } finally {
       setAskingAi(false);
     }
@@ -112,7 +119,11 @@ export default function AnalyticsPage() {
     try {
       const res = await fetch(`/api/analytics/overview?days=${d}`, { cache: 'no-store' });
       const json = await res.json().catch(() => null);
-      if (res.ok && json?.timeline) setData(json as AnalyticsPayload);
+      if (!res.ok) {
+        toast.error(json?.error || 'Could not load analytics');
+        return;
+      }
+      if (json?.timeline) setData(json as AnalyticsPayload);
     } finally {
       setLoading(false);
     }
@@ -438,19 +449,36 @@ export default function AnalyticsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'How are my broadcast reply rates trending?',
+                  'Summarize commerce GMV & COD vs Prepaid',
+                  'Where are leads dropping off in my funnel?',
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => void askAnalyticsAi(chip)}
+                    className="rounded-full border border-border bg-card px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
               <div className="flex gap-2">
                 <Input
                   className="bg-background"
                   placeholder="e.g. How are my broadcast reply rates and commerce GMV trending?"
                   value={aiQuestion}
                   onChange={(e) => setAiQuestion(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void askAnalyticsAi()}
                 />
-                <Button size="sm" onClick={askAnalyticsAi} disabled={askingAi}>
+                <Button size="sm" onClick={() => void askAnalyticsAi()} disabled={askingAi || !aiQuestion.trim()}>
                   {askingAi ? 'Analyzing…' : 'Ask AI'}
                 </Button>
               </div>
               {aiAnswer && (
-                <div className="rounded-md border border-border bg-card p-3 text-xs text-foreground">
+                <div className="rounded-md border border-border bg-card p-3 text-xs leading-relaxed text-foreground">
                   {aiAnswer}
                 </div>
               )}
@@ -468,7 +496,7 @@ export default function AnalyticsPage() {
                   {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, dIdx) => (
                     <div key={day} className="flex items-center gap-1">
                       <span className="w-8 text-muted-foreground">{day}</span>
-                      <div className="grid flex-1 grid-cols-24 gap-1">
+                      <div className="grid flex-1 gap-1" style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}>
                         {(data.hourlyHeatmap?.[dIdx] ?? []).map((cnt, hr) => (
                           <div
                             key={hr}

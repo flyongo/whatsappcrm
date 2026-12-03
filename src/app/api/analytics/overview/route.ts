@@ -85,7 +85,7 @@ export async function GET(request: Request) {
         .limit(2000),
       supabase
         .from('profiles')
-        .select('id, full_name, email')
+        .select('id, user_id, full_name, email')
         .eq('account_id', accountId),
       supabase
         .from('crm_tasks')
@@ -178,8 +178,10 @@ export async function GET(request: Request) {
     }
 
     const memberNames = new Map<string, string>()
-    for (const m of (members ?? []) as Array<{ id: string; full_name: string | null; email: string | null }>) {
-      memberNames.set(m.id, m.full_name || m.email || m.id.slice(0, 8))
+    for (const m of (members ?? []) as Array<{ id: string; user_id?: string | null; full_name: string | null; email: string | null }>) {
+      const label = m.full_name || m.email || (m.user_id || m.id).slice(0, 8)
+      if (m.user_id) memberNames.set(m.user_id, label)
+      memberNames.set(m.id, label)
     }
 
     const agentStatsMap = new Map<

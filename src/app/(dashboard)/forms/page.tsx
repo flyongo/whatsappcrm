@@ -1,11 +1,18 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Download, FileSpreadsheet, ListOrdered, Plus, Smartphone, Trash2 } from 'lucide-react'
+import { Download, FileSpreadsheet, ListOrdered, Pencil, Plus, Smartphone, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import type { InteraktiveList, InteraktiveListItem, WaForm, WaFormField, WaFormSubmission } from '@/types'
 
@@ -90,6 +97,10 @@ export default function FormsAndListsPage() {
     try {
       const res = await fetch('/api/forms')
       const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Could not load forms')
+        return
+      }
       setForms(data.forms ?? [])
       setLists(data.lists ?? [])
     } finally {
@@ -398,16 +409,41 @@ export default function FormsAndListsPage() {
                         <Badge variant="secondary">{f.status}</Badge>
                       </div>
                       <p className="mt-1 font-mono text-[10px] text-muted-foreground">ID: {f.id}</p>
-                      <div className="mt-3 flex gap-2">
+                      <div className="mt-3 flex flex-wrap gap-2">
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openSubmissions(f)}>
                           View Responses
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs"
+                          onClick={() => {
+                            setEditingFormId(f.id)
+                            setFormName(f.name)
+                            setTemplateType(f.template_type)
+                            setMetaFlowId(f.meta_flow_id || '')
+                            setIntroText(f.intro_text || '')
+                            setSubmitLabel(f.submit_label || 'Submit Details')
+                            const parsedFields = f.schema?.screens?.[0]?.fields
+                            if (Array.isArray(parsedFields) && parsedFields.length > 0) {
+                              setFields(parsedFields)
+                            }
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                          }}
+                        >
+                          <Pencil className="mr-1 size-3" /> Edit
                         </Button>
                         <Button
                           size="sm"
                           variant="ghost"
                           className="h-7 text-xs text-destructive"
                           onClick={async () => {
-                            await fetch(`/api/forms?id=${f.id}`, { method: 'DELETE' })
+                            const res = await fetch(`/api/forms?id=${f.id}`, { method: 'DELETE' })
+                            if (!res.ok) {
+                              toast.error('Could not delete form')
+                              return
+                            }
+                            toast.success('Form deleted')
                             void loadAll()
                           }}
                         >
@@ -550,43 +586,38 @@ export default function FormsAndListsPage() {
       )}
 
       {/* SUBMISSIONS MODAL */}
-      {viewingSubsFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <Card className="max-h-[85vh] w-full max-w-2xl overflow-y-auto">
-            <CardHeader className="flex flex-row items-center justify-between">
+      <Dialog open={Boolean(viewingSubsFor)} onOpenChange={(open) => !open && setViewingSubsFor(null)}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
               <div>
-                <CardTitle>{viewingSubsFor.name} — Submissions</CardTitle>
-                <CardDescription>{submissions.length} captured responses</CardDescription>
+                <DialogTitle>{viewingSubsFor?.name} — Submissions</DialogTitle>
+                <DialogDescription>{submissions.length} captured responses</DialogDescription>
               </div>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={exportSubmissionsCsv}>
-                  <Download className="mr-1.5 size-3.5" /> CSV
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setViewingSubsFor(null)}>
-                  Close
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {submissions.length === 0 ? (
-                <p className="py-8 text-center text-xs text-muted-foreground">No submissions recorded yet.</p>
-              ) : (
-                submissions.map((s) => (
-                  <div key={s.id} className="rounded border border-border p-3 text-xs">
-                    <div className="flex justify-between font-medium">
-                      <span>{s.contact?.name || s.contact?.phone || 'Guest'}</span>
-                      <span className="text-muted-foreground">{new Date(s.submitted_at).toLocaleString()}</span>
-                    </div>
-                    <pre className="mt-1.5 overflow-x-auto rounded bg-muted p-2 text-[11px]">
-                      {JSON.stringify(s.responses, null, 2)}
-                    </pre>
+              <Button size="sm" variant="outline" onClick={exportSubmissionsCsv}>
+                <Download className="mr-1.5 size-3.5" /> CSV
+              </Button>
+            </div>
+          </DialogHeader>
+          <div className="max-h-[60dvh] space-y-2 overflow-y-auto pr-1">
+            {submissions.length === 0 ? (
+              <p className="py-8 text-center text-xs text-muted-foreground">No submissions recorded yet.</p>
+            ) : (
+              submissions.map((s) => (
+                <div key={s.id} className="rounded border border-border p-3 text-xs">
+                  <div className="flex justify-between font-medium">
+                    <span>{s.contact?.name || s.contact?.phone || 'Guest'}</span>
+                    <span className="text-muted-foreground">{new Date(s.submitted_at).toLocaleString()}</span>
                   </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
+                  <pre className="mt-1.5 overflow-x-auto rounded bg-muted p-2 text-[11px]">
+                    {JSON.stringify(s.responses, null, 2)}
+                  </pre>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

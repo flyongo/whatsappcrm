@@ -281,6 +281,26 @@ html[data-theme="rose"] {
       font-size: max(16px, 1em);
     }
   }
+  /* Subtle modern scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}
+
+@keyframes fo-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-in {
+  animation: fo-fade-up 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .fo-logo-light {

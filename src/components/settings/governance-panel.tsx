@@ -156,11 +156,14 @@ export function GovernanceRoutingCard() {
               onChange={(e) => setRuleAssignee(e.target.value)}
             >
               <option value="">Assign to agent…</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.full_name || m.email}
-                </option>
-              ))}
+              {members.map((m) => {
+                const uid = (m as { user_id?: string }).user_id || m.id
+                return (
+                  <option key={m.id} value={uid}>
+                    {m.full_name || m.email}
+                  </option>
+                )
+              })}
             </select>
             <Button size="sm" variant="outline" onClick={addCustomRule}>
               <Plus className="mr-1 size-3.5" /> Add Rule
@@ -171,7 +174,7 @@ export function GovernanceRoutingCard() {
             <div key={r.id} className="flex items-center justify-between rounded bg-muted px-2.5 py-1.5 text-xs">
               <span>
                 If <strong>{r.field}</strong> contains <code>{r.value}</code> →{' '}
-                {members.find((m) => m.id === r.assign_to_user_id)?.full_name || r.assign_to_user_id}
+                {members.find((m) => ((m as { user_id?: string }).user_id || m.id) === r.assign_to_user_id)?.full_name || r.assign_to_user_id}
               </span>
               <Button
                 size="icon-sm"
@@ -285,11 +288,14 @@ export function GovernanceTeamsAndPermissionsPanel() {
               onChange={(e) => setLeadUserId(e.target.value)}
             >
               <option value="">Select Team Lead…</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.full_name || m.email}
-                </option>
-              ))}
+              {members.map((m) => {
+                const uid = (m as { user_id?: string }).user_id || m.id
+                return (
+                  <option key={m.id} value={uid}>
+                    {m.full_name || m.email}
+                  </option>
+                )
+              })}
             </select>
             <Button size="sm" onClick={createTeam}>
               <Plus className="mr-1.5 size-4" /> Create Team
@@ -301,14 +307,19 @@ export function GovernanceTeamsAndPermissionsPanel() {
                 <div>
                   <p className="font-semibold text-foreground">{t.name}</p>
                   <p className="text-muted-foreground">
-                    Lead: {members.find((m) => m.id === t.lead_user_id)?.full_name || 'Unassigned'}
+                    Lead: {members.find((m) => ((m as { user_id?: string }).user_id || m.id) === t.lead_user_id)?.full_name || 'Unassigned'}
                   </p>
                 </div>
                 <Button
                   size="icon-sm"
                   variant="ghost"
                   onClick={async () => {
-                    await fetch(`/api/account/governance?id=${t.id}`, { method: 'DELETE' })
+                    const res = await fetch(`/api/account/governance?id=${t.id}`, { method: 'DELETE' })
+                    if (!res.ok) {
+                      toast.error('Could not delete team')
+                      return
+                    }
+                    toast.success('Team deleted')
                     void load()
                   }}
                 >

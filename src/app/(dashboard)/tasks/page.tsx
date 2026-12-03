@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Calendar, CheckCircle2, Plus, Trash2 } from 'lucide-react'
+import { Calendar, CheckCircle2, Loader2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,11 +11,12 @@ import type { CrmTask } from '@/types'
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState<CrmTask[]>([])
-  const [members, setMembers] = useState<Array<{ id: string; full_name: string | null; email: string | null }>>([])
+  const [members, setMembers] = useState<Array<{ id: string; user_id?: string | null; full_name: string | null; email: string | null }>>([])
   const [contacts, setContacts] = useState<Array<{ id: string; name: string | null; phone: string }>>([])
   const [scope, setScope] = useState<'all' | 'mine'>('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [loading, setLoading] = useState(true)
+  const [creating, setCreating] = useState(false)
 
   const [title, setTitle] = useState('')
   const [dueAt, setDueAt] = useState('')
@@ -28,10 +29,16 @@ export default function TasksPage() {
     try {
       const res = await fetch(`/api/tasks?scope=${scope}&status=${statusFilter}`)
       const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Could not load tasks')
+        return
+      }
       setTasks(data.tasks ?? [])
       setMembers(data.members ?? [])
       setContacts(data.contacts ?? [])
       if (!assignedTo && data.currentUserId) setAssignedTo(data.currentUserId)
+    } catch {
+      toast.error('Network error loading tasks')
     } finally {
       setLoading(false)
     }
@@ -42,30 +49,37 @@ export default function TasksPage() {
   }, [loadTasks])
 
   async function createTask() {
-    if (!title.trim()) {
-      toast.error('Task title is required')
+    if (!title.trim() || creating) {
+      if (!title.trim()) toast.error('Task title is required')
       return
     }
-    const res = await fetch('/api/tasks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title,
-        due_at: dueAt ? new Date(dueAt).toISOString() : null,
-        priority,
-        assigned_to: assignedTo || null,
-        contact_id: contactId || null,
-      }),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      toast.error(data.error || 'Could not create task')
-      return
+    setCreating(true)
+    try {
+      const res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          due_at: dueAt ? new Date(dueAt).toISOString() : null,
+          priority,
+          assigned_to: assignedTo || null,
+          contact_id: contactId || null,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Could not create task')
+        return
+      }
+      toast.success('CRM task added')
+      setTitle('')
+      setDueAt('')
+      setPriority('medium')
+      setContactId('')
+      void loadTasks()
+    } finally {
+      setCreating(false)
     }
-    toast.success('CRM task added')
-    setTitle('')
-    setDueAt('')
-    void loadTasks()
   }
 
   async function updateStatus(id: string, nextStatus: CrmTask['status']) {
@@ -74,17 +88,23 @@ export default function TasksPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status: nextStatus }),
     })
-    if (res.ok) {
-      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)))
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data.error || 'Could not update task status')
+      return
     }
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)))
   }
 
   async function deleteTask(id: string) {
     const res = await fetch(`/api/tasks?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
-    if (res.ok) {
-      setTasks((prev) => prev.filter((t) => t.id !== id))
-      toast.success('Task removed')
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data.error || 'Could not delete task')
+      return
     }
+    setTasks((prev) => prev.filter((t) => t.id !== id))
+    toast.success('Task removed')
   }
 
   const nowMs = Date.now()
@@ -146,8 +166,9 @@ export default function TasksPage() {
               </option>
             ))}
           </select>
-          <Button onClick={createTask}>
-            <Plus className="mr-1.5 size-4" /> Add Task
+          <Button onClick={createTask} disabled={creating}>
+            {creating ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <Plus className="mr-1.5 size-4" />}
+            {creating ? 'Adding…' : 'Add Task'}
           </Button>
         </CardContent>
       </Card>
@@ -191,7 +212,7 @@ export default function TasksPage() {
                 new Date(t.due_at).getTime() < nowMs &&
                 t.status !== 'completed' &&
                 t.status !== 'cancelled'
-              const assignee = members.find((m) => m.id === t.assigned_to)
+              const assignee = members.find((m) => (m.user_id || m.id) === t.assigned_to)
               return (
                 <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="flex items-start gap-3">

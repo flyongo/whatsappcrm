@@ -19,6 +19,13 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import type { CommerceOrder, CommerceProduct, CommerceSettings } from '@/types'
 
@@ -770,89 +777,85 @@ export default function CommercePage() {
       )}
 
       {/* ADD PRODUCT MODAL */}
-      {showAddProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <Card className="w-full max-w-lg">
-            <CardHeader>
-              <CardTitle>Add Catalog Product</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <Input
-                  placeholder="Product Name *"
-                  value={newProduct.name}
-                  onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-                />
-                <Input
-                  placeholder="SKU / Retailer ID"
-                  value={newProduct.retailer_id}
-                  onChange={(e) => setNewProduct({ ...newProduct, retailer_id: e.target.value })}
-                />
-                <Input
-                  type="number"
-                  placeholder="Price (INR) *"
-                  value={newProduct.price_inr}
-                  onChange={(e) => setNewProduct({ ...newProduct, price_inr: e.target.value })}
-                />
-                <Input
-                  type="number"
-                  placeholder="Sale Price (INR)"
-                  value={newProduct.sale_price_inr}
-                  onChange={(e) => setNewProduct({ ...newProduct, sale_price_inr: e.target.value })}
-                />
-                <Input
-                  placeholder="Collection (e.g. Featured)"
-                  value={newProduct.collection_name}
-                  onChange={(e) => setNewProduct({ ...newProduct, collection_name: e.target.value })}
-                />
-                <Input
-                  type="number"
-                  placeholder="Stock Qty"
-                  value={newProduct.stock_qty}
-                  onChange={(e) => setNewProduct({ ...newProduct, stock_qty: e.target.value })}
-                />
-              </div>
+      <Dialog open={showAddProduct} onOpenChange={setShowAddProduct}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Catalog Product</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
-                placeholder="Description"
-                value={newProduct.description}
-                onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
+                placeholder="Product Name *"
+                value={newProduct.name}
+                onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
               />
-              <div className="flex justify-end gap-2 pt-2">
-                <Button variant="ghost" onClick={() => setShowAddProduct(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleCreateProduct}>Save Product</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+              <Input
+                placeholder="SKU / Retailer ID"
+                value={newProduct.retailer_id}
+                onChange={(e) => setNewProduct({ ...newProduct, retailer_id: e.target.value })}
+              />
+              <Input
+                type="number"
+                placeholder="Price (INR) *"
+                value={newProduct.price_inr}
+                onChange={(e) => setNewProduct({ ...newProduct, price_inr: e.target.value })}
+              />
+              <Input
+                type="number"
+                placeholder="Sale Price (INR)"
+                value={newProduct.sale_price_inr}
+                onChange={(e) => setNewProduct({ ...newProduct, sale_price_inr: e.target.value })}
+              />
+              <Input
+                placeholder="Collection (e.g. Featured)"
+                value={newProduct.collection_name}
+                onChange={(e) => setNewProduct({ ...newProduct, collection_name: e.target.value })}
+              />
+              <Input
+                type="number"
+                placeholder="Stock Qty"
+                value={newProduct.stock_qty}
+                onChange={(e) => setNewProduct({ ...newProduct, stock_qty: e.target.value })}
+              />
+            </div>
+            <Input
+              placeholder="Description"
+              value={newProduct.description}
+              onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="ghost" onClick={() => setShowAddProduct(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleCreateProduct}>Save Product</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* CSV IMPORT MODAL */}
-      {showCsvModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <Card className="w-full max-w-xl">
-            <CardHeader>
-              <CardTitle>Bulk Import Catalog via CSV</CardTitle>
-              <CardDescription>Headers: sku, name, category, collection_name, price_inr, sale_price_inr, stock_qty</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <textarea
-                rows={7}
-                className="w-full rounded-md border border-input bg-muted p-3 font-mono text-xs"
-                value={csvInput}
-                onChange={(e) => setCsvInput(e.target.value)}
-              />
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setShowCsvModal(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleImportCsv}>Import Products</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <Dialog open={showCsvModal} onOpenChange={setShowCsvModal}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Bulk Import Catalog via CSV</DialogTitle>
+            <DialogDescription>Headers: sku, name, category, collection_name, price_inr, sale_price_inr, stock_qty</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <textarea
+              rows={7}
+              className="w-full rounded-md border border-input bg-muted p-3 font-mono text-xs"
+              value={csvInput}
+              onChange={(e) => setCsvInput(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setShowCsvModal(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleImportCsv}>Import Products</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

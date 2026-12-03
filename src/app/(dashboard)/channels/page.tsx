@@ -27,7 +27,10 @@ export default function MetaChannelsPage() {
   const [leads, setLeads] = useState<MetaLeadSubmission[]>([])
   const [waConfigured, setWaConfigured] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
+  const [widgetPhone, setWidgetPhone] = useState('919650388585')
+  const [widgetGreeting, setWidgetGreeting] = useState('Hi FlyOnGo!')
 
   const [channelType, setChannelType] = useState<MetaChannel['channel']>('messenger')
   const [displayName, setDisplayName] = useState('')
@@ -46,6 +49,10 @@ export default function MetaChannelsPage() {
     try {
       const res = await fetch('/api/meta/channels')
       const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Could not load Meta channels')
+        return
+      }
       setChannels(data.channels ?? [])
       setLeads(data.leads ?? [])
       setWaConfigured(Boolean(data.whatsapp?.phone_number_id))
@@ -59,33 +66,40 @@ export default function MetaChannelsPage() {
   }, [loadAll])
 
   async function saveChannel() {
-    if (!displayName.trim() || !externalId.trim()) {
-      toast.error('Display name and Page/Account ID are required')
+    if (!displayName.trim() || !externalId.trim() || saving) {
+      if (!displayName.trim() || !externalId.trim()) {
+        toast.error('Display name and Page/Account ID are required')
+      }
       return
     }
-    const res = await fetch('/api/meta/channels', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        channel: channelType,
-        display_name: displayName,
-        external_account_id: externalId,
-        page_id: externalId,
-        access_token: accessToken,
-        verify_token: verifyToken,
-        auto_welcome_text: welcomeText,
-      }),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      toast.error(data.error || 'Could not save Meta channel')
-      return
+    setSaving(true)
+    try {
+      const res = await fetch('/api/meta/channels', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          channel: channelType,
+          display_name: displayName,
+          external_account_id: externalId,
+          page_id: externalId,
+          access_token: accessToken,
+          verify_token: verifyToken,
+          auto_welcome_text: welcomeText,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Could not save Meta channel')
+        return
+      }
+      toast.success(`Connected ${channelType.replace('_', ' ')} channel!`)
+      setDisplayName('')
+      setExternalId('')
+      setAccessToken('')
+      void loadAll()
+    } finally {
+      setSaving(false)
     }
-    toast.success(`Connected ${channelType.replace('_', ' ')} channel!`)
-    setDisplayName('')
-    setExternalId('')
-    setAccessToken('')
-    void loadAll()
   }
 
   async function copy(key: string, val: string) {
@@ -110,10 +124,11 @@ export default function MetaChannelsPage() {
     2,
   )
 
+  const cleanWidgetPhone = widgetPhone.replace(/\D/g, '') || '919650388585'
   const omniWidgetSnippet = `<script>
 (function(){
   var b=document.createElement('a');
-  b.href='https://wa.me/919650388585?text=Hi%20FlyOnGo!';
+  b.href='https://wa.me/${cleanWidgetPhone}?text=${encodeURIComponent(widgetGreeting)}';
   b.target='_blank';
   b.innerHTML='💬 Chat on WhatsApp / Meta';
   b.style.cssText='position:fixed;bottom:20px;right:20px;z-index:9999;background:#10b981;color:#fff;padding:12px 18px;border-radius:999px;font-family:sans-serif;font-weight:600;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,0.25);';
@@ -216,8 +231,8 @@ export default function MetaChannelsPage() {
                 value={welcomeText}
                 onChange={(e) => setWelcomeText(e.target.value)}
               />
-              <Button onClick={saveChannel}>
-                <Plus className="mr-1.5 size-4" /> Connect Meta Channel
+              <Button onClick={saveChannel} disabled={saving}>
+                <Plus className="mr-1.5 size-4" /> {saving ? 'Connecting…' : 'Connect Meta Channel'}
               </Button>
             </CardContent>
           </Card>
@@ -254,7 +269,12 @@ export default function MetaChannelsPage() {
                       size="icon-sm"
                       variant="ghost"
                       onClick={async () => {
-                        await fetch(`/api/meta/channels?id=${ch.id}`, { method: 'DELETE' })
+                        const res = await fetch(`/api/meta/channels?id=${ch.id}`, { method: 'DELETE' })
+                        if (!res.ok) {
+                          toast.error('Could not disconnect channel')
+                          return
+                        }
+                        toast.success('Channel disconnected')
                         void loadAll()
                       }}
                     >
@@ -361,6 +381,18 @@ export default function MetaChannelsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                placeholder="WhatsApp Number with country code (e.g. 919650388585)"
+                value={widgetPhone}
+                onChange={(e) => setWidgetPhone(e.target.value)}
+              />
+              <Input
+                placeholder="Prefilled greeting message"
+                value={widgetGreeting}
+                onChange={(e) => setWidgetGreeting(e.target.value)}
+              />
+            </div>
             <pre className="overflow-x-auto rounded-lg border border-border bg-muted p-4 font-mono text-xs">
               {omniWidgetSnippet}
             </pre>

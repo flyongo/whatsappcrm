@@ -21,7 +21,7 @@ export async function GET() {
         .order('created_at', { ascending: false }),
       supabase
         .from('profiles')
-        .select('id, full_name, email, account_role')
+        .select('id, user_id, full_name, email, account_role')
         .eq('account_id', accountId),
       supabase
         .from('member_presence')
