@@ -70,6 +70,12 @@ export type CrmConnectorProvider =
   | 'mistral'
   | 'xai_grok'
   | 'cohere'
+  | 'openai'
+  | 'anthropic'
+  | 'gemini'
+  | 'amazon_bedrock'
+  | 'fireworks'
+  | 'moonshot'
   | 'custom_openai'
 
 export interface ConnectorCatalogEntry {
@@ -531,6 +537,60 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
     description: 'Enterprise multilingual RAG & tool-use models.',
     configFields: [{ key: 'model', label: 'Model ID', placeholder: 'command-a-03-2025', required: true }],
     secretFields: [{ key: 'api_key', label: 'Cohere API Key', placeholder: 'cohere_key', required: true }],
+  },
+  {
+    provider: 'openai',
+    category: 'llm_fallback',
+    label: 'OpenAI (GPT-6 / GPT-5 / GPT-4.1)',
+    description: 'Direct OpenAI API key for multi-model ensemble & failover.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'gpt-6.2-sol', required: true }],
+    secretFields: [{ key: 'api_key', label: 'OpenAI API Key', placeholder: 'sk-...', required: true }],
+  },
+  {
+    provider: 'anthropic',
+    category: 'llm_fallback',
+    label: 'Anthropic (Claude 5.5 / 4.6)',
+    description: 'Direct Anthropic API key for multi-model ensemble & failover.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'claude-sonnet-5-5', required: true }],
+    secretFields: [{ key: 'api_key', label: 'Anthropic API Key', placeholder: 'sk-ant-...', required: true }],
+  },
+  {
+    provider: 'gemini',
+    category: 'llm_fallback',
+    label: 'Google Gemini (Gemini 4 / 3.8 / 2.5)',
+    description: 'Direct Google AI Studio key for multi-model ensemble & failover.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'gemini-4-hydrogen', required: true }],
+    secretFields: [{ key: 'api_key', label: 'Gemini API Key', placeholder: 'AIza...', required: true }],
+  },
+  {
+    provider: 'amazon_bedrock',
+    category: 'llm_fallback',
+    label: 'Amazon Bedrock (Ergo 1.0 & Nova 2)',
+    defaultBaseUrl: 'https://bedrock-mantle.us-east-1.api.aws/v1',
+    description: 'Amazon Ergo (amazon.ergo-1.0), Nova 2 Lite/Sonic & Bedrock OpenAI-compatible gateway.',
+    configFields: [
+      { key: 'base_url', label: 'Bedrock Endpoint URL', placeholder: 'https://bedrock-mantle.us-east-1.api.aws/v1', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'amazon.ergo-1.0', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Bedrock API Key', placeholder: 'ABSK...', required: true }],
+  },
+  {
+    provider: 'fireworks',
+    category: 'llm_fallback',
+    label: 'Fireworks AI (400-1000 tok/s)',
+    defaultBaseUrl: 'https://api.fireworks.ai/inference/v1',
+    description: 'Ultra-fast inference for Ergo, Llama 4, DeepSeek V4 & Qwen 3.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'accounts/fireworks/models/llama4-maverick-instruct-basic', required: true }],
+    secretFields: [{ key: 'api_key', label: 'Fireworks API Key', placeholder: 'fw_...', required: true }],
+  },
+  {
+    provider: 'moonshot',
+    category: 'llm_fallback',
+    label: 'Moonshot AI (Kimi K2 / K3)',
+    defaultBaseUrl: 'https://api.moonshot.ai/v1',
+    description: 'Long-context Kimi K2 & K3 agentic reasoning models.',
+    configFields: [{ key: 'model', label: 'Model ID', placeholder: 'kimi-k3', required: true }],
+    secretFields: [{ key: 'api_key', label: 'Moonshot API Key', placeholder: 'sk-...', required: true }],
   },
   {
     provider: 'custom_openai',

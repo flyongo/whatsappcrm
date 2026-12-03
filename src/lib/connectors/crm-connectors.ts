@@ -315,7 +315,14 @@ export async function testCrmConnectorConnection(
       case 'aitrillion':
       case 'swipe':
       case 'google_ads_ctwa':
-      case 'tiktok_ads': {
+      case 'tiktok_ads':
+      case 'openai':
+      case 'anthropic':
+      case 'gemini':
+      case 'amazon_bedrock':
+      case 'fireworks':
+      case 'moonshot':
+      default: {
         const hasKey =
           Object.values(secrets).some((v) => typeof v === 'string' && v.trim().length > 0) ||
           Object.values(cfg).some((v) => typeof v === 'string' && v.trim().length > 0)

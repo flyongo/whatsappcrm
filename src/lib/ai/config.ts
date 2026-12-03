@@ -94,34 +94,31 @@ export async function loadAiConfig(
  * internal AI feature across the CRM. If `ai_configs` has no key, it also
  * falls back to any active LLM connector in `crm_connectors`.
  */
-export async function loadInternalAiConfig(
-  db: SupabaseClient,
-  accountId: string,
-): Promise<AiConfig | null> {
-  const fromAiConfigs = await loadAiConfig(db, accountId, {
-    requireActive: false,
-  }).catch(() => null)
-  if (fromAiConfigs?.apiKey) return fromAiConfigs
+import { getCatalogEntry } from '@/lib/connectors/types'
 
-  // Fallback: check Connectors Hub for an active LLM connector
-  const { data: connector } = await db
-    .from('crm_connectors')
-    .select('provider, config, secrets_encrypted')
-    .eq('account_id', accountId)
-    .eq('category', 'llm')
-    .eq('is_active', true)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+export interface AiPoolEntry {
+  id: string
+  label: string
+  providerKey: string
+  source: 'primary' | 'pool'
+  config: AiConfig
+}
 
-  if (!connector?.secrets_encrypted) return null
+function connectorRowToAiConfig(row: {
+  id?: string
+  name?: string
+  provider?: string
+  config?: unknown
+  secrets_encrypted?: unknown
+}): AiPoolEntry | null {
+  if (!row.secrets_encrypted) return null
   try {
-    const secrets = JSON.parse(decrypt(connector.secrets_encrypted as string)) as {
+    const secrets = JSON.parse(decrypt(row.secrets_encrypted as string)) as {
       api_key?: string
     }
-    const cfg = (connector.config ?? {}) as { model?: string; base_url?: string }
     if (!secrets.api_key) return null
-    const rawProvider = String(connector.provider || 'openai_compatible')
+    const cfg = (row.config ?? {}) as { model?: string; base_url?: string }
+    const rawProvider = String(row.provider || 'custom_openai')
     const provider: AiConfig['provider'] =
       rawProvider === 'openai' ||
       rawProvider === 'anthropic' ||
@@ -129,21 +126,93 @@ export async function loadInternalAiConfig(
         ? rawProvider
         : 'openai_compatible'
 
+    const catalogEntry = getCatalogEntry(rawProvider)
+    const baseUrl =
+      provider === 'openai_compatible'
+        ? cfg.base_url || catalogEntry?.defaultBaseUrl || null
+        : null
+
     return {
-      provider,
-      model: cfg.model || 'gpt-4o-mini',
-      baseUrl: cfg.base_url || null,
-      apiKey: secrets.api_key,
-      systemPrompt: null,
-      isActive: true,
-      autoReplyEnabled: false,
-      autoReplyMaxPerConversation: 3,
-      handoffAgentId: null,
-      embeddingsApiKey: null,
+      id: String(row.id || rawProvider),
+      label: String(row.name || catalogEntry?.label || rawProvider),
+      providerKey: rawProvider,
+      source: 'pool',
+      config: {
+        provider,
+        model: cfg.model || 'gpt-5.4-mini',
+        baseUrl,
+        apiKey: secrets.api_key,
+        systemPrompt: null,
+        isActive: true,
+        autoReplyEnabled: false,
+        autoReplyMaxPerConversation: 3,
+        handoffAgentId: null,
+        embeddingsApiKey: null,
+      },
     }
   } catch {
     return null
   }
+}
+
+/**
+ * Load ALL active AI models configured for this workspace:
+ *   1) Primary config from `ai_configs` (if an API key is saved)
+ *   2) All active `llm_fallback` connectors from `crm_connectors`
+ * Deduplicated by `(provider, model, baseUrl)`.
+ */
+export async function loadActiveAiPool(
+  db: SupabaseClient,
+  accountId: string,
+): Promise<AiPoolEntry[]> {
+  const pool: AiPoolEntry[] = []
+  const seen = new Set<string>()
+
+  const primary = await loadAiConfig(db, accountId, { requireActive: false }).catch(() => null)
+  if (primary?.apiKey) {
+    const key = `${primary.provider}|${primary.model}|${primary.baseUrl ?? ''}`
+    seen.add(key)
+    pool.push({
+      id: 'primary',
+      label: `Primary (${primary.provider})`,
+      providerKey: primary.provider,
+      source: 'primary',
+      config: primary,
+    })
+  }
+
+  const { data: connectors } = await db
+    .from('crm_connectors')
+    .select('id, name, provider, config, secrets_encrypted')
+    .eq('account_id', accountId)
+    .eq('category', 'llm_fallback')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false })
+
+  for (const row of connectors ?? []) {
+    const entry = connectorRowToAiConfig(row)
+    if (!entry) continue
+    if (primary?.systemPrompt) {
+      entry.config.systemPrompt = primary.systemPrompt
+    }
+    if (primary?.embeddingsApiKey) {
+      entry.config.embeddingsApiKey = primary.embeddingsApiKey
+    }
+    const key = `${entry.config.provider}|${entry.config.model}|${entry.config.baseUrl ?? ''}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    pool.push(entry)
+  }
+
+  return pool
+}
+
+export async function loadInternalAiConfig(
+  db: SupabaseClient,
+  accountId: string,
+): Promise<AiConfig | null> {
+  const pool = await loadActiveAiPool(db, accountId)
+  return pool[0]?.config ?? null
 }
 
 /**

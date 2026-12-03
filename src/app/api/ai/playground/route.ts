@@ -3,7 +3,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadInternalAiConfig } from '@/lib/ai/config'
 import { retrieveKnowledge } from '@/lib/ai/knowledge'
-import { generateReply } from '@/lib/ai/generate'
+import { generateBestEnsembleReply } from '@/lib/ai/ensemble'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
@@ -85,8 +85,14 @@ export async function POST(request: Request) {
       knowledge,
     })
 
-    const { text, handoff } = await generateReply({ config, systemPrompt, messages })
-    return NextResponse.json({ reply: text, handoff })
+    const { text, handoff, winner, candidates } = await generateBestEnsembleReply({
+      db: supabase,
+      accountId,
+      fallbackConfig: config,
+      systemPrompt,
+      messages,
+    })
+    return NextResponse.json({ reply: text, handoff, winner, candidates })
   } catch (err) {
     if (err instanceof AiError) {
       return NextResponse.json(

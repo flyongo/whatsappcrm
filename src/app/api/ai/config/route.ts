@@ -50,24 +50,29 @@ export async function GET() {
 
     if (!data || !data.api_key) {
       // Fall back to any active LLM connector in crm_connectors so keys
-      // added in Settings -> Connectors also reflect as ready in AI Agents.
+      // added in Settings -> Connectors or Multi-Model Pool also reflect as ready in AI Agents.
       const { data: connector } = await supabase
         .from('crm_connectors')
-        .select('provider_key, config, secrets_encrypted, is_active')
+        .select('provider, config, secrets_encrypted, is_active')
         .eq('account_id', accountId)
-        .eq('category', 'llm')
+        .eq('category', 'llm_fallback')
         .eq('is_active', true)
         .limit(1)
         .maybeSingle()
 
       if (connector?.secrets_encrypted) {
         const cfg = (connector.config ?? {}) as Record<string, unknown>
+        const rawProv = String(connector.provider || 'openai_compatible')
+        const mappedProvider =
+          rawProv === 'openai' || rawProv === 'anthropic' || rawProv === 'gemini'
+            ? rawProv
+            : 'openai_compatible'
         return NextResponse.json({
           configured: true,
           has_key: true,
           has_embeddings_key: !!data?.embeddings_api_key,
           connector_fallback: true,
-          provider: data?.provider ?? (connector.provider_key || 'openai'),
+          provider: data?.provider ?? mappedProvider,
           model: data?.model ?? (typeof cfg.model === 'string' ? cfg.model : 'gpt-5.4-mini'),
           base_url: data?.base_url ?? (typeof cfg.base_url === 'string' ? cfg.base_url : null),
           system_prompt: data?.system_prompt ?? '',

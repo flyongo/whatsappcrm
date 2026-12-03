@@ -31,12 +31,29 @@ const QUICK_SCENARIOS = [
   },
 ] as const;
 
+interface CandidateInfo {
+  id: string;
+  label: string;
+  provider: string;
+  model: string;
+  text: string;
+  latencyMs: number;
+  score: number;
+}
+
 interface Turn {
   role: 'user' | 'assistant';
   content: string;
   /** assistant-only: the agent signalled a human handoff on this turn. */
   handoff?: boolean;
   latencyMs?: number;
+  winner?: {
+    label: string;
+    provider: string;
+    model: string;
+    reason: string;
+  };
+  candidates?: CandidateInfo[];
 }
 
 export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
@@ -115,6 +132,8 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
               : '',
           handoff: Boolean(data.handoff),
           latencyMs,
+          winner: data.winner,
+          candidates: Array.isArray(data.candidates) ? data.candidates : undefined,
         },
       ]);
     } catch {
@@ -228,16 +247,48 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
               )}
             >
               {turn.content && <p className="whitespace-pre-wrap">{turn.content}</p>}
-              {turn.role === 'assistant' && (turn.handoff || turn.latencyMs) && (
-                <div className={cn('flex flex-wrap items-center gap-2 text-[11px]', turn.content && 'mt-1.5 border-t border-border/50 pt-1.5')}>
-                  {turn.latencyMs && (
-                    <span className="text-muted-foreground">{turn.latencyMs}ms</span>
-                  )}
-                  {turn.handoff && (
-                    <span className="flex items-center gap-1 text-amber-500">
-                      <UserCircle2 className="h-3.5 w-3.5" />
-                      {t('handoff')}
-                    </span>
+              {turn.role === 'assistant' && (turn.handoff || turn.latencyMs || turn.winner) && (
+                <div className={cn('space-y-1.5 text-[11px]', turn.content && 'mt-1.5 border-t border-border/50 pt-1.5')}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {turn.winner && (
+                      <span className="rounded bg-primary/15 px-1.5 py-0.5 font-medium text-primary">
+                        Best Answer: {turn.winner.model}
+                        {turn.candidates && turn.candidates.length > 1
+                          ? ` (selected from ${turn.candidates.length} active models)`
+                          : ''}
+                      </span>
+                    )}
+                    {turn.latencyMs && (
+                      <span className="text-muted-foreground">{turn.latencyMs}ms</span>
+                    )}
+                    {turn.handoff && (
+                      <span className="flex items-center gap-1 text-amber-500">
+                        <UserCircle2 className="h-3.5 w-3.5" />
+                        {t('handoff')}
+                      </span>
+                    )}
+                  </div>
+                  {turn.candidates && turn.candidates.length > 1 && (
+                    <details className="rounded border border-border/60 bg-background/60 p-2">
+                      <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+                        Compare all {turn.candidates.length} model suggestions ({turn.winner?.reason})
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        {turn.candidates.map((c) => (
+                          <div key={c.id} className="rounded border border-border/40 p-2">
+                            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                              <span className="font-semibold text-foreground">
+                                {c.label} · {c.model}
+                              </span>
+                              <span>{c.latencyMs}ms · Score {c.score}/100</span>
+                            </div>
+                            <p className="mt-1 whitespace-pre-wrap text-[11px] text-muted-foreground">
+                              {c.text}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
                   )}
                 </div>
               )}

@@ -26,8 +26,9 @@ import {
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
+import { MultiModelPoolCard } from './multi-model-pool';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
-import { AI_MODEL_CATALOG, getDeprecatedReplacement, type AiModelOption } from '@/lib/ai/models';
+import { AI_MODEL_CATALOG, AI_PROVIDER_PRESETS, getDeprecatedReplacement, type AiModelOption } from '@/lib/ai/models';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
@@ -383,32 +384,24 @@ export function AiConfig() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">1-Click Provider Quick Setup</Label>
+              <Label className="text-xs text-muted-foreground">1-Click Provider Quick Setup (All Frontier &amp; Open-Weight APIs)</Label>
               <div className="flex flex-wrap gap-1.5">
-                {[
-                  { label: 'Google Gemini 2.5', p: 'gemini' as const, m: 'gemini-2.5-flash', u: '' },
-                  { label: 'OpenAI GPT', p: 'openai' as const, m: 'gpt-5.4-mini', u: '' },
-                  { label: 'Anthropic Claude', p: 'anthropic' as const, m: 'claude-haiku-4-5-20251001', u: '' },
-                  { label: 'OpenRouter', p: 'openai_compatible' as const, m: 'google/gemini-2.5-flash', u: 'https://openrouter.ai/api/v1' },
-                  { label: 'Groq Fast', p: 'openai_compatible' as const, m: 'llama-3.3-70b-versatile', u: 'https://api.groq.com/openai/v1' },
-                  { label: 'Perplexity Sonar', p: 'openai_compatible' as const, m: 'sonar-pro', u: 'https://api.perplexity.ai' },
-                  { label: 'DeepSeek V3', p: 'openai_compatible' as const, m: 'deepseek-chat', u: 'https://api.deepseek.com/v1' },
-                  { label: 'xAI Grok', p: 'openai_compatible' as const, m: 'grok-3-mini', u: 'https://api.x.ai/v1' },
-                ].map((q) => (
+                {AI_PROVIDER_PRESETS.map((q) => (
                   <Button
-                    key={q.label}
+                    key={q.id}
                     type="button"
                     size="sm"
-                    variant={provider === q.p && (q.p !== 'openai_compatible' || baseUrl === q.u) ? 'default' : 'outline'}
+                    variant={provider === q.provider && (q.provider !== 'openai_compatible' || baseUrl === q.baseUrl) ? 'default' : 'outline'}
                     className="h-7 text-xs"
                     disabled={disabled}
                     onClick={() => {
-                      setProvider(q.p);
-                      setModel(q.m);
-                      setBaseUrl(q.u);
+                      setProvider(q.provider);
+                      setModel(q.defaultModel);
+                      setBaseUrl(q.baseUrl);
                       setLiveModels(null);
                       setCustomModelMode(false);
                     }}
+                    title={q.badge}
                   >
                     {q.label}
                   </Button>
@@ -743,6 +736,8 @@ export function AiConfig() {
             </div>
           </CardContent>
         </Card>
+
+        <MultiModelPoolCard canEdit={canEdit} />
 
         <AiKnowledgeCard
           accountId={accountId}

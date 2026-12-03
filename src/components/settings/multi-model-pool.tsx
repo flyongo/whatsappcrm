@@ -1,0 +1,267 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { AI_PROVIDER_PRESETS } from '@/lib/ai/models';
+
+interface PoolConnector {
+  id: string;
+  name: string;
+  provider: string;
+  category: string;
+  is_active: boolean;
+  config?: {
+    model?: string;
+    base_url?: string;
+  };
+}
+
+export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
+  const [pool, setPool] = useState<PoolConnector[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+
+  const [presetId, setPresetId] = useState('amazon_bedrock');
+  const [modelId, setModelId] = useState('amazon.ergo-1.0');
+  const [baseUrl, setBaseUrl] = useState('https://bedrock-mantle.us-east-1.api.aws/v1');
+  const [apiKey, setApiKey] = useState('');
+
+  const loadPool = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/connectors', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      const list = Array.isArray(data.connectors) ? (data.connectors as PoolConnector[]) : [];
+      setPool(list.filter((c) => c.category === 'llm_fallback'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPool();
+  }, [loadPool]);
+
+  function selectPreset(id: string) {
+    const found = AI_PROVIDER_PRESETS.find((p) => p.id === id);
+    if (!found) return;
+    setPresetId(found.id);
+    setModelId(found.defaultModel);
+    setBaseUrl(found.baseUrl);
+  }
+
+  async function handleAddModel() {
+    const preset = AI_PROVIDER_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    if (!modelId.trim()) {
+      toast.error('Enter a model ID');
+      return;
+    }
+    if (!apiKey.trim() && preset.id !== 'ollama') {
+      toast.error('Paste the API key for this provider');
+      return;
+    }
+    setAdding(true);
+    try {
+      const res = await fetch('/api/connectors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: 'llm_fallback',
+          provider: preset.connectorProvider,
+          name: `${preset.label} · ${modelId.trim()}`,
+          is_active: true,
+          config: {
+            model: modelId.trim(),
+            ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}),
+          },
+          secrets: {
+            api_key: apiKey.trim() || 'ollama',
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? 'Failed to add model to pool');
+        return;
+      }
+      toast.success(`Added ${modelId.trim()} to Multi-Model Ensemble Pool`);
+      setApiKey('');
+      await loadPool();
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function toggleActive(item: PoolConnector, nextActive: boolean) {
+    const res = await fetch(`/api/connectors/${item.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_active: nextActive }),
+    });
+    if (res.ok) {
+      setPool((prev) =>
+        prev.map((p) => (p.id === item.id ? { ...p, is_active: nextActive } : p)),
+      );
+      toast.success(nextActive ? `${item.name} activated` : `${item.name} paused`);
+    }
+  }
+
+  async function removeEntry(id: string) {
+    const res = await fetch(`/api/connectors/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      setPool((prev) => prev.filter((p) => p.id !== id));
+      toast.success('Removed model from ensemble pool');
+    }
+  }
+
+  const activeCount = pool.filter((p) => p.is_active).length;
+
+  return (
+    <Card className="border-indigo-500/30 bg-indigo-500/5">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Layers className="h-4 w-4 text-indigo-400" />
+            Multi-Model Active Pool &amp; Best-Answer Ensemble
+          </CardTitle>
+          <Badge variant="outline" className="border-indigo-400/40 bg-indigo-500/10 text-xs text-indigo-300">
+            {activeCount} Pool {activeCount === 1 ? 'Model' : 'Models'} Active
+          </Badge>
+        </div>
+        <CardDescription className="text-xs">
+          Attach multiple providers &amp; models (Amazon Bedrock Ergo/Nova, Gemini 4, GPT-6, Claude 5.5, Grok 4.7, DeepSeek V4, Mistral, Cohere, Kimi, OpenRouter, Groq, Fireworks, Perplexity, Ollama). When 2+ models are active, the CRM runs them in parallel, provides automatic failover, and selects the single best answer &amp; suggestion.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {loading ? (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading active model pool...
+          </div>
+        ) : pool.length > 0 ? (
+          <div className="space-y-2">
+            {pool.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-card/80 px-3 py-2 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    {item.is_active ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    ) : (
+                      <PauseCircle className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    )}
+                    <span className="truncate font-semibold text-foreground">{item.name}</span>
+                    <Badge variant="secondary" className="text-[10px]">
+                      {item.provider}
+                    </Badge>
+                  </div>
+                  <p className="truncate font-mono text-[11px] text-muted-foreground">
+                    Model: {item.config?.model || 'default'}
+                    {item.config?.base_url ? ` · ${item.config.base_url}` : ''}
+                  </p>
+                </div>
+                {canEdit && (
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={item.is_active}
+                      onCheckedChange={(v) => void toggleActive(item, v)}
+                    />
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      onClick={() => void removeEntry(item.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-lg border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
+            No extra pool models added yet. Add a second provider below to enable parallel Best-Answer Ensemble &amp; automatic failover.
+          </p>
+        )}
+
+        {canEdit && (
+          <div className="space-y-3 rounded-lg border border-border/70 bg-background/60 p-3">
+            <Label className="text-xs font-semibold">Add Active Model to Ensemble Pool</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {AI_PROVIDER_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => selectPreset(p.id)}
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] transition ${
+                    presetId === p.id
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-card hover:border-primary/50'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              <div className="space-y-1">
+                <Label className="text-[11px]">Model ID</Label>
+                <Input
+                  value={modelId}
+                  onChange={(e) => setModelId(e.target.value)}
+                  placeholder="amazon.ergo-1.0"
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px]">API Key</Label>
+                <Input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder="Paste API key..."
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px]">Base URL (optional / OpenAI-compat)</Label>
+                <Input
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="h-8 text-xs"
+                />
+              </div>
+            </div>
+
+            <Button type="button" size="sm" onClick={() => void handleAddModel()} disabled={adding}>
+              {adding ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              Add Active Model to Pool
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
