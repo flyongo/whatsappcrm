@@ -54,7 +54,7 @@ function AdsManagerInner() {
       ? initialTypeParam
       : 'click_to_whatsapp';
 
-  const [tab, setTab] = useState<'campaigns' | 'ads_agent' | 'growth_tools' | 'ig_quickflows'>('ads_agent');
+  const [tab, setTab] = useState<'campaigns' | 'ads_agent' | 'trends' | 'growth_tools' | 'ig_quickflows'>('ads_agent');
   const [ads, setAds] = useState<AdsCampaign[]>([]);
   const [flows, setFlows] = useState<Array<{ id: string; name: string; status: string }>>([]);
   const [agents, setAgents] = useState<Array<{ id: string; name: string }>>([]);
@@ -95,6 +95,108 @@ function AdsManagerInner() {
   const [waPhone, setWaPhone] = useState('919650388585');
   const [waMessage, setWaMessage] = useState('Hi FLYONGO! I want the best flight & tour quote.');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Meta Ad Library & Trends + Ad Creative A/B Tester
+  const [trendQuery, setTrendQuery] = useState('flights holiday packages');
+  const [trendIndustry, setTrendIndustry] = useState('Travel & Tourism');
+  const [trendCountry, setTrendCountry] = useState('IN');
+  const [loadingTrends, setLoadingTrends] = useState(false);
+  const [trendsData, setTrendsData] = useState<{
+    adLibraryUrl: string;
+    searchProvider: string;
+    usedAi: boolean;
+    liveAds: Array<{
+      title: string;
+      body: string;
+      pageName?: string;
+      url: string;
+      source: 'meta_ad_library' | 'web_trends';
+    }>;
+    featureKeywords: {
+      ctwa_ads: string[];
+      instagram_quickflows: string[];
+      whatsapp_templates: string[];
+      broadcast_campaigns: string[];
+    };
+    trendingHooks: Array<{
+      headline: string;
+      primary_text: string;
+      cta_label: string;
+      hook_angle: string;
+      estimated_ctr: string;
+    }>;
+  } | null>(null);
+
+  const [testingAd, setTestingAd] = useState(false);
+  const [adTestResult, setAdTestResult] = useState<{
+    score: number;
+    policy_status: string;
+    used_ai: boolean;
+    strengths: string[];
+    improvements: string[];
+    challenger: {
+      headline: string;
+      primary_text: string;
+      cta_label: string;
+    };
+  } | null>(null);
+
+  async function runTrendsResearch() {
+    setLoadingTrends(true);
+    try {
+      const res = await fetch('/api/ads/trends', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'research',
+          businessName,
+          industry: trendIndustry,
+          websiteUrl,
+          targetAudience,
+          country: trendCountry,
+          query: trendQuery,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setTrendsData(data);
+      }
+    } finally {
+      setLoadingTrends(false);
+    }
+  }
+
+  async function runAdTest() {
+    setTestingAd(true);
+    try {
+      const res = await fetch('/api/ads/trends', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'test_ad',
+          ad_type: adType,
+          targetAudience,
+          headline,
+          primary_text: primaryText,
+          cta_label: ctaLabel,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.testResult) {
+        setAdTestResult(data.testResult);
+      }
+    } finally {
+      setTestingAd(false);
+    }
+  }
+
+  function handleCopyKeyword(key: string, value: string) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1600);
+    }
+  }
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -280,6 +382,13 @@ function AdsManagerInner() {
             <Camera className="mr-1.5 size-4" />
             Instagram Quickflows
           </Button>
+          <Button
+            variant={tab === 'trends' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setTab('trends')}
+          >
+            Meta Ad Library &amp; Trends
+          </Button>
         </div>
       </div>
 
@@ -435,7 +544,77 @@ function AdsManagerInner() {
                   {saving && <Loader2 className="mr-2 size-4 animate-spin" />}
                   Save Campaign &amp; Ad Flow Trigger
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void runAdTest()}
+                  disabled={testingAd || (!headline.trim() && !primaryText.trim())}
+                >
+                  {testingAd && <Loader2 className="mr-2 size-4 animate-spin" />}
+                  Test &amp; Score Ad (A/B)
+                </Button>
               </div>
+
+              {adTestResult && (
+                <div className="mt-4 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold">Ad Creative Score:</span>
+                      <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                        {adTestResult.score}/100
+                      </span>
+                      <span className="rounded-full border border-border px-2 py-0.5 text-xs">
+                        Policy: {adTestResult.policy_status}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {adTestResult.used_ai ? 'AI Audit' : 'Heuristic Audit'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2 text-xs">
+                    <div className="space-y-1">
+                      <p className="font-semibold text-emerald-500">Strengths</p>
+                      <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
+                        {adTestResult.strengths.map((s, idx) => (
+                          <li key={idx}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="font-semibold text-amber-500">Improvements</p>
+                      <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
+                        {adTestResult.improvements.map((s, idx) => (
+                          <li key={idx}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border/60 bg-background/70 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold">A/B Challenger Variant</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setHeadline(adTestResult.challenger.headline);
+                          setPrimaryText(adTestResult.challenger.primary_text);
+                          setCtaLabel(adTestResult.challenger.cta_label);
+                        }}
+                      >
+                        Apply Challenger
+                      </Button>
+                    </div>
+                    <p className="text-xs font-medium">{adTestResult.challenger.headline}</p>
+                    <p className="text-xs text-muted-foreground whitespace-pre-wrap">
+                      {adTestResult.challenger.primary_text}
+                    </p>
+                    <p className="text-[11px] text-indigo-400">
+                      CTA: {adTestResult.challenger.cta_label}
+                    </p>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -590,6 +769,184 @@ function AdsManagerInner() {
               </Button>
             </CardContent>
           </Card>
+        </div>
+      )}
+
+      {tab === 'trends' && (
+        <div className="space-y-4">
+          <Card>
+            <CardContent className="pt-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">Meta Ad Library &amp; Niche Trends</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Search Meta Ad Library and live web trends for your business to extract top keywords across CTWA Ads, Instagram Quickflows, WhatsApp Templates, and Broadcasts.
+                  </p>
+                </div>
+                {trendsData?.adLibraryUrl && (
+                  <a
+                    href={trendsData.adLibraryUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                  >
+                    Open Live Meta Ad Library
+                  </a>
+                )}
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-4">
+                <div className="space-y-1 md:col-span-2">
+                  <label className="text-xs font-medium">Search Keywords / Competitor / Niche</label>
+                  <input
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={trendQuery}
+                    onChange={(e) => setTrendQuery(e.target.value)}
+                    placeholder="e.g. flights holiday packages, skincare, real estate"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">Industry</label>
+                  <input
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={trendIndustry}
+                    onChange={(e) => setTrendIndustry(e.target.value)}
+                    placeholder="Travel & Tourism"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">Country Code</label>
+                  <input
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm uppercase"
+                    value={trendCountry}
+                    onChange={(e) => setTrendCountry(e.target.value.toUpperCase())}
+                    placeholder="IN"
+                    maxLength={4}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="button" onClick={() => void runTrendsResearch()} disabled={loadingTrends}>
+                  {loadingTrends && <Loader2 className="mr-2 size-4 animate-spin" />}
+                  Search Meta Ad Library &amp; Trends
+                </Button>
+                {trendsData && (
+                  <span className="text-xs text-muted-foreground">
+                    Source: {trendsData.searchProvider} {trendsData.usedAi ? '• AI Keyword Synthesis Active' : '• Heuristic Fallback'}
+                  </span>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {trendsData && (
+            <>
+              <div className="grid gap-4 md:grid-cols-2">
+                {(
+                  [
+                    ['ctwa_ads', 'Click-to-WhatsApp Ads Keywords'],
+                    ['instagram_quickflows', 'Instagram Quickflows Keywords'],
+                    ['whatsapp_templates', 'WhatsApp Templates Keywords'],
+                    ['broadcast_campaigns', 'Broadcast Campaigns Keywords'],
+                  ] as const
+                ).map(([featureKey, label]) => (
+                  <Card key={featureKey}>
+                    <CardContent className="pt-5 space-y-2.5">
+                      <h3 className="text-sm font-semibold">{label}</h3>
+                      <div className="flex flex-wrap gap-1.5">
+                        {trendsData.featureKeywords[featureKey].map((kw) => {
+                          const keyId = `${featureKey}:${kw}`;
+                          return (
+                            <button
+                              key={keyId}
+                              type="button"
+                              onClick={() => handleCopyKeyword(keyId, kw)}
+                              className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs hover:bg-muted transition"
+                              title="Click to copy keyword"
+                            >
+                              {copiedKey === keyId ? `Copied: ${kw}` : kw}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+
+              <Card>
+                <CardContent className="pt-5 space-y-3">
+                  <h3 className="text-sm font-semibold">Trending Ad Concepts (1-Click Apply to Ad Studio)</h3>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    {trendsData.trendingHooks.map((hook, idx) => (
+                      <div key={idx} className="rounded-xl border border-border/70 p-3.5 space-y-2 flex flex-col justify-between">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <span>{hook.hook_angle}</span>
+                            <span className="font-semibold text-emerald-500">{hook.estimated_ctr}</span>
+                          </div>
+                          <p className="text-sm font-semibold">{hook.headline}</p>
+                          <p className="text-xs text-muted-foreground">{hook.primary_text}</p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setHeadline(hook.headline);
+                            setPrimaryText(hook.primary_text);
+                            setCtaLabel(hook.cta_label);
+                            setTab('ads_agent');
+                          }}
+                        >
+                          Apply to Ad Studio
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="pt-5 space-y-3">
+                  <h3 className="text-sm font-semibold">Live Ad Library &amp; Web Trend Snippets</h3>
+                  {trendsData.liveAds.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      No live snippets returned for this query — use the &quot;Open Live Meta Ad Library&quot; button above or connect a Meta / Search key in Settings.
+                    </p>
+                  ) : (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {trendsData.liveAds.map((item, idx) => (
+                        <div key={idx} className="rounded-lg border border-border/60 p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold line-clamp-1">{item.title}</span>
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase">
+                              {item.source === 'meta_ad_library' ? 'Meta Ad Library' : 'Web Trend'}
+                            </span>
+                          </div>
+                          {item.pageName && (
+                            <p className="text-[11px] text-muted-foreground">Page: {item.pageName}</p>
+                          )}
+                          <p className="text-xs text-muted-foreground line-clamp-3">{item.body}</p>
+                          {item.url && (
+                            <a
+                              href={item.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-block text-[11px] text-indigo-400 hover:underline"
+                            >
+                              View source
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
         </div>
       )}
 

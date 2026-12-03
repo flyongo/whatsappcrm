@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { loadAiConfig } from '@/lib/ai/config'
+import { loadInternalAiConfig } from '@/lib/ai/config'
 import { generateReply } from '@/lib/ai/generate'
 
 export async function GET() {
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
       let ctaLabel = adType === 'lead_form' ? 'Get Instant Quote' : 'Send WhatsApp Message'
       let imagePrompt = `Modern vibrant travel banner (${body.aspect_ratio || '3:4'}) showing happy Indian travellers departing at sunset, clean purple-indigo typography overlay, minimal text`
 
-      const cfg = await loadAiConfig(supabase, accountId).catch(() => null)
+      const cfg = await loadInternalAiConfig(supabase, accountId).catch(() => null)
       if (cfg) {
         try {
           const out = await generateReply({

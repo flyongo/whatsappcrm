@@ -266,14 +266,15 @@ export function AiConfig() {
 
   if (loading || profileLoading) {
     return (
-      <div className="flex items-center justify-center py-16 text-muted-foreground">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('loadFailed')} {/* Re-using label or a global one, wait, loading is better. Let's use useTranslations from overview or just hardcode Loading... actually I should add loading to aiConfig */}
-        {/* Wait, I didn't add loading to aiConfig. I'll just use loading. */}
+      <div className="space-y-4 animate-pulse py-4">
+        <div className="h-24 rounded-xl border border-border bg-card" />
+        <div className="h-64 rounded-xl border border-border bg-card" />
       </div>
     );
   }
 
   const disabled = !canEdit || saving;
+  const keyReady = configured || hasStoredKey;
 
   return (
     <div>
@@ -289,6 +290,56 @@ export function AiConfig() {
       )}
 
       <div className="space-y-6">
+        {/* Unified AI Readiness Matrix */}
+        <Card className="border-primary/25 bg-primary/5">
+          <CardHeader className="pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                <Sparkles className="h-4 w-4 text-primary" />
+                One API Key Powers All MetaApp CRM AI Features
+              </CardTitle>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  keyReady
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'bg-amber-500/15 text-amber-400'
+                }`}
+              >
+                <CheckCircle2 className="h-3 w-3" />
+                {keyReady ? 'API Key Connected Across CRM' : 'Add API Key Below'}
+              </span>
+            </div>
+            <CardDescription className="text-xs">
+              Save any OpenAI, Gemini, Claude, OpenRouter, Groq, or Perplexity key below — it automatically unlocks all internal AI tools even before enabling Customer Auto-Reply.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              { name: 'Template Generator & Scorer', detail: 'Meta v27 templates + AI audit' },
+              { name: 'Meta Ads Library & Trends AI', detail: 'Competitor angles & keywords' },
+              { name: 'Inbox AI Copilot & Translate', detail: 'Drafts, summaries & 1-click translate' },
+              { name: 'Analytics Natural-Language Q&A', detail: 'Ask metrics & ROI questions' },
+              { name: 'AI Campaign Agent', detail: 'A/B template & audience planner' },
+              { name: 'AI Sales Agents & Voice AI', detail: '24/7 lead qualification' },
+            ].map((feat) => (
+              <div
+                key={feat.name}
+                className="flex items-start gap-2 rounded-lg border border-border/70 bg-card/80 px-3 py-2 text-xs"
+              >
+                <span
+                  className={`mt-1 size-2 shrink-0 rounded-full ${
+                    keyReady ? 'bg-emerald-400' : 'bg-muted-foreground/40'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-foreground">{feat.name}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">{feat.detail}</p>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -299,6 +350,35 @@ export function AiConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">1-Click Provider Quick Setup</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: 'Google Gemini 2.5', p: 'gemini' as const, m: 'gemini-2.5-flash', u: '' },
+                  { label: 'OpenAI GPT', p: 'openai' as const, m: 'gpt-5.4-mini', u: '' },
+                  { label: 'Anthropic Claude', p: 'anthropic' as const, m: 'claude-haiku-4-5-20251001', u: '' },
+                  { label: 'OpenRouter', p: 'openai_compatible' as const, m: 'google/gemini-2.5-flash', u: 'https://openrouter.ai/api/v1' },
+                  { label: 'Groq Fast', p: 'openai_compatible' as const, m: 'llama-3.3-70b-versatile', u: 'https://api.groq.com/openai/v1' },
+                  { label: 'Perplexity Sonar', p: 'openai_compatible' as const, m: 'sonar-pro', u: 'https://api.perplexity.ai' },
+                ].map((q) => (
+                  <Button
+                    key={q.label}
+                    type="button"
+                    size="sm"
+                    variant={provider === q.p && (q.p !== 'openai_compatible' || baseUrl === q.u) ? 'default' : 'outline'}
+                    className="h-7 text-xs"
+                    disabled={disabled}
+                    onClick={() => {
+                      setProvider(q.p);
+                      setModel(q.m);
+                      setBaseUrl(q.u);
+                    }}
+                  >
+                    {q.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>{t('provider')}</Label>

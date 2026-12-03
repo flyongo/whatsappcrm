@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { loadAiConfig } from '@/lib/ai/config'
+import { loadInternalAiConfig } from '@/lib/ai/config'
 import { generateReply } from '@/lib/ai/generate'
 import { deliverBroadcast } from '@/lib/whatsapp/broadcast-core'
 import {
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       let suggestedFollowup =
         'Namaste! Just checking in on our travel offer we shared earlier — reply YES to lock this fare or talk to our India desk.'
 
-      const aiCfg = await loadAiConfig(supabase, accountId).catch(() => null)
+      const aiCfg = await loadInternalAiConfig(supabase, accountId).catch(() => null)
       if (aiCfg && approved.length > 0) {
         try {
           const out = await generateReply({

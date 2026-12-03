@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { loadAiConfig } from '@/lib/ai/config'
+import { loadInternalAiConfig } from '@/lib/ai/config'
 import { generateReply } from '@/lib/ai/generate'
 
 export async function POST(request: Request) {
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     let summary = ''
     let sentiment: 'positive' | 'neutral' | 'negative' | 'urgent' = 'neutral'
 
-    const aiCfg = await loadAiConfig(supabase, accountId)
+    const aiCfg = await loadInternalAiConfig(supabase, accountId)
     if (aiCfg?.apiKey) {
       try {
         const res = await generateReply({

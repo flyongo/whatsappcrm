@@ -85,6 +85,68 @@ export async function loadAiConfig(
 }
 
 /**
+ * Load AI config for internal CRM features (Template Studio AI, Ads Agent,
+ * Analytics Q&A, Inbox Translate/Summary/Draft, Campaign Agent, Playground).
+ *
+ * Unlike customer-facing auto-reply (`loadAiConfig`), this does NOT require
+ * `is_active` (the customer auto-reply master switch) to be flipped on —
+ * adding a provider API key in AI Agents -> Setup immediately powers every
+ * internal AI feature across the CRM. If `ai_configs` has no key, it also
+ * falls back to any active LLM connector in `crm_connectors`.
+ */
+export async function loadInternalAiConfig(
+  db: SupabaseClient,
+  accountId: string,
+): Promise<AiConfig | null> {
+  const fromAiConfigs = await loadAiConfig(db, accountId, {
+    requireActive: false,
+  }).catch(() => null)
+  if (fromAiConfigs?.apiKey) return fromAiConfigs
+
+  // Fallback: check Connectors Hub for an active LLM connector
+  const { data: connector } = await db
+    .from('crm_connectors')
+    .select('provider, config, secrets_encrypted')
+    .eq('account_id', accountId)
+    .eq('category', 'llm')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (!connector?.secrets_encrypted) return null
+  try {
+    const secrets = JSON.parse(decrypt(connector.secrets_encrypted as string)) as {
+      api_key?: string
+    }
+    const cfg = (connector.config ?? {}) as { model?: string; base_url?: string }
+    if (!secrets.api_key) return null
+    const rawProvider = String(connector.provider || 'openai_compatible')
+    const provider: AiConfig['provider'] =
+      rawProvider === 'openai' ||
+      rawProvider === 'anthropic' ||
+      rawProvider === 'gemini'
+        ? rawProvider
+        : 'openai_compatible'
+
+    return {
+      provider,
+      model: cfg.model || 'gpt-4o-mini',
+      baseUrl: cfg.base_url || null,
+      apiKey: secrets.api_key,
+      systemPrompt: null,
+      isActive: true,
+      autoReplyEnabled: false,
+      autoReplyMaxPerConversation: 3,
+      handoffAgentId: null,
+      embeddingsApiKey: null,
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
  * Load + decrypt just the embeddings key, independent of `is_active`.
  * Used by the knowledge-base ingest routes so the KB gets embedded (and
  * semantic search works) whenever an embeddings key is present, even if

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { loadAiConfig } from '@/lib/ai/config'
+import { loadInternalAiConfig } from '@/lib/ai/config'
 import { generateReply } from '@/lib/ai/generate'
 import { generateOpenAiCompatible } from '@/lib/ai/providers/openai-compatible'
 import { aiRequestTimeoutMs } from '@/lib/ai/defaults'
@@ -297,7 +297,7 @@ async function runPromptWithAccountAi(
   systemPrompt: string,
   userPrompt: string,
 ): Promise<{ text: string; provider: string } | null> {
-  const cfg = await loadAiConfig(db, accountId).catch(() => null)
+  const cfg = await loadInternalAiConfig(db, accountId).catch(() => null)
   if (cfg) {
     try {
       const res = await generateReply({

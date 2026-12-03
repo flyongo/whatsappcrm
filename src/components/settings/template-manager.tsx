@@ -22,6 +22,8 @@ import {
   Copy,
   Send,
   Save,
+  FlaskConical,
+  CheckCircle2,
 } from 'lucide-react';
 import { TemplateWhatsappPreview } from './template-whatsapp-preview';
 import { createClient } from '@/lib/supabase/client';
@@ -250,6 +252,17 @@ export function TemplateManager() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'APPROVED' | 'DRAFT' | 'PENDING' | 'ATTENTION'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'Marketing' | 'Utility' | 'Authentication'>('ALL');
   const [previewTemplate, setPreviewTemplate] = useState<MessageTemplate | null>(null);
+  const [testingTemplate, setTestingTemplate] = useState<MessageTemplate | null>(null);
+  const [testPhone, setTestPhone] = useState('');
+  const [testingBusy, setTestingBusy] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    validationError?: string | null;
+    renderedPreview?: string;
+    audit?: { overall_score: number; approval_probability: string };
+    sentType?: string;
+    messageId?: string;
+  } | null>(null);
   // Non-null when the dialog is editing an existing row — switches the
   // submit handler from POST /submit to PATCH /[id] when meta_template_id
   // is set, or updates the local draft. Set to the template id to pre-fill from a row.
@@ -492,6 +505,56 @@ export function TemplateManager() {
       }
     } catch {
       // ignore
+    }
+  }
+
+  function openTestTemplate(tpl: MessageTemplate) {
+    setTestingTemplate(tpl);
+    setTestResult(null);
+  }
+
+  async function runTemplateTest(mode: 'validate' | 'send') {
+    if (!testingTemplate || testingBusy) return;
+    setTestingBusy(true);
+    try {
+      const res = await fetch('/api/whatsapp/templates/test-send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode,
+          test_phone: testPhone,
+          status: testingTemplate.status,
+          template: {
+            name: testingTemplate.name,
+            category: testingTemplate.category,
+            language: testingTemplate.language || 'en_US',
+            header_type: testingTemplate.header_type ?? undefined,
+            header_content: testingTemplate.header_content ?? undefined,
+            header_media_url: testingTemplate.header_media_url ?? undefined,
+            body_text: testingTemplate.body_text,
+            footer_text: testingTemplate.footer_text ?? undefined,
+            buttons: testingTemplate.buttons ?? undefined,
+            sample_values: testingTemplate.sample_values ?? undefined,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || 'Template test failed');
+        return;
+      }
+      setTestResult(data);
+      if (mode === 'send') {
+        toast.success(
+          data.sentType === 'approved_template'
+            ? 'Live approved template sent to WhatsApp!'
+            : 'Draft preview sent to WhatsApp!',
+        );
+      } else {
+        toast.success(data.ok ? 'Template validation passed!' : 'Template has validation issues');
+      }
+    } finally {
+      setTestingBusy(false);
     }
   }
 
@@ -1082,6 +1145,16 @@ export function TemplateManager() {
                       >
                         <Copy className="mr-1 size-3.5" />
                         Clone
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openTestTemplate(template)}
+                        title="Test Template & Send Preview"
+                        className="h-7 px-2 text-xs text-muted-foreground hover:text-primary"
+                      >
+                        <FlaskConical className="mr-1 size-3.5" />
+                        Test
                       </Button>
                       {statusKey === 'APPROVED' && (
                         <Link
@@ -2114,6 +2187,95 @@ export function TemplateManager() {
               Close
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Template Testing & Live WhatsApp Send Dialog */}
+      <Dialog
+        open={testingTemplate !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setTestingTemplate(null);
+            setTestResult(null);
+          }
+        }}
+      >
+        <DialogContent className="bg-popover border-border sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-popover-foreground">
+              <FlaskConical className="size-4 text-primary" />
+              Test Template: {testingTemplate?.name}
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Run Meta v27 compliance validation or send a live test message to your WhatsApp phone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Test WhatsApp Number (with country code)</Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  placeholder="e.g. 919650388585"
+                  value={testPhone}
+                  onChange={(e) => setTestPhone(e.target.value)}
+                  className="bg-muted"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={testingBusy}
+                  onClick={() => void runTemplateTest('validate')}
+                >
+                  {testingBusy ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : null}
+                  Validate
+                </Button>
+                <Button
+                  type="button"
+                  disabled={testingBusy || !testPhone.trim()}
+                  onClick={() => void runTemplateTest('send')}
+                >
+                  <Send className="mr-1.5 size-3.5" />
+                  Send Test
+                </Button>
+              </div>
+            </div>
+
+            {testResult && (
+              <div
+                className={`space-y-2 rounded-lg border p-3 text-xs ${
+                  testResult.ok
+                    ? 'border-emerald-500/30 bg-emerald-500/10'
+                    : 'border-red-500/30 bg-red-500/10'
+                }`}
+              >
+                <div className="flex items-center justify-between font-semibold">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="size-3.5" />
+                    {testResult.ok ? 'Validation & Payload Passed' : 'Validation Failed'}
+                  </span>
+                  {testResult.audit && (
+                    <span>
+                      Score: {testResult.audit.overall_score}/100 ({testResult.audit.approval_probability})
+                    </span>
+                  )}
+                </div>
+                {testResult.validationError && (
+                  <p className="text-red-400">{testResult.validationError}</p>
+                )}
+                {testResult.messageId && (
+                  <p className="font-mono text-[11px] text-emerald-300">
+                    Dispatched! Meta Message ID: {testResult.messageId}
+                  </p>
+                )}
+                {testResult.renderedPreview && (
+                  <p className="whitespace-pre-wrap rounded bg-background/60 p-2 text-foreground">
+                    {testResult.renderedPreview}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
 

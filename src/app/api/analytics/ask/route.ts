@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { loadAiConfig } from '@/lib/ai/config'
+import { loadInternalAiConfig } from '@/lib/ai/config'
 import { generateReply } from '@/lib/ai/generate'
 
 export async function POST(request: Request) {
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const question = body?.question?.trim()
     if (!question) return NextResponse.json({ error: 'question required' }, { status: 400 })
 
-    const aiCfg = await loadAiConfig(supabase, accountId)
+    const aiCfg = await loadInternalAiConfig(supabase, accountId)
     if (!aiCfg?.apiKey) {
       return NextResponse.json({
         answer: `Analytics snapshot: ${JSON.stringify(body?.metrics ?? {}).slice(0, 300)}. (Configure an AI key in AI Agents → Setup for deeper natural-language insights.)`,
