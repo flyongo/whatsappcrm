@@ -48,7 +48,38 @@ export async function GET() {
       )
     }
 
-    if (!data) return NextResponse.json({ configured: false })
+    if (!data || !data.api_key) {
+      // Fall back to any active LLM connector in crm_connectors so keys
+      // added in Settings -> Connectors also reflect as ready in AI Agents.
+      const { data: connector } = await supabase
+        .from('crm_connectors')
+        .select('provider_key, config, secrets_encrypted, is_active')
+        .eq('account_id', accountId)
+        .eq('category', 'llm')
+        .eq('is_active', true)
+        .limit(1)
+        .maybeSingle()
+
+      if (connector?.secrets_encrypted) {
+        const cfg = (connector.config ?? {}) as Record<string, unknown>
+        return NextResponse.json({
+          configured: true,
+          has_key: true,
+          has_embeddings_key: !!data?.embeddings_api_key,
+          connector_fallback: true,
+          provider: data?.provider ?? (connector.provider_key || 'openai'),
+          model: data?.model ?? (typeof cfg.model === 'string' ? cfg.model : 'gpt-5.4-mini'),
+          base_url: data?.base_url ?? (typeof cfg.base_url === 'string' ? cfg.base_url : null),
+          system_prompt: data?.system_prompt ?? '',
+          is_active: data?.is_active ?? false,
+          auto_reply_enabled: data?.auto_reply_enabled ?? false,
+          auto_reply_max_per_conversation: data?.auto_reply_max_per_conversation ?? 5,
+          handoff_agent_id: data?.handoff_agent_id ?? null,
+        })
+      }
+
+      if (!data) return NextResponse.json({ configured: false })
+    }
     // The keys are selected only to derive the has_* flags; neither is
     // returned to the client.
     const { api_key, embeddings_api_key, ...safe } = data

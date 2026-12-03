@@ -1,13 +1,37 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { BrainCircuit, PhoneIncoming, Plus, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
+import { BrainCircuit, Copy, Loader2, PhoneIncoming, Plus, ShieldAlert, Sparkles, Trash2, Wand2, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import type { AiIntentRule, VoiceAiLog } from '@/types'
+
+const INTENT_PRESETS = [
+  {
+    name: 'Track Booking / PNR',
+    phrases: 'where is my ticket, pnr status, flight timing, booking confirmation, check my ticket',
+    reply: 'Sure! Please share your PNR or booking reference number and registered phone/email so I can check your live ticket status right away.',
+  },
+  {
+    name: 'Flight & Tour Pricing',
+    phrases: 'flight price, package cost, kitne ka padega, quote please, best fare, holiday deal',
+    reply: 'I can get you our lowest consolidator fare & package quote! Please share your origin city, destination, travel dates, and number of travelers.',
+  },
+  {
+    name: 'Visa & Baggage Rules',
+    phrases: 'visa required, baggage limit, luggage allowance, passport validity, visa on arrival',
+    reply: 'Happy to help with visa and baggage details! Which destination and airline are you planning to fly with?',
+  },
+  {
+    name: 'Speak to Human Agent',
+    phrases: 'talk to human, call me, agent please, customer care, executive se baat karni hai',
+    reply: 'Connecting you to a senior travel specialist right now. A team member will message or call you shortly!',
+  },
+] as const
 
 export function AiIntentsPanel() {
   const [rules, setRules] = useState<AiIntentRule[]>([])
@@ -15,9 +39,14 @@ export function AiIntentsPanel() {
   const [phrases, setPhrases] = useState('')
   const [replyText, setReplyText] = useState('')
   const [threshold, setThreshold] = useState('0.65')
+  const [generating, setGenerating] = useState(false)
 
   const [testPhrase, setTestPhrase] = useState('')
-  const [testResult, setTestResult] = useState<string | null>(null)
+  const [testResult, setTestResult] = useState<{
+    matched: boolean
+    text: string
+    score?: number
+  } | null>(null)
 
   const load = useCallback(async () => {
     const res = await fetch('/api/ai/intents')
@@ -65,20 +94,54 @@ export function AiIntentsPanel() {
     void load()
   }
 
-  async function runTest() {
-    if (!testPhrase.trim()) return
+  async function generateWithAi() {
+    if (!name.trim()) {
+      toast.error('Enter an Intent Name first (e.g. Refund Request)')
+      return
+    }
+    setGenerating(true)
+    try {
+      const res = await fetch('/api/ai/intents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'generate_intent', topic: name }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error ?? 'Failed to generate intent')
+        return
+      }
+      if (data.name) setName(data.name)
+      if (data.sample_phrases) setPhrases(data.sample_phrases)
+      if (data.reply_text) setReplyText(data.reply_text)
+      toast.success(data.used_ai ? 'AI generated phrases & reply!' : 'Starter phrases & reply filled')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  async function runTest(overrideMsg?: string) {
+    const msg = (overrideMsg ?? testPhrase).trim()
+    if (!msg) return
+    if (overrideMsg) setTestPhrase(overrideMsg)
     const res = await fetch('/api/ai/intents', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'test_match', message: testPhrase }),
+      body: JSON.stringify({ action: 'test_match', message: msg }),
     })
     const data = await res.json().catch(() => ({}))
     if (data.matched?.rule) {
-      setTestResult(
-        `Matched "${data.matched.rule.name}" (${Math.round(data.matched.score * 100)}% confidence)`,
-      )
+      const pct = Math.round(data.matched.score * 100)
+      setTestResult({
+        matched: true,
+        score: pct,
+        text: `Matched "${data.matched.rule.name}" (${pct}% confidence)`,
+      })
     } else {
-      setTestResult('No intent matched above threshold — falls back to open-ended AI Sales/Support Agent.')
+      setTestResult({
+        matched: false,
+        text: 'No intent matched above threshold — falls back to open-ended AI Sales/Support Agent.',
+      })
     }
   }
 
@@ -91,45 +154,131 @@ export function AiIntentsPanel() {
             AI Semantic Intent Matching
           </CardTitle>
           <CardDescription>
-            Automatically route free-text customer inquiries to instant replies or workflows even when exact keywords do not match.
+            Automatically route free-text customer inquiries to instant replies or workflows even when exact keywords do not match. Pick a preset or describe an intent and let AI build it.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
-          <Input placeholder="Intent Name (e.g. Track Booking Status)" value={name} onChange={(e) => setName(e.target.value)} />
-          <Input placeholder="Confidence Threshold (0.3 - 0.95)" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
-          <Input
-            className="md:col-span-2"
-            placeholder="Sample customer phrases (comma-separated, e.g. where is my ticket, pnr status, flight timing)"
-            value={phrases}
-            onChange={(e) => setPhrases(e.target.value)}
-          />
-          <Input
-            className="md:col-span-2"
-            placeholder="Instant AI Intent Reply Message"
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-          />
-          <div>
-            <Button size="sm" onClick={addRule}>
-              <Plus className="mr-1.5 size-4" /> Add Intent Route
-            </Button>
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">1-Click Quick Presets</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {INTENT_PRESETS.map((preset) => (
+                <Button
+                  key={preset.name}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    setName(preset.name)
+                    setPhrases(preset.phrases)
+                    setReplyText(preset.reply)
+                  }}
+                >
+                  <Zap className="mr-1 size-3 text-primary" />
+                  {preset.name}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Intent Name</Label>
+              <Input
+                placeholder="e.g. Track Booking Status"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Confidence Threshold (0.30 – 0.95)</Label>
+              <Input
+                placeholder="0.65"
+                value={threshold}
+                onChange={(e) => setThreshold(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <Label className="text-xs">Sample Customer Phrases (comma-separated)</Label>
+              <Input
+                placeholder="e.g. where is my ticket, pnr status, flight timing"
+                value={phrases}
+                onChange={(e) => setPhrases(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <Label className="text-xs">Instant AI Intent Reply Message</Label>
+              <Input
+                placeholder="Reply sent automatically when this intent matches"
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+              <Button size="sm" onClick={addRule}>
+                <Plus className="mr-1.5 size-4" /> Add Intent Route
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={generating || !name.trim()}
+                onClick={() => void generateWithAi()}
+              >
+                {generating ? (
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="mr-1.5 size-3.5 text-primary" />
+                )}
+                AI Auto-Fill Phrases &amp; Reply
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
 
       <Card className="border-primary/20 bg-primary/5">
-        <CardContent className="flex flex-wrap items-center gap-3 pt-4">
-          <Sparkles className="size-4 text-primary" />
-          <Input
-            className="min-w-60 flex-1 bg-background"
-            placeholder="Test a real customer sentence (e.g. hey can i get my ticket pnr?)"
-            value={testPhrase}
-            onChange={(e) => setTestPhrase(e.target.value)}
-          />
-          <Button size="sm" variant="outline" onClick={runTest}>
-            Test Intent Match
-          </Button>
-          {testResult && <p className="w-full text-xs font-medium text-foreground">{testResult}</p>}
+        <CardContent className="space-y-3 pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Sparkles className="size-4 text-primary" />
+            <Input
+              className="min-w-60 flex-1 bg-background"
+              placeholder="Test a real customer sentence (e.g. hey can i get my ticket pnr?)"
+              value={testPhrase}
+              onChange={(e) => setTestPhrase(e.target.value)}
+            />
+            <Button size="sm" variant="outline" onClick={() => void runTest()}>
+              Test Intent Match
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span>Try:</span>
+            {['where is my ticket pnr', 'thailand package price for 4 people', 'connect me to human agent'].map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                onClick={() => void runTest(sample)}
+                className="rounded-full border border-border bg-background/70 px-2.5 py-0.5 hover:border-primary/50"
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
+          {testResult && (
+            <div className="space-y-1.5 rounded-lg border border-border/60 bg-background/80 p-3 text-xs">
+              <p className={testResult.matched ? 'font-semibold text-emerald-400' : 'font-medium text-muted-foreground'}>
+                {testResult.text}
+              </p>
+              {typeof testResult.score === 'number' && (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full bg-emerald-500 transition-all"
+                    style={{ width: `${Math.min(100, testResult.score)}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -228,8 +377,80 @@ export function VoiceAiPanel() {
     void load()
   }
 
+  const webhookUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}/api/voice-ai` : '/api/voice-ai'
+
+  const totalCalls = logs.length
+  const callbacksCount = logs.filter((l) => l.call_type === 'callback_scheduled').length
+  const spamBlocked = logs.filter((l) => l.spam_score > 0.7).length
+  const waSentCount = logs.filter((l) => l.whatsapp_summary_sent).length
+
+  function fillSampleCall() {
+    setCallerName('Aarav Mehta')
+    setCallerPhone('+919876543210')
+    setAiSummary('AI Receptionist answered: Asked for 4-pax Thailand 5N/6D package in Dec with flights from Delhi.')
+    setCallbackDate(new Date(Date.now() + 86400_000).toISOString().slice(0, 10))
+    setCallbackTime('11:30')
+    toast.success('Sample Voice AI call loaded — click "Log Call & Trigger Summary" to test!')
+  }
+
   return (
     <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Card>
+          <CardContent className="pt-4">
+            <p className="text-xs text-muted-foreground">Total Calls</p>
+            <p className="mt-1 text-xl font-bold">{totalCalls}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <p className="text-xs text-muted-foreground">Callbacks Scheduled</p>
+            <p className="mt-1 text-xl font-bold text-primary">{callbacksCount}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <p className="text-xs text-muted-foreground">WhatsApp Summaries</p>
+            <p className="mt-1 text-xl font-bold text-emerald-400">{waSentCount}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <p className="text-xs text-muted-foreground">Spam Shield Blocked</p>
+            <p className="mt-1 text-xl font-bold text-amber-400">{spamBlocked}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="border-primary/20 bg-primary/5">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-foreground">
+              Voice AI Inbound Webhook (CallKaro AI / MyCallGenie / Vapi / Retell)
+            </p>
+            <p className="font-mono text-[11px] text-muted-foreground">{webhookUrl}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                  void navigator.clipboard.writeText(webhookUrl)
+                  toast.success('Voice AI webhook URL copied')
+                }
+              }}
+            >
+              <Copy className="mr-1.5 size-3.5" /> Copy Webhook
+            </Button>
+            <Button size="sm" variant="secondary" onClick={fillSampleCall}>
+              <Zap className="mr-1.5 size-3.5 text-primary" /> Load Sample Call
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -241,16 +462,30 @@ export function VoiceAiPanel() {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-2">
-          <Input placeholder="Caller Name" value={callerName} onChange={(e) => setCallerName(e.target.value)} />
-          <Input placeholder="Caller Phone (+91...)" value={callerPhone} onChange={(e) => setCallerPhone(e.target.value)} />
-          <Input
-            className="md:col-span-2"
-            placeholder="AI Call Summary (e.g. Asked for 4 pax Thailand package in Dec)"
-            value={aiSummary}
-            onChange={(e) => setAiSummary(e.target.value)}
-          />
-          <Input type="date" value={callbackDate} onChange={(e) => setCallbackDate(e.target.value)} />
-          <Input type="time" value={callbackTime} onChange={(e) => setCallbackTime(e.target.value)} />
+          <div className="space-y-1.5">
+            <Label className="text-xs">Caller Name</Label>
+            <Input placeholder="e.g. Aarav Mehta" value={callerName} onChange={(e) => setCallerName(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Caller Phone</Label>
+            <Input placeholder="+91..." value={callerPhone} onChange={(e) => setCallerPhone(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 md:col-span-2">
+            <Label className="text-xs">AI Call Summary</Label>
+            <Input
+              placeholder="e.g. Asked for 4 pax Thailand package in Dec"
+              value={aiSummary}
+              onChange={(e) => setAiSummary(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Callback Date (optional)</Label>
+            <Input type="date" value={callbackDate} onChange={(e) => setCallbackDate(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Callback Time (optional)</Label>
+            <Input type="time" value={callbackTime} onChange={(e) => setCallbackTime(e.target.value)} />
+          </div>
           <label className="flex items-center gap-2 text-xs md:col-span-2">
             <input
               type="checkbox"

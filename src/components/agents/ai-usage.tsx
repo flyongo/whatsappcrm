@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
-import { BarChart3, Bot, PencilLine } from 'lucide-react';
+import { BarChart3, Bot, PencilLine, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -141,16 +142,39 @@ export function AiUsageCard() {
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        {loading || !data ? (
-          <Skeleton className="h-[220px] w-full" />
-        ) : !hasSpend ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm text-muted-foreground">
-            <BarChart3 className="h-8 w-8 opacity-40" />
-            <p>{t('empty', { days: data.window_days })}</p>
-            <p className="text-xs">
-              {t('emptyHint')}
-            </p>
+        {loading ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-20 w-full rounded-md" />
+            ))}
           </div>
+        ) : !data ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+            <BarChart3 className="h-8 w-8 opacity-40" />
+            <p>Unable to load token usage right now.</p>
+            <Button size="sm" variant="outline" onClick={() => void fetchUsage(days)}>
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Retry
+            </Button>
+          </div>
+        ) : !hasSpend ? (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label={t('totalTokens')} value="0" />
+              <Stat label={t('llmCalls')} value="0" />
+              <Stat label={t('autoReply')} value="0" icon={Bot} />
+              <Stat label={t('drafts')} value="0" icon={PencilLine} />
+            </div>
+            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
+              <BarChart3 className="h-8 w-8 opacity-40" />
+              <p className="font-medium text-foreground">{t('empty', { days: data.window_days })}</p>
+              <p className="max-w-md text-xs">
+                {t('emptyHint')} Send a test message in the Playground or draft a reply in Inbox to see live token metrics here.
+              </p>
+              <Button size="sm" variant="ghost" onClick={() => void fetchUsage(days)}>
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Refresh
+              </Button>
+            </div>
+          </>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

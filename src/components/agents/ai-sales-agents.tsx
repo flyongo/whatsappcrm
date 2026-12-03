@@ -158,6 +158,53 @@ export function AiSalesAgents() {
   ]);
   const [hotThreshold, setHotThreshold] = useState(70);
   const [autoSyncCrm, setAutoSyncCrm] = useState(true);
+
+  // 1-Click Quick Launch Employee Agent
+  const [quickBrand, setQuickBrand] = useState('FLYONGO Travel');
+  const [quickScope, setQuickScope] = useState('International flights, holiday packages, visas & OTA price match');
+  const [quickTone, setQuickTone] = useState<AiSalesAgentTone>('multilingual_indian');
+  const [quickLaunching, setQuickLaunching] = useState(false);
+
+  async function handleQuickLaunch() {
+    if (!quickBrand.trim() || !quickScope.trim()) {
+      toast.error('Enter your business name and what the agent handles');
+      return;
+    }
+    setQuickLaunching(true);
+    try {
+      const res = await fetch('/api/ai/sales-agents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: `${quickBrand.trim()} AI Concierge`,
+          role_type: 'travel_concierge',
+          tone: quickTone,
+          goal_prompt: `You are the official AI Concierge for ${quickBrand.trim()}. Help customers with ${quickScope.trim()}. Qualify their requirements, quote best options, and escalate hot leads to a human specialist when ready.`,
+          qualification_fields: [
+            { key: 'origin', label: 'Origin', required: true },
+            { key: 'destination', label: 'Destination', required: true },
+            { key: 'travel_date', label: 'Travel Date', required: true },
+            { key: 'passengers', label: 'Passengers', required: true },
+          ],
+          allowed_tools: ['qualify_lead', 'flight_search', 'negotiate_fare', 'tour_catalog', 'search_web', 'create_booking'],
+          hot_lead_threshold: 70,
+          auto_sync_crm: true,
+          auto_create_deal: true,
+          is_active: true,
+          is_default: agents.length === 0,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? 'Failed to launch AI agent');
+        return;
+      }
+      toast.success('AI Employee Agent launched & active!');
+      await loadAgents();
+    } finally {
+      setQuickLaunching(false);
+    }
+  }
   const [autoCreateDeal, setAutoCreateDeal] = useState(true);
   const [isDefault, setIsDefault] = useState(false);
 
@@ -329,6 +376,49 @@ export function AiSalesAgents() {
             </Button>
           )}
         </div>
+
+        {canEdit && (
+          <div className="mt-4 rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-foreground">
+                Quick Launch AI Employee (Enter details &amp; start immediately)
+              </p>
+              <Badge variant="outline" className="text-[10px] border-primary/40 text-primary">
+                Plug &amp; Play
+              </Badge>
+            </div>
+            <div className="grid gap-2.5 md:grid-cols-4">
+              <Input
+                placeholder="Business / Brand Name"
+                value={quickBrand}
+                onChange={(e) => setQuickBrand(e.target.value)}
+                className="bg-background"
+              />
+              <Input
+                placeholder="What should this AI handle?"
+                value={quickScope}
+                onChange={(e) => setQuickScope(e.target.value)}
+                className="bg-background md:col-span-2"
+              />
+              <div className="flex gap-2">
+                <select
+                  value={quickTone}
+                  onChange={(e) => setQuickTone(e.target.value as AiSalesAgentTone)}
+                  className="h-9 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+                >
+                  <option value="multilingual_indian">Multilingual (EN/HI)</option>
+                  <option value="professional">Professional</option>
+                  <option value="friendly">Friendly</option>
+                  <option value="luxury_concierge">Luxury Concierge</option>
+                </select>
+                <Button size="sm" onClick={() => void handleQuickLaunch()} disabled={quickLaunching}>
+                  {quickLaunching && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                  Launch
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="mt-5">
           <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">

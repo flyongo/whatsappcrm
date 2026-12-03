@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { findBestIntentRule } from '@/lib/ai/intent-matcher'
+import { loadInternalAiConfig } from '@/lib/ai/config'
+import { generateReply } from '@/lib/ai/generate'
 import type { AiIntentRule } from '@/types'
 
 export async function GET() {
@@ -44,6 +46,55 @@ export async function POST(request: Request) {
         .eq('is_active', true)
       const best = findBestIntentRule(sampleMessage, (rows ?? []) as AiIntentRule[])
       return NextResponse.json({ matched: best })
+    }
+
+    if (body.action === 'generate_intent') {
+      const topic = String(body.topic || body.name || '').trim()
+      if (!topic) {
+        return NextResponse.json({ error: 'Enter an intent topic first' }, { status: 400 })
+      }
+      const aiConfig = await loadInternalAiConfig(supabase, accountId)
+      if (!aiConfig) {
+        return NextResponse.json(
+          {
+            name: topic,
+            sample_phrases: `${topic.toLowerCase()}, help with ${topic.toLowerCase()}, ${topic.toLowerCase()} status, ${topic.toLowerCase()} price, details please`,
+            reply_text: `Thanks for reaching out about ${topic}! Let me check this for you right away — could you please share your booking reference or preferred details?`,
+            used_ai: false,
+          },
+          { status: 200 },
+        )
+      }
+      const result = await generateReply({
+        config: aiConfig,
+        systemPrompt:
+          'You create WhatsApp CRM intent routing rules. Return ONLY valid JSON with keys: "name" (short title), "sample_phrases" (8 comma-separated natural customer messages including English/Hinglish variants), and "reply_text" (warm, concise WhatsApp reply under 300 chars).',
+        messages: [{ role: 'user', content: `Create an intent rule for: ${topic}` }],
+      })
+      try {
+        const cleaned = result.text.replace(/```json|```/gi, '').trim()
+        const parsed = JSON.parse(cleaned) as {
+          name?: string
+          sample_phrases?: string | string[]
+          reply_text?: string
+        }
+        const phrasesStr = Array.isArray(parsed.sample_phrases)
+          ? parsed.sample_phrases.join(', ')
+          : String(parsed.sample_phrases || '')
+        return NextResponse.json({
+          name: parsed.name || topic,
+          sample_phrases: phrasesStr,
+          reply_text: parsed.reply_text || '',
+          used_ai: true,
+        })
+      } catch {
+        return NextResponse.json({
+          name: topic,
+          sample_phrases: `${topic.toLowerCase()}, help with ${topic.toLowerCase()}, ${topic.toLowerCase()} details`,
+          reply_text: result.text.slice(0, 320),
+          used_ai: true,
+        })
+      }
     }
 
     const name = typeof body.name === 'string' ? body.name.trim() : ''
