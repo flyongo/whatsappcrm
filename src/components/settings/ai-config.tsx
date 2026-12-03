@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ import {
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
+import { AI_MODEL_CATALOG, getDeprecatedReplacement, type AiModelOption } from '@/lib/ai/models';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
@@ -83,6 +84,37 @@ export function AiConfig() {
   const [apiKey, setApiKey] = useState('');
   const [keyEdited, setKeyEdited] = useState(false);
   const [showKey, setShowKey] = useState(false);
+  const [liveModels, setLiveModels] = useState<AiModelOption[] | null>(null);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [customModelMode, setCustomModelMode] = useState(false);
+
+  async function handleFetchLiveModels() {
+    setFetchingModels(true);
+    try {
+      const res = await fetch('/api/ai/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider,
+          api_key: apiKey && apiKey !== MASKED_KEY ? apiKey.trim() : undefined,
+          base_url: provider === 'openai_compatible' ? baseUrl.trim() : undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.models)) {
+        setLiveModels(data.models);
+        toast.success(
+          data.usedLive
+            ? `Loaded ${data.models.length} live active models from ${provider}`
+            : 'Loaded curated active model list',
+        );
+      } else {
+        toast.error(data.error ?? 'Failed to fetch models');
+      }
+    } finally {
+      setFetchingModels(false);
+    }
+  }
   const [hasStoredKey, setHasStoredKey] = useState(false);
   const [embeddingsKey, setEmbeddingsKey] = useState('');
   const [embeddingsKeyEdited, setEmbeddingsKeyEdited] = useState(false);
@@ -360,6 +392,8 @@ export function AiConfig() {
                   { label: 'OpenRouter', p: 'openai_compatible' as const, m: 'google/gemini-2.5-flash', u: 'https://openrouter.ai/api/v1' },
                   { label: 'Groq Fast', p: 'openai_compatible' as const, m: 'llama-3.3-70b-versatile', u: 'https://api.groq.com/openai/v1' },
                   { label: 'Perplexity Sonar', p: 'openai_compatible' as const, m: 'sonar-pro', u: 'https://api.perplexity.ai' },
+                  { label: 'DeepSeek V3', p: 'openai_compatible' as const, m: 'deepseek-chat', u: 'https://api.deepseek.com/v1' },
+                  { label: 'xAI Grok', p: 'openai_compatible' as const, m: 'grok-3-mini', u: 'https://api.x.ai/v1' },
                 ].map((q) => (
                   <Button
                     key={q.label}
@@ -372,6 +406,8 @@ export function AiConfig() {
                       setProvider(q.p);
                       setModel(q.m);
                       setBaseUrl(q.u);
+                      setLiveModels(null);
+                      setCustomModelMode(false);
                     }}
                   >
                     {q.label}
@@ -406,14 +442,84 @@ export function AiConfig() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="ai-model">{t('model')}</Label>
-                <Input
-                  id="ai-model"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
-                  disabled={disabled}
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="ai-model">{t('model')}</Label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleFetchLiveModels()}
+                      disabled={disabled || fetchingModels}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${fetchingModels ? 'animate-spin' : ''}`} />
+                      Fetch Live Models
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomModelMode((v) => !v)}
+                      className="text-[11px] text-muted-foreground hover:text-foreground"
+                    >
+                      {customModelMode ? 'Use List' : 'Custom ID'}
+                    </button>
+                  </div>
+                </div>
+                {(() => {
+                  const catalog = liveModels ?? AI_MODEL_CATALOG[provider] ?? [];
+                  const inCatalog = catalog.some((m) => m.id === model);
+                  const deprecatedReplacement = getDeprecatedReplacement(model);
+                  return (
+                    <>
+                      {customModelMode || (!inCatalog && model.trim() !== '') ? (
+                        <Input
+                          id="ai-model"
+                          value={model}
+                          onChange={(e) => setModel(e.target.value)}
+                          placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
+                          disabled={disabled}
+                        />
+                      ) : (
+                        <Select
+                          value={model || AI_PROVIDER_DEFAULT_MODEL[provider]}
+                          onValueChange={(v) => setModel(v || AI_PROVIDER_DEFAULT_MODEL[provider])}
+                          disabled={disabled}
+                        >
+                          <SelectTrigger id="ai-model">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {catalog.map((opt) => (
+                              <SelectItem key={opt.id} value={opt.id}>
+                                <span className="flex items-center gap-2">
+                                  <span>{opt.label}</span>
+                                  <span className="text-[10px] uppercase text-muted-foreground">
+                                    ({opt.tier})
+                                  </span>
+                                </span>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                      {deprecatedReplacement && (
+                        <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
+                          <span className="flex items-center gap-1.5">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              <code>{model}</code> is deprecated/retired.
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setModel(deprecatedReplacement)}
+                            className="shrink-0 font-semibold underline"
+                          >
+                            Upgrade to {deprecatedReplacement}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               {provider === 'openai_compatible' && (
