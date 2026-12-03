@@ -28,7 +28,14 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { MultiModelPoolCard } from './multi-model-pool';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
-import { AI_MODEL_CATALOG, AI_PROVIDER_PRESETS, getDeprecatedReplacement, type AiModelOption } from '@/lib/ai/models';
+import {
+  AI_MODEL_CATALOG,
+  AI_PROVIDER_PRESETS,
+  detectPresetFromConfig,
+  getDeprecatedReplacement,
+  getProviderPreset,
+  type AiModelOption,
+} from '@/lib/ai/models';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
@@ -41,33 +48,6 @@ const MASKED_KEY = '••••••••••••••••';
 // unassigned" choice gets a sentinel that maps to null in the payload.
 const HANDOFF_QUEUE = '__queue__';
 
-const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible'>, string> = {
-  openai: 'OpenAI (GPT)',
-  anthropic: 'Anthropic (Claude)',
-  gemini: 'Google Gemini (Vision + Multilingual)',
-};
-
-const KEY_PLACEHOLDER: Record<AiProvider, string> = {
-  openai: 'sk-...',
-  anthropic: 'sk-ant-...',
-  gemini: 'AIza...',
-  openai_compatible: 'your-api-key',
-};
-
-const COMPAT_PRESETS = [
-  { label: 'OpenRouter (400+ LLMs)', baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' },
-  { label: 'Groq (Ultra-Fast)', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
-  { label: 'Perplexity Sonar (Live Search)', baseUrl: 'https://api.perplexity.ai', model: 'sonar-pro' },
-  { label: 'DeepSeek (V3/R1)', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  { label: 'Mistral AI', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-large-latest' },
-  { label: 'Together AI (Open-Source)', baseUrl: 'https://api.together.xyz/v1', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' },
-  { label: 'xAI (Grok)', baseUrl: 'https://api.x.ai/v1', model: 'grok-3-mini' },
-  { label: 'Cohere (Multilingual)', baseUrl: 'https://api.cohere.ai/compatibility/v1', model: 'command-a-03-2025' },
-  { label: 'HuggingFace Router (Open-Source)', baseUrl: 'https://router.huggingface.co/v1', model: 'meta-llama/Llama-3.3-70B-Instruct' },
-  { label: 'Ollama (Open-Source Local)', baseUrl: 'http://localhost:11434/v1', model: 'llama3.3' },
-  { label: 'vLLM / LM Studio Server', baseUrl: 'http://localhost:8000/v1', model: 'Qwen/Qwen2.5-72B-Instruct' },
-] as const;
-
 export function AiConfig() {
   const { accountId, accountRole, profileLoading } = useAuth();
   const canEdit = accountRole ? canEditSettings(accountRole) : false;
@@ -79,6 +59,7 @@ export function AiConfig() {
   const [removing, setRemoving] = useState(false);
 
   const [configured, setConfigured] = useState(false);
+  const [selectedPresetId, setSelectedPresetId] = useState('openai');
   const [provider, setProvider] = useState<AiProvider>('openai');
   const [model, setModel] = useState(AI_PROVIDER_DEFAULT_MODEL.openai);
   const [baseUrl, setBaseUrl] = useState('');
@@ -144,10 +125,13 @@ export function AiConfig() {
         return;
       }
       if (data.configured) {
+        const resolvedBaseUrl = data.base_url ?? '';
+        const detected = detectPresetFromConfig(data.provider, resolvedBaseUrl);
         setConfigured(true);
+        setSelectedPresetId(detected.id);
         setProvider(data.provider);
         setModel(data.model);
-        setBaseUrl(data.base_url ?? '');
+        setBaseUrl(resolvedBaseUrl);
         setSystemPrompt(data.system_prompt ?? '');
         setIsActive(data.is_active);
         setAutoReplyEnabled(data.auto_reply_enabled);
@@ -177,17 +161,16 @@ export function AiConfig() {
     void fetchAccountMembers().then(setMembers);
   }, [accountId, fetchConfig]);
 
-  // Swap the model default when the provider changes, unless the user
-  // typed a custom model.
-  const handleProviderChange = (next: AiProvider) => {
-    setProvider(next);
-    const isDefaultModel =
-      model === AI_PROVIDER_DEFAULT_MODEL.openai ||
-      model === AI_PROVIDER_DEFAULT_MODEL.anthropic ||
-      model === AI_PROVIDER_DEFAULT_MODEL.gemini ||
-      model === AI_PROVIDER_DEFAULT_MODEL.openai_compatible ||
-      model.trim() === '';
-    if (isDefaultModel) setModel(next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
+  // Unified preset switcher: updates backend provider, model list, default model, and Base URL together.
+  const selectPreset = (presetId: string) => {
+    const preset = getProviderPreset(presetId);
+    if (!preset) return;
+    setSelectedPresetId(preset.id);
+    setProvider(preset.provider);
+    setModel(preset.defaultModel);
+    setBaseUrl(preset.baseUrl);
+    setLiveModels(null);
+    setCustomModelMode(false);
   };
 
   const keyPayload = () => (keyEdited ? apiKey.trim() : undefined);
@@ -392,24 +375,18 @@ export function AiConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">1-Click Provider Quick Setup (All Frontier &amp; Open-Weight APIs)</Label>
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground">Quick-Select Provider (All Frontier, Cloud &amp; Open-Weight APIs)</Label>
               <div className="flex flex-wrap gap-1.5">
                 {AI_PROVIDER_PRESETS.map((q) => (
                   <Button
                     key={q.id}
                     type="button"
                     size="sm"
-                    variant={provider === q.provider && (q.provider !== 'openai_compatible' || baseUrl === q.baseUrl) ? 'default' : 'outline'}
-                    className="h-7 text-xs"
+                    variant={selectedPresetId === q.id ? 'default' : 'outline'}
+                    className="h-7 rounded-full px-3 text-xs"
                     disabled={disabled}
-                    onClick={() => {
-                      setProvider(q.provider);
-                      setModel(q.defaultModel);
-                      setBaseUrl(q.baseUrl);
-                      setLiveModels(null);
-                      setCustomModelMode(false);
-                    }}
+                    onClick={() => selectPreset(q.id)}
                     title={q.badge}
                   >
                     {q.label}
@@ -417,28 +394,31 @@ export function AiConfig() {
                 ))}
               </div>
             </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>{t('provider')}</Label>
                 <Select
-                  value={provider}
-                  onValueChange={(v) => handleProviderChange(v as AiProvider)}
+                  value={selectedPresetId}
+                  onValueChange={(v) => {
+                    if (v) selectPreset(v);
+                  }}
                   disabled={disabled}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="openai">{PROVIDER_LABEL.openai}</SelectItem>
-                    <SelectItem value="anthropic">
-                      {PROVIDER_LABEL.anthropic}
-                    </SelectItem>
-                    <SelectItem value="gemini">
-                      {PROVIDER_LABEL.gemini}
-                    </SelectItem>
-                    <SelectItem value="openai_compatible">
-                      {t('providerOpenAiCompatible')}
-                    </SelectItem>
+                    {AI_PROVIDER_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        <span className="flex items-center justify-between gap-2">
+                          <span>{p.label}</span>
+                          <span className="text-[10px] text-muted-foreground">
+                            {p.badge}
+                          </span>
+                        </span>
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -466,7 +446,12 @@ export function AiConfig() {
                   </div>
                 </div>
                 {(() => {
-                  const catalog = liveModels ?? AI_MODEL_CATALOG[provider] ?? [];
+                  const activePreset = getProviderPreset(selectedPresetId);
+                  const catalog =
+                    liveModels ??
+                    activePreset?.models ??
+                    AI_MODEL_CATALOG[provider] ??
+                    [];
                   const inCatalog = catalog.some((m) => m.id === model);
                   const deprecatedReplacement = getDeprecatedReplacement(model);
                   return (
@@ -476,13 +461,15 @@ export function AiConfig() {
                           id="ai-model"
                           value={model}
                           onChange={(e) => setModel(e.target.value)}
-                          placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
+                          placeholder={activePreset?.defaultModel ?? AI_PROVIDER_DEFAULT_MODEL[provider]}
                           disabled={disabled}
                         />
                       ) : (
                         <Select
-                          value={model || AI_PROVIDER_DEFAULT_MODEL[provider]}
-                          onValueChange={(v) => setModel(v || AI_PROVIDER_DEFAULT_MODEL[provider])}
+                          value={model || activePreset?.defaultModel || AI_PROVIDER_DEFAULT_MODEL[provider]}
+                          onValueChange={(v) =>
+                            setModel(v || activePreset?.defaultModel || AI_PROVIDER_DEFAULT_MODEL[provider])
+                          }
                           disabled={disabled}
                         >
                           <SelectTrigger id="ai-model">
@@ -525,30 +512,16 @@ export function AiConfig() {
               </div>
 
               {provider === 'openai_compatible' && (
-                <div className="space-y-2 sm:col-span-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    {COMPAT_PRESETS.map((preset) => (
-                      <Button
-                        key={preset.label}
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={disabled}
-                        onClick={() => {
-                          setBaseUrl(preset.baseUrl);
-                          setModel(preset.model);
-                        }}
-                      >
-                        {preset.label}
-                      </Button>
-                    ))}
-                  </div>
+                <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
                   <Input
                     id="ai-base-url"
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://api.example.com/v1"
+                    placeholder={
+                      getProviderPreset(selectedPresetId)?.baseUrl ||
+                      'https://api.example.com/v1'
+                    }
                     disabled={disabled}
                     autoComplete="off"
                   />
@@ -575,7 +548,7 @@ export function AiConfig() {
                         setKeyEdited(true);
                       }
                     }}
-                    placeholder={KEY_PLACEHOLDER[provider]}
+                    placeholder={getProviderPreset(selectedPresetId)?.keyPlaceholder ?? 'your-api-key'}
                     disabled={disabled}
                     autoComplete="off"
                   />

@@ -15,7 +15,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { AI_PROVIDER_PRESETS } from '@/lib/ai/models';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { AI_PROVIDER_PRESETS, getProviderPreset } from '@/lib/ai/models';
 
 interface PoolConnector {
   id: string;
@@ -39,6 +46,7 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
   const [modelId, setModelId] = useState('amazon.ergo-1.0');
   const [baseUrl, setBaseUrl] = useState('https://bedrock-mantle.us-east-1.api.aws/v1');
   const [apiKey, setApiKey] = useState('');
+  const [customModelMode, setCustomModelMode] = useState(false);
 
   const loadPool = useCallback(async () => {
     setLoading(true);
@@ -253,13 +261,48 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
 
             <div className="grid gap-2.5 sm:grid-cols-3">
               <div className="space-y-1">
-                <Label className="text-[11px]">Model ID</Label>
-                <Input
-                  value={modelId}
-                  onChange={(e) => setModelId(e.target.value)}
-                  placeholder="amazon.ergo-1.0"
-                  className="h-8 text-xs"
-                />
+                <div className="flex items-center justify-between">
+                  <Label className="text-[11px]">Model ID</Label>
+                  <button
+                    type="button"
+                    onClick={() => setCustomModelMode((v) => !v)}
+                    className="text-[10px] text-muted-foreground hover:text-foreground"
+                  >
+                    {customModelMode ? 'Use List' : 'Custom'}
+                  </button>
+                </div>
+                {(() => {
+                  const activePreset = getProviderPreset(presetId);
+                  const models = activePreset?.models ?? [];
+                  const inList = models.some((m) => m.id === modelId);
+                  if (customModelMode || (!inList && modelId.trim() !== '')) {
+                    return (
+                      <Input
+                        value={modelId}
+                        onChange={(e) => setModelId(e.target.value)}
+                        placeholder={activePreset?.defaultModel || 'model-id'}
+                        className="h-8 text-xs"
+                      />
+                    );
+                  }
+                  return (
+                    <Select
+                      value={modelId || activePreset?.defaultModel || ''}
+                      onValueChange={(v) => setModelId(v || activePreset?.defaultModel || '')}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {models.map((m) => (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  );
+                })()}
               </div>
               <div className="space-y-1">
                 <Label className="text-[11px]">API Key</Label>
@@ -267,7 +310,7 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="Paste API key..."
+                  placeholder={getProviderPreset(presetId)?.keyPlaceholder ?? 'Paste API key...'}
                   className="h-8 text-xs"
                 />
               </div>
@@ -276,7 +319,7 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
                 <Input
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
-                  placeholder="https://..."
+                  placeholder={getProviderPreset(presetId)?.baseUrl || 'https://...'}
                   className="h-8 text-xs"
                 />
               </div>
