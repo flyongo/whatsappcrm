@@ -817,13 +817,54 @@ export function MessageComposer({
         </div>
       )}
 
-      {/* Hint sits outside the flex row so its height doesn't push
-          `items-end` buttons below the textarea. Indented to line up
-          under the textarea left edge. */}
+      {/* WhatsApp Rich-Text Formatting Bar + Hint */}
       {!draft && !recording && (
-        <p className="mt-1 pl-1 text-[10px] text-muted-foreground sm:pl-[5.5rem]">
-          {t("draftHint")}
-        </p>
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 pl-1 sm:pl-[5.5rem]">
+          <div className="flex items-center gap-1">
+            {[
+              { label: "B", title: "Bold (*text*)", prefix: "*", suffix: "*", cls: "font-bold" },
+              { label: "I", title: "Italic (_text_)", prefix: "_", suffix: "_", cls: "italic" },
+              { label: "S", title: "Strikethrough (~text~)", prefix: "~", suffix: "~", cls: "line-through" },
+              { label: "<>", title: "Monospace (`code`)", prefix: "`", suffix: "`", cls: "font-mono" },
+            ].map((fmt) => (
+              <button
+                key={fmt.label}
+                type="button"
+                title={fmt.title}
+                disabled={inputsDisabled}
+                onClick={() => {
+                  const el = textareaRef.current;
+                  if (!el) return;
+                  const start = el.selectionStart ?? text.length;
+                  const end = el.selectionEnd ?? text.length;
+                  const selected = text.slice(start, end) || "text";
+                  const next =
+                    text.slice(0, start) +
+                    fmt.prefix +
+                    selected +
+                    fmt.suffix +
+                    text.slice(end);
+                  setText(next);
+                  requestAnimationFrame(() => {
+                    el.focus();
+                    const cursorStart = start + fmt.prefix.length;
+                    const cursorEnd = cursorStart + selected.length;
+                    el.setSelectionRange(cursorStart, cursorEnd);
+                  });
+                }}
+                className={cn(
+                  "inline-flex h-5 min-w-5 items-center justify-center rounded border border-border/60 bg-muted/50 px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40",
+                  fmt.cls,
+                )}
+              >
+                {fmt.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-muted-foreground">
+            {t("draftHint")}
+          </p>
+        </div>
       )}
 
       {/* Interactive-message builder dialog. */}

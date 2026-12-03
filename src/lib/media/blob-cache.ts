@@ -51,11 +51,13 @@ const defaultFetch: MediaFetch = (url) => fetch(url);
  */
 export class MediaResponseError extends Error {
   readonly status: number;
+  readonly detail?: string;
 
-  constructor(status: number) {
-    super(`Media request failed (${status})`);
+  constructor(status: number, detail?: string) {
+    super(detail || `Media request failed (${status})`);
     this.name = "MediaResponseError";
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -84,13 +86,29 @@ function remember(url: string, blob: Blob): void {
  * Throws on a failed request — nothing is cached on failure, so a retry
  * genuinely retries.
  */
+async function throwResponseError(res: Response): Promise<never> {
+  let detail: string | undefined;
+  try {
+    const ct = res.headers.get("content-type") || "";
+    if (ct.includes("application/json")) {
+      const data = (await res.json()) as { error?: string };
+      if (typeof data?.error === "string" && data.error.trim()) {
+        detail = data.error.trim();
+      }
+    }
+  } catch {
+    // ignore parse failure
+  }
+  throw new MediaResponseError(res.status, detail);
+}
+
 export async function loadMediaBlob(
   url: string,
   fetchImpl: MediaFetch = defaultFetch,
 ): Promise<Blob> {
   if (!isProxiedMediaUrl(url)) {
     const res = await fetchImpl(url);
-    if (!res.ok) throw new MediaResponseError(res.status);
+    if (!res.ok) await throwResponseError(res);
     return res.blob();
   }
 
@@ -107,7 +125,7 @@ export async function loadMediaBlob(
 
   const load = (async () => {
     const res = await fetchImpl(url);
-    if (!res.ok) throw new MediaResponseError(res.status);
+    if (!res.ok) await throwResponseError(res);
     const blob = await res.blob();
     remember(url, blob);
     return blob;

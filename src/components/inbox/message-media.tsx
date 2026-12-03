@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import {
   Download,
@@ -7,6 +8,7 @@ import {
   ImageOff,
   Loader2,
   Maximize2,
+  RefreshCw,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -122,19 +124,45 @@ export function MediaImageBubble({
   onOpen?: () => void;
   t: Translator;
 }) {
-  const { src, status } = useMediaBlobUrl(message.media_url);
+  const { src, status, errorStatus, errorDetail, retry } = useMediaBlobUrl(message.media_url);
   // The fetch can succeed and the bytes still not be a decodable image.
   const [broken, setBroken] = useState(false);
   const { downloading, download } = useMediaDownload(message, t);
 
   if (status === "error" || broken) {
+    const isTokenExpired =
+      errorStatus === 401 ||
+      (errorDetail ? /#190|expired|token/i.test(errorDetail) : false);
     return (
       <MediaPlaceholder>
         <div className="flex flex-col items-center gap-1.5 px-3 text-center">
-          <ImageOff className="h-7 w-7 text-muted-foreground" />
-          <span className="text-[11px] text-muted-foreground">
-            {t("unavailable", { label: t("photo") })}
+          <ImageOff className="h-6 w-6 text-muted-foreground" />
+          <span className="text-[11px] font-medium text-muted-foreground">
+            {isTokenExpired
+              ? "Meta Token Expired (#190)"
+              : t("unavailable", { label: t("photo") })}
           </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setBroken(false);
+                retry();
+              }}
+              className="inline-flex items-center gap-1 rounded border border-border bg-background/80 px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-background"
+            >
+              <RefreshCw className="h-2.5 w-2.5" />
+              Retry
+            </button>
+            {isTokenExpired && (
+              <Link
+                href="/settings?tab=whatsapp"
+                className="inline-flex items-center rounded bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                Renew Token
+              </Link>
+            )}
+          </div>
         </div>
       </MediaPlaceholder>
     );
