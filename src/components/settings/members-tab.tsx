@@ -296,6 +296,13 @@ export function MembersTab() {
         }
       />
 
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-300">
+        <span>
+          <strong>Unlimited Team Logins Enabled:</strong> Meta WhatsApp Cloud API authenticates server-to-server, so unlimited employees can log in and reply simultaneously with no per-seat cap.
+        </span>
+        <span className="shrink-0 font-semibold">{members.length} Active</span>
+      </div>
+
       {/* Live presence summary across the roster. Updates without a
           full refresh as heartbeats and the local re-derive tick land. */}
       {members.length > 0 &&
