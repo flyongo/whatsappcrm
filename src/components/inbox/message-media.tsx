@@ -130,7 +130,12 @@ export function MediaImageBubble({
   if (status === "error" || broken) {
     return (
       <MediaPlaceholder>
-        <ImageOff className="h-8 w-8 text-muted-foreground" />
+        <div className="flex flex-col items-center gap-1.5 px-3 text-center">
+          <ImageOff className="h-7 w-7 text-muted-foreground" />
+          <span className="text-[11px] text-muted-foreground">
+            {t("unavailable", { label: t("photo") })}
+          </span>
+        </div>
       </MediaPlaceholder>
     );
   }
@@ -191,15 +196,22 @@ export function MediaVideoBubble({
   t: Translator;
 }) {
   const { downloading, download } = useMediaDownload(message, t);
+  const [broken, setBroken] = useState(false);
+
+  if (broken) {
+    return <MediaUnavailable label={t("video")} t={t} />;
+  }
 
   return (
     <div className="relative w-fit">
       {/* Plain URL, not a blob: the element should stream rather than wait
-          for up to 16 MB to land. */}
+          for up to 16 MB to land. playsInline is required on iOS Safari. */}
       <video
         src={message.media_url}
         controls
+        playsInline
         preload="metadata"
+        onError={() => setBroken(true)}
         className={cn(MEDIA_BOX, "rounded-lg")}
       />
       {/* Top-right, clear of the native controls — and always visible, since

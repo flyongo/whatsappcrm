@@ -86,10 +86,12 @@ export async function GET(
       headers: mediaProxyHeaders(mediaId, contentType || mediaInfo.mimeType),
     })
   } catch (error) {
-    console.error('Error in WhatsApp media GET:', error)
+    const msg = error instanceof Error ? error.message : String(error)
+    console.error('Error in WhatsApp media GET:', msg)
+    const isAuthError = /#190|session has expired|access token|oauth/i.test(msg)
     return NextResponse.json(
-      { error: t('media.fetchFailed') },
-      { status: 500 }
+      { error: isAuthError ? 'Meta Access Token expired or invalid (#190). Renew it in Settings -> WhatsApp.' : t('media.fetchFailed') },
+      { status: isAuthError ? 401 : 500 }
     )
   }
 }

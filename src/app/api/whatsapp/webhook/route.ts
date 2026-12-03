@@ -1899,7 +1899,10 @@ async function parseMessageContent(
         `Failed to verify media ${mediaId} with Meta:`,
         error instanceof Error ? error.message : error
       )
-      return null
+      // Preserve the proxy pointer so once a transient error or expired Meta
+      // token is resolved, the attachment can still be fetched on demand
+      // instead of permanently showing "Photo/Video unavailable".
+      return `/api/whatsapp/media/${mediaId}`
     }
   }
 
