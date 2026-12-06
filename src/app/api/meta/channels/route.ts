@@ -49,6 +49,125 @@ async function verifyMetaGraphEndpoint(args: {
   return { ok: true, detail: `Verified on Meta Graph: ${label}`, meta: json }
 }
 
+async function inspectMetaAccessToken(accessToken: string) {
+  if (!accessToken.trim()) {
+    return { ok: false, error: 'Paste a Meta Access Token first' }
+  }
+  const [meRes, permRes] = await Promise.all([
+    fetch(`${META_API_BASE}/me?fields=id,name`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }),
+    fetch(`${META_API_BASE}/me/permissions`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }),
+  ])
+
+  const meJson = (await meRes.json().catch(() => ({}))) as {
+    id?: string
+    name?: string
+    error?: { message?: string }
+  }
+  if (!meRes.ok) {
+    return { ok: false, error: meJson.error?.message || `Meta token invalid (HTTP ${meRes.status})` }
+  }
+
+  const permJson = (await permRes.json().catch(() => ({}))) as {
+    data?: Array<{ permission: string; status: string }>
+  }
+  const granted = (permJson.data ?? [])
+    .filter((p) => p.status === 'granted')
+    .map((p) => p.permission)
+
+  return {
+    ok: true,
+    ownerName: meJson.name || meJson.id || 'Meta Account',
+    ownerId: meJson.id || '',
+    grantedPermissions: granted,
+  }
+}
+
+async function discoverMetaAssets(accessToken: string) {
+  if (!accessToken.trim()) {
+    return { ok: false, error: 'Paste a Meta User or System User Access Token to auto-discover' }
+  }
+
+  const [pagesRes, adsRes] = await Promise.all([
+    fetch(
+      `${META_API_BASE}/me/accounts?fields=id,name,category,access_token,instagram_business_account{id,username,name,profile_picture_url,followers_count}&limit=50`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    ),
+    fetch(
+      `${META_API_BASE}/me/adaccounts?fields=id,name,account_id,account_status,currency&limit=50`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    ),
+  ])
+
+  const pagesJson = (await pagesRes.json().catch(() => ({}))) as {
+    data?: Array<{
+      id: string
+      name: string
+      category?: string
+      access_token?: string
+      instagram_business_account?: {
+        id: string
+        username?: string
+        name?: string
+        profile_picture_url?: string
+        followers_count?: number
+      }
+    }>
+    error?: { message?: string }
+  }
+  const adsJson = (await adsRes.json().catch(() => ({}))) as {
+    data?: Array<{
+      id: string
+      name: string
+      account_id?: string
+      account_status?: number
+      currency?: string
+    }>
+  }
+
+  if (!pagesRes.ok && !adsRes.ok) {
+    return {
+      ok: false,
+      error: pagesJson.error?.message || `Meta Graph discovery failed (HTTP ${pagesRes.status})`,
+    }
+  }
+
+  const pages = (pagesJson.data ?? []).map((p) => ({
+    id: p.id,
+    name: p.name,
+    category: p.category ?? '',
+    accessToken: p.access_token || accessToken,
+    instagram: p.instagram_business_account
+      ? {
+          id: p.instagram_business_account.id,
+          username: p.instagram_business_account.username || p.name,
+          name: p.instagram_business_account.name || p.name,
+          followersCount: p.instagram_business_account.followers_count ?? 0,
+          profilePictureUrl: p.instagram_business_account.profile_picture_url ?? '',
+          pageId: p.id,
+          accessToken: p.access_token || accessToken,
+        }
+      : null,
+  }))
+
+  const adAccounts = (adsJson.data ?? []).map((a) => ({
+    id: a.id,
+    name: a.name || a.id,
+    currency: a.currency || 'INR',
+    status: a.account_status === 1 ? 'ACTIVE' : `STATUS_${a.account_status ?? 0}`,
+  }))
+
+  return {
+    ok: true,
+    pages,
+    instagramProfiles: pages.flatMap((p) => (p.instagram ? [p.instagram] : [])),
+    adAccounts,
+  }
+}
+
 export async function GET() {
   try {
     const { supabase, accountId } = await requireRole('viewer')
@@ -90,6 +209,88 @@ export async function POST(request: Request) {
     const { supabase, accountId } = await requireRole('admin')
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     if (!body) return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+
+    if (body.action === 'test_token') {
+      const token = typeof body.access_token === 'string' ? body.access_token.trim() : ''
+      const result = await inspectMetaAccessToken(token)
+      return NextResponse.json(result, { status: result.ok ? 200 : 400 })
+    }
+
+    if (body.action === 'discover') {
+      const token = typeof body.access_token === 'string' ? body.access_token.trim() : ''
+      const result = await discoverMetaAssets(token)
+      return NextResponse.json(result, { status: result.ok ? 200 : 400 })
+    }
+
+    if (body.action === 'batch_connect' && Array.isArray(body.items)) {
+      const verifyToken =
+        typeof body.verify_token === 'string' && body.verify_token.trim()
+          ? body.verify_token.trim()
+          : 'flyongo_meta_verify'
+      const welcomeText =
+        typeof body.auto_welcome_text === 'string' && body.auto_welcome_text.trim()
+          ? body.auto_welcome_text.trim()
+          : 'Hi! Thanks for reaching out to FlyOnGo. How can we help you today?'
+
+      const saved: unknown[] = []
+      const errors: string[] = []
+
+      for (const rawItem of body.items as Array<Record<string, unknown>>) {
+        const channel = String(rawItem.channel || '')
+        const displayName = String(rawItem.display_name || '').trim()
+        const externalAccountId = String(rawItem.external_account_id || '').trim()
+        if (!ALLOWED_CHANNELS.includes(channel as (typeof ALLOWED_CHANNELS)[number]) || !displayName || !externalAccountId) {
+          continue
+        }
+        const token = typeof rawItem.access_token === 'string' ? rawItem.access_token.trim() : ''
+        const baseConfig = (rawItem.config as Record<string, unknown>) ?? {}
+        const payload: Record<string, unknown> = {
+          account_id: accountId,
+          channel,
+          display_name: displayName,
+          external_account_id: externalAccountId,
+          page_id: typeof rawItem.page_id === 'string' ? rawItem.page_id.trim() || externalAccountId : externalAccountId,
+          verify_token: verifyToken,
+          auto_welcome_enabled: true,
+          auto_welcome_text: welcomeText,
+          default_flow_id: rawItem.default_flow_id ? String(rawItem.default_flow_id) : null,
+          is_active: true,
+          config: baseConfig,
+          ...(token ? { access_token_enc: encrypt(token) } : {}),
+        }
+
+        let { data, error } = await supabase
+          .from('meta_channels')
+          .upsert(payload, { onConflict: 'account_id,channel,external_account_id' })
+          .select('id, account_id, channel, display_name, external_account_id, page_id, verify_token, auto_welcome_enabled, auto_welcome_text, default_flow_id, is_active, config, last_webhook_at, created_at')
+          .single()
+
+        if (
+          error &&
+          channel === 'meta_ads' &&
+          (error.code === '23514' || error.message?.includes('meta_channels_channel_check'))
+        ) {
+          const retry = await supabase
+            .from('meta_channels')
+            .upsert(
+              { ...payload, channel: 'meta_lead_ads', config: { ...baseConfig, logical_channel: 'meta_ads' } },
+              { onConflict: 'account_id,channel,external_account_id' },
+            )
+            .select('id, account_id, channel, display_name, external_account_id, page_id, verify_token, auto_welcome_enabled, auto_welcome_text, default_flow_id, is_active, config, last_webhook_at, created_at')
+            .single()
+          data = retry.data
+          error = retry.error
+        }
+
+        if (error) {
+          errors.push(`${displayName}: ${error.message}`)
+        } else if (data) {
+          saved.push(normalizeChannelRow(data))
+        }
+      }
+
+      return NextResponse.json({ ok: saved.length > 0, savedCount: saved.length, channels: saved, errors })
+    }
 
     // Live Meta Graph API verification (either for unsaved form or saved channel id)
     if (body.action === 'test' || body.action === 'subscribe_webhook') {
@@ -188,7 +389,6 @@ export async function POST(request: Request) {
       .select('id, account_id, channel, display_name, external_account_id, page_id, verify_token, auto_welcome_enabled, auto_welcome_text, default_flow_id, is_active, config, last_webhook_at, created_at')
       .single()
 
-    // Graceful fallback if live Supabase still has migration 070 constraint before 072 is applied
     if (
       error &&
       channel === 'meta_ads' &&
