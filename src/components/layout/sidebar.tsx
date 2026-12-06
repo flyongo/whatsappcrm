@@ -97,23 +97,48 @@ interface NavItem {
   beta?: boolean;
 }
 
-const navItems: NavItem[] = [
-  { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
-  { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
-  { href: "/notifications", labelKey: "notifications", icon: Bell },
-  { href: "/contacts", labelKey: "contacts", icon: Users },
-  { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
-  { href: "/travel", labelKey: "travelDesk", icon: Plane },
-  { href: "/commerce", labelKey: "commerce", icon: ShoppingBag },
-  { href: "/forms", labelKey: "forms", icon: FileSpreadsheet },
-  { href: "/tasks", labelKey: "tasks", icon: CheckSquare },
-  { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
-  { href: "/ads", labelKey: "adsManager", icon: Megaphone },
-  { href: "/channels", labelKey: "channels", icon: Layers },
-  { href: "/analytics", labelKey: "analytics", icon: BarChart3 },
-  { href: "/automations", labelKey: "automations", icon: Zap },
-  { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
-  { href: "/agents", labelKey: "aiAgents", icon: Bot },
+interface NavSection {
+  title: string;
+  items: NavItem[];
+}
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    title: "Core",
+    items: [
+      { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
+      { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
+      { href: "/notifications", labelKey: "notifications", icon: Bell },
+    ],
+  },
+  {
+    title: "CRM & Travel",
+    items: [
+      { href: "/contacts", labelKey: "contacts", icon: Users },
+      { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
+      { href: "/travel", labelKey: "travelDesk", icon: Plane },
+      { href: "/commerce", labelKey: "commerce", icon: ShoppingBag },
+      { href: "/tasks", labelKey: "tasks", icon: CheckSquare },
+      { href: "/forms", labelKey: "forms", icon: FileSpreadsheet },
+    ],
+  },
+  {
+    title: "Marketing & Meta",
+    items: [
+      { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
+      { href: "/ads", labelKey: "adsManager", icon: Megaphone },
+      { href: "/channels", labelKey: "channels", icon: Layers },
+      { href: "/analytics", labelKey: "analytics", icon: BarChart3 },
+    ],
+  },
+  {
+    title: "AI & Automation",
+    items: [
+      { href: "/agents", labelKey: "aiAgents", icon: Bot },
+      { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
+      { href: "/automations", labelKey: "automations", icon: Zap },
+    ],
+  },
 ];
 
 const bottomNavItems = [
@@ -191,7 +216,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       <aside
         className={cn(
           // Mobile: fixed drawer that slides in from the left.
-          "fixed inset-y-0 left-0 z-40 flex h-dvh w-64 flex-col border-r border-border bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
+          "fixed inset-y-0 left-0 z-40 flex h-dvh w-64 flex-col border-r border-sidebar-border bg-sidebar/95 backdrop-blur-xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
           "transition-transform duration-200 ease-out will-change-transform",
           open ? "translate-x-0" : "-translate-x-full",
           // Desktop: static, always visible — reset all the mobile framing.
@@ -219,69 +244,71 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         </div>
 
         {/* Main navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <ul className="flex flex-col gap-1">
-            {navItems.map((item) => {
-              const isActive =
-                pathname === item.href ||
-                (item.href !== "/dashboard" && pathname.startsWith(item.href));
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+          {NAV_SECTIONS.map((section) => (
+            <div key={section.title} className="space-y-1">
+              <p className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
+                {section.title}
+              </p>
+              <ul className="flex flex-col gap-0.5">
+                {section.items.map((item) => {
+                  const isActive =
+                    pathname === item.href ||
+                    (item.href !== "/dashboard" && pathname.startsWith(item.href));
 
-              const showUnreadDot =
-                item.href === "/inbox" && totalUnread > 0 && !isActive;
+                  const showUnreadDot =
+                    item.href === "/inbox" && totalUnread > 0 && !isActive;
 
-              // Unlike the inbox dot, the notifications count stays visible
-              // even while the page is active — it reflects unread state
-              // (cleared by marking notifications read), not "currently
-              // viewing this section".
-              const showNotificationBadge =
-                item.href === "/notifications" && unreadNotifications > 0;
+                  const showNotificationBadge =
+                    item.href === "/notifications" && unreadNotifications > 0;
 
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      // Taller on mobile so fingers can hit the row reliably (≥44px).
-                      "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150 lg:py-2",
-                      isActive
-                        ? "bg-gradient-to-r from-primary/15 via-primary/10 to-transparent text-primary shadow-2xs ring-1 ring-primary/20"
-                        : "text-muted-foreground hover:translate-x-0.5 hover:bg-sidebar-accent/80 hover:text-foreground",
-                    )}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{t(item.labelKey as string)}</span>
-                    {item.beta && (
-                      <span
-                        aria-label={t("beta")}
-                        className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-300"
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className={cn(
+                          "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
+                          isActive
+                            ? "bg-gradient-to-r from-primary/15 via-primary/10 to-transparent text-primary shadow-2xs ring-1 ring-primary/20"
+                            : "text-muted-foreground hover:translate-x-0.5 hover:bg-sidebar-accent/80 hover:text-foreground",
+                        )}
                       >
-                        {t("beta")}
-                      </span>
-                    )}
-                    {showUnreadDot && (
-                      <span
-                        aria-label={t("unreadConversations", { count: totalUnread })}
-                        className="relative flex h-2 w-2"
-                      >
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ff6045] opacity-75" />
-                        <span className="relative inline-flex h-2 w-2 rounded-full bg-[#ff6045]" />
-                      </span>
-                    )}
-                    {showNotificationBadge && (
-                      <span
-                        aria-label={t("unreadNotifications", { count: unreadNotifications })}
-                        className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff6045] px-1 text-[10px] font-semibold text-white shadow-xs"
-                      >
-                        {unreadNotifications > 9 ? "9+" : unreadNotifications}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                        <item.icon className="h-4 w-4 shrink-0" />
+                        <span className="flex-1 truncate">{t(item.labelKey as string)}</span>
+                        {item.beta && (
+                          <span
+                            aria-label={t("beta")}
+                            className="rounded-full border border-[#FF6045]/40 bg-[#FF6045]/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#FF6045]"
+                          >
+                            {t("beta")}
+                          </span>
+                        )}
+                        {showUnreadDot && (
+                          <span
+                            aria-label={t("unreadConversations", { count: totalUnread })}
+                            className="relative flex h-2 w-2"
+                          >
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ff6045] opacity-75" />
+                            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#ff6045]" />
+                          </span>
+                        )}
+                        {showNotificationBadge && (
+                          <span
+                            aria-label={t("unreadNotifications", { count: unreadNotifications })}
+                            className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff6045] px-1 text-[10px] font-semibold text-white shadow-xs"
+                          >
+                            {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
 
-          <div className="my-4 border-t border-border" />
+          <div className="my-2 border-t border-sidebar-border/80" />
 
           <ul className="flex flex-col gap-1">
             {bottomNavItems.map((item) => {

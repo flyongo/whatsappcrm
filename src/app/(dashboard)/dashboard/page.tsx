@@ -1,8 +1,10 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
+import { Bot, MessageSquare, Plane, Radio, ArrowUpRight } from 'lucide-react'
 
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
@@ -150,6 +152,60 @@ function DashboardPageInner() {
         range={range}
         onRangeChange={handleRangeChange}
       />
+
+      {/* Flyongo Quick-Action Command Dock */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          {
+            href: '/inbox',
+            title: 'Live Inbox',
+            desc: 'WhatsApp & IG chats',
+            icon: MessageSquare,
+            tint: 'from-primary/15 to-primary/5 border-primary/25 text-primary',
+          },
+          {
+            href: '/agents',
+            title: 'AI Agents Studio',
+            desc: 'Multi-model & Voice AI',
+            icon: Bot,
+            tint: 'from-[#FF6045]/15 to-[#FF6045]/5 border-[#FF6045]/25 text-[#FF6045]',
+          },
+          {
+            href: '/broadcasts/new',
+            title: 'New Broadcast',
+            desc: 'Meta templates & campaigns',
+            icon: Radio,
+            tint: 'from-emerald-500/15 to-emerald-500/5 border-emerald-500/25 text-emerald-600 dark:text-emerald-400',
+          },
+          {
+            href: '/travel',
+            title: 'Travel Desk',
+            desc: 'Flights, tours & bookings',
+            icon: Plane,
+            tint: 'from-amber-500/15 to-amber-500/5 border-amber-500/25 text-amber-600 dark:text-amber-400',
+          },
+        ].map((item) => {
+          const Icon = item.icon
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`group flex items-center justify-between gap-3 rounded-2xl border bg-gradient-to-br p-3.5 shadow-2xs backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${item.tint}`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate text-sm font-semibold text-foreground">
+                    {item.title}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.desc}</p>
+              </div>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
+            </Link>
+          )
+        })}
+      </div>
 
       {data && needsSetup(data.setup) ? (
         <SetupChecklist setup={data.setup} />
