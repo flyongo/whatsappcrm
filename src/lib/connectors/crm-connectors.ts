@@ -262,6 +262,7 @@ export async function testCrmConnectorConnection(
       case 'fireworks':
       case 'moonshot':
       case 'coarena':
+      case 'freemodel':
       case 'alibaba_qwen':
       case 'meta_muse':
       case 'cerebras':

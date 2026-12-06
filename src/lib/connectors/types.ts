@@ -77,6 +77,7 @@ export type CrmConnectorProvider =
   | 'fireworks'
   | 'moonshot'
   | 'coarena'
+  | 'freemodel'
   | 'alibaba_qwen'
   | 'meta_muse'
   | 'cerebras'
@@ -609,6 +610,18 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
       { key: 'model', label: 'Model ID', placeholder: 'ergo-1-0', required: true },
     ],
     secretFields: [{ key: 'api_key', label: 'Coarena API Key', placeholder: 'sk-...', required: true }],
+  },
+  {
+    provider: 'freemodel',
+    category: 'llm_fallback',
+    label: 'FreeModel AI (freemodel.in)',
+    defaultBaseUrl: 'https://freemodel.in/v1',
+    description: 'Unified FreeModel gateway (freemodel.in/docs) for Claude 5.5, GPT-6, DeepSeek V4, GLM-5.3, Kimi K3 & Qwen 3.8.',
+    configFields: [
+      { key: 'base_url', label: 'Base URL', placeholder: 'https://freemodel.in/v1', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'gpt-6-luna', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'FreeModel API Key', placeholder: 'fm_...', required: true }],
   },
   {
     provider: 'alibaba_qwen',
