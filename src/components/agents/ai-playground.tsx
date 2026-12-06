@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight, Sparkles, CheckCircle2, AlertCircle, Zap } from 'lucide-react';
+import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight, Sparkles, CheckCircle2, AlertCircle, Zap, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -47,6 +47,7 @@ interface Turn {
   /** assistant-only: the agent signalled a human handoff on this turn. */
   handoff?: boolean;
   latencyMs?: number;
+  rated?: 'up' | 'down';
   winner?: {
     label: string;
     provider: string;
@@ -142,6 +143,28 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       if (!overrideText) setInput(text);
     } finally {
       setSending(false);
+    }
+  };
+
+  const rateTurn = async (idx: number, rating: 'up' | 'down') => {
+    const turn = turns[idx];
+    if (!turn || turn.role !== 'assistant') return;
+    const prevUser = [...turns.slice(0, idx)].reverse().find((t) => t.role === 'user');
+    setTurns((prev) =>
+      prev.map((t, i) => (i === idx ? { ...t, rated: rating } : t)),
+    );
+    const res = await fetch('/api/ai/coarena-feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: turn.winner?.model || engineInfo?.model,
+        rating,
+        prompt: prevUser?.content,
+        reply: turn.content,
+      }),
+    }).catch(() => null);
+    if (res?.ok) {
+      toast.success('Feedback sent to Coarena API');
     }
   };
 
@@ -267,6 +290,30 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
                         {t('handoff')}
                       </span>
                     )}
+                    <span className="ml-auto inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void rateTurn(i, 'up')}
+                        aria-label="Rate reply helpful"
+                        className={cn(
+                          'rounded p-1 transition-colors hover:bg-background',
+                          turn.rated === 'up' ? 'text-emerald-500' : 'text-muted-foreground',
+                        )}
+                      >
+                        <ThumbsUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void rateTurn(i, 'down')}
+                        aria-label="Rate reply unhelpful"
+                        className={cn(
+                          'rounded p-1 transition-colors hover:bg-background',
+                          turn.rated === 'down' ? 'text-destructive' : 'text-muted-foreground',
+                        )}
+                      >
+                        <ThumbsDown className="h-3 w-3" />
+                      </button>
+                    </span>
                   </div>
                   {turn.candidates && turn.candidates.length > 1 && (
                     <details className="rounded border border-border/60 bg-background/60 p-2">

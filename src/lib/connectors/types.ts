@@ -601,7 +601,7 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
     description: 'Unified Coarena API gateway (coarena.ai/account/api) supporting Claude, GPT, Gemini & open models.',
     configFields: [
       { key: 'base_url', label: 'Base URL', placeholder: 'https://coarena.ai/api/v1', required: true },
-      { key: 'model', label: 'Model ID', placeholder: 'claude-fable-5', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'ergo-1-0', required: true },
     ],
     secretFields: [{ key: 'api_key', label: 'Coarena API Key', placeholder: 'sk-...', required: true }],
   },
