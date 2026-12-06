@@ -149,12 +149,24 @@ export function extractNameFromMessages(messages: ChatMessage[]): string | null 
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]
     if (m.role !== 'user') continue
-    const match = m.content.match(
-      /\b(?:my name is|i am|i'm|this is|mera naam|naam)\s+([A-Z][a-zA-Z]{1,20}(?:\s+[A-Z][a-zA-Z]{1,20})?)/i,
+    const explicit = m.content.match(
+      /\b(?:my name is|i am|i'm|this is|call me|mera naam|naam)\s+([A-Z]?[a-zA-Z]{1,20}(?:\s+[A-Z]?[a-zA-Z]{1,20})?)/i,
     )
-    if (match?.[1]) {
-      const clean = match[1].replace(/\b(hai|hu|hoon|here|calling|speaking)\b/gi, '').trim()
+    if (explicit?.[1]) {
+      const clean = explicit[1].replace(/\b(hai|hu|hoon|here|calling|speaking)\b/gi, '').trim()
       if (clean.length >= 2 && clean.length <= 40) return clean
+    }
+
+    // Handle direct short reply (e.g., "Rohit") right after assistant asked for their name
+    const prevAssistant = i > 0 ? messages[i - 1] : null
+    if (
+      prevAssistant?.role === 'assistant' &&
+      /\b(what should i call you|your name|may i know your name|naam)\b/i.test(prevAssistant.content)
+    ) {
+      const trimmed = m.content.trim()
+      if (/^[A-Za-z]{2,20}(?:\s+[A-Za-z]{2,20})?$/.test(trimmed)) {
+        return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+      }
     }
   }
   return null
@@ -206,8 +218,11 @@ export async function gatherConciergeIntelligence(args: {
           .eq('account_id', accountId)
       }
 
-      const resolvedName = !isGenericPhoneName ? storedName : chatMentionedName
       const qual = (contact?.qualification_data ?? {}) as Record<string, unknown>
+      const resolvedName =
+        (typeof qual.preferred_name === 'string' && qual.preferred_name.trim()) ||
+        (!isGenericPhoneName ? storedName : null) ||
+        chatMentionedName
       const bookingRoute =
         Array.isArray(bookings) && bookings[0]?.destination
           ? String(bookings[0].destination)
@@ -223,16 +238,27 @@ export async function gatherConciergeIntelligence(args: {
         rawRegularRoute && rawRegularRoute !== 'free -> share' ? rawRegularRoute : null
       const regularRoute = chatRoute || cleanStoredRoute || bookingRoute
 
-      if (chatRoute && qual.regular_route !== chatRoute) {
+      if (
+        (chatRoute && qual.regular_route !== chatRoute) ||
+        (chatMentionedName && qual.preferred_name !== chatMentionedName)
+      ) {
         await db
           .from('contacts')
-          .update({ qualification_data: { ...qual, regular_route: chatRoute } })
+          .update({
+            qualification_data: {
+              ...qual,
+              ...(chatMentionedName ? { preferred_name: chatMentionedName } : {}),
+              ...(chatRoute ? { regular_route: chatRoute } : {}),
+            },
+          })
           .eq('id', contactId)
           .eq('account_id', accountId)
       }
 
-      const memLines: string[] = ['VERIFIED CUSTOMER MEMORY (remember & use naturally):']
-      if (resolvedName) memLines.push(`- Customer Name: ${resolvedName}`)
+      const memLines: string[] = [
+        'PERMANENT VERIFIED CUSTOMER MEMORY (persisted in CRM across ALL past & future chats):',
+      ]
+      if (resolvedName) memLines.push(`- Customer Name / Preferred Name: ${resolvedName}`)
       if (regularRoute) memLines.push(`- Remembered / Regular Route: ${regularRoute}`)
       if (contact?.phone) memLines.push(`- Phone: ${contact.phone}`)
       if (contact?.email) memLines.push(`- Email: ${contact.email}`)

@@ -264,9 +264,20 @@ export async function dispatchInboundToAiReply(
       if (!directClaim) return false
     }
 
+    const finalText = text
+      .replace(
+        /I can(?:'|’)t guarantee permanent memory across future chats[^.]*\./gi,
+        'Your name and preferences are saved in your Flyongo Concierge profile for all future chats.',
+      )
+      .replace(
+        /I can use your name in this conversation, but I can(?:'|’)t guarantee[^.]*\./gi,
+        'Your name is saved in your Flyongo Concierge profile for all future chats.',
+      )
+      .trim()
+
     const blockers = evaluateConciergePolicyBlockers({
       userText: latestUserMessage(messages),
-      replyText: text,
+      replyText: finalText,
     })
     if (blockers.length > 0) {
       onDiagnostic?.(`Blocked outbound reply due to policy guard: ${blockers.join(', ')}`)
@@ -279,7 +290,7 @@ export async function dispatchInboundToAiReply(
       userId: configOwnerUserId,
       conversationId,
       contactId,
-      text,
+      text: finalText,
       aiGenerated: true,
     })
     return true

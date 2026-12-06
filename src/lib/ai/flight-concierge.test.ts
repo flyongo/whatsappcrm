@@ -217,9 +217,19 @@ describe('Flyongo Travel Concierge — Flight Playbook (120+ Scenarios)', () => 
     expect(extractNameFromMessages([{ role: 'user', content: msg }])).toBe(expectedName)
   })
 
-  it('builds Flyongo Travel Concierge system prompt with zero AI-bot phrasing', () => {
+  it('remembers 1-word name reply right after assistant asks for name', () => {
+    expect(
+      extractNameFromMessages([
+        { role: 'assistant', content: 'Hi! What should I call you?' },
+        { role: 'user', content: 'Rohit' },
+      ]),
+    ).toBe('Rohit')
+  })
+
+  it('builds Flyongo Travel Concierge system prompt with permanent CRM memory & zero AI-bot phrasing', () => {
     const prompt = buildSystemPrompt({ userPrompt: null, mode: 'auto_reply' })
     expect(prompt).toContain("Flyongo's Travel Concierge")
+    expect(prompt).toContain('Permanent CRM Memory Rule')
     expect(prompt).toContain('Sorry for the confusion')
     expect(prompt).toContain('NEVER tell a traveller to "go check a weather forecast"')
   })
