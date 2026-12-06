@@ -1,0 +1,116 @@
+import { NextResponse } from 'next/server'
+import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { decrypt } from '@/lib/whatsapp/encryption'
+import {
+  getWhatsAppCommerceSettings,
+  linkWabaProductCatalog,
+  listWabaProductCatalogs,
+  unlinkWabaProductCatalog,
+  updateWhatsAppCommerceSettings,
+} from '@/lib/whatsapp/meta-api'
+
+export async function GET() {
+  try {
+    const { supabase, accountId } = await requireRole('viewer')
+    const [{ data: cfg }, { data: localCommerce }] = await Promise.all([
+      supabase
+        .from('whatsapp_config')
+        .select('phone_number_id, waba_id, access_token')
+        .eq('account_id', accountId)
+        .maybeSingle(),
+      supabase
+        .from('commerce_settings')
+        .select('meta_catalog_id')
+        .eq('account_id', accountId)
+        .maybeSingle(),
+    ])
+
+    if (!cfg?.phone_number_id || !cfg?.access_token) {
+      return NextResponse.json({ configured: false, settings: null, catalogs: [] })
+    }
+
+    const accessToken = decrypt(cfg.access_token)
+    const [settings, catalogs] = await Promise.all([
+      getWhatsAppCommerceSettings({ phoneNumberId: cfg.phone_number_id, accessToken }).catch(() => ({})),
+      cfg.waba_id
+        ? listWabaProductCatalogs({ wabaId: cfg.waba_id, accessToken }).catch(() => [])
+        : Promise.resolve([]),
+    ])
+
+    return NextResponse.json({
+      configured: true,
+      hasWabaId: Boolean(cfg.waba_id),
+      settings,
+      catalogs,
+      savedCatalogId: localCommerce?.meta_catalog_id ?? null,
+    })
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const { supabase, accountId } = await requireRole('admin')
+    const body = (await request.json().catch(() => null)) as {
+      action?: 'toggle_settings' | 'link_catalog' | 'unlink_catalog'
+      is_cart_enabled?: boolean
+      is_catalog_visible?: boolean
+      catalog_id?: string
+    } | null
+
+    if (!body) return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+
+    const { data: cfg } = await supabase
+      .from('whatsapp_config')
+      .select('phone_number_id, waba_id, access_token')
+      .eq('account_id', accountId)
+      .maybeSingle()
+
+    if (!cfg?.phone_number_id || !cfg?.access_token) {
+      return NextResponse.json({ error: 'WhatsApp Cloud API not configured' }, { status: 400 })
+    }
+    const accessToken = decrypt(cfg.access_token)
+
+    if (body.action === 'link_catalog') {
+      const catalogId = (body.catalog_id ?? '').trim()
+      if (!catalogId) return NextResponse.json({ error: 'catalog_id is required' }, { status: 400 })
+      if (!cfg.waba_id) {
+        return NextResponse.json(
+          { error: 'WABA ID is missing in WhatsApp configuration. Save your WABA ID first.' },
+          { status: 400 },
+        )
+      }
+      await linkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId })
+      await supabase
+        .from('commerce_settings')
+        .upsert(
+          { account_id: accountId, meta_catalog_id: catalogId },
+          { onConflict: 'account_id' },
+        )
+      const catalogs = await listWabaProductCatalogs({ wabaId: cfg.waba_id, accessToken }).catch(() => [])
+      return NextResponse.json({ ok: true, catalogs })
+    }
+
+    if (body.action === 'unlink_catalog') {
+      const catalogId = (body.catalog_id ?? '').trim()
+      if (!catalogId || !cfg.waba_id) {
+        return NextResponse.json({ error: 'catalog_id and WABA ID are required' }, { status: 400 })
+      }
+      await unlinkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId })
+      const catalogs = await listWabaProductCatalogs({ wabaId: cfg.waba_id, accessToken }).catch(() => [])
+      return NextResponse.json({ ok: true, catalogs })
+    }
+
+    await updateWhatsAppCommerceSettings({
+      phoneNumberId: cfg.phone_number_id,
+      accessToken,
+      isCartEnabled: body.is_cart_enabled !== false,
+      isCatalogVisible: body.is_catalog_visible !== false,
+    })
+
+    return NextResponse.json({ ok: true })
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+}

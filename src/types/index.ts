@@ -1291,7 +1291,7 @@ export interface VoiceAiLog {
 export interface MetaChannel {
   id: string;
   account_id: string;
-  channel: 'messenger' | 'instagram' | 'meta_lead_ads' | 'webchat';
+  channel: 'messenger' | 'instagram' | 'meta_lead_ads' | 'meta_ads' | 'webchat';
   display_name: string;
   external_account_id: string;
   page_id: string | null;

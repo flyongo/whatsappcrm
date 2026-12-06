@@ -1680,3 +1680,101 @@ export async function updateWhatsAppBusinessProfile(params: {
     await throwMetaError(res, `Failed to update WhatsApp business profile: ${res.status}`)
   }
 }
+
+export interface WhatsAppCommerceSettings {
+  id?: string
+  is_cart_enabled?: boolean
+  is_catalog_visible?: boolean
+}
+
+export interface WabaProductCatalog {
+  id: string
+  name?: string
+  product_count?: number
+}
+
+export async function getWhatsAppCommerceSettings(params: {
+  phoneNumberId: string
+  accessToken: string
+}): Promise<WhatsAppCommerceSettings> {
+  const res = await fetch(
+    `${META_API_BASE}/${params.phoneNumberId}/whatsapp_commerce_settings`,
+    { headers: { Authorization: `Bearer ${params.accessToken}` } },
+  )
+  if (!res.ok) {
+    await throwMetaError(res, `Failed to load WhatsApp commerce settings: ${res.status}`)
+  }
+  const json = (await res.json()) as { data?: WhatsAppCommerceSettings[] }
+  return json.data?.[0] ?? {}
+}
+
+export async function updateWhatsAppCommerceSettings(params: {
+  phoneNumberId: string
+  accessToken: string
+  isCartEnabled: boolean
+  isCatalogVisible: boolean
+}): Promise<void> {
+  const qs = new URLSearchParams({
+    is_cart_enabled: String(params.isCartEnabled),
+    is_catalog_visible: String(params.isCatalogVisible),
+  })
+  const res = await fetch(
+    `${META_API_BASE}/${params.phoneNumberId}/whatsapp_commerce_settings?${qs.toString()}`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+    },
+  )
+  if (!res.ok) {
+    await throwMetaError(res, `Failed to update WhatsApp commerce settings: ${res.status}`)
+  }
+}
+
+export async function listWabaProductCatalogs(params: {
+  wabaId: string
+  accessToken: string
+}): Promise<WabaProductCatalog[]> {
+  const res = await fetch(
+    `${META_API_BASE}/${params.wabaId}/product_catalogs?fields=id,name,product_count`,
+    { headers: { Authorization: `Bearer ${params.accessToken}` } },
+  )
+  if (!res.ok) {
+    await throwMetaError(res, `Failed to list WABA product catalogs: ${res.status}`)
+  }
+  const json = (await res.json()) as { data?: WabaProductCatalog[] }
+  return json.data ?? []
+}
+
+export async function linkWabaProductCatalog(params: {
+  wabaId: string
+  accessToken: string
+  catalogId: string
+}): Promise<void> {
+  const res = await fetch(
+    `${META_API_BASE}/${params.wabaId}/product_catalogs?catalog_id=${encodeURIComponent(params.catalogId)}`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+    },
+  )
+  if (!res.ok) {
+    await throwMetaError(res, `Failed to link catalog ${params.catalogId}: ${res.status}`)
+  }
+}
+
+export async function unlinkWabaProductCatalog(params: {
+  wabaId: string
+  accessToken: string
+  catalogId: string
+}): Promise<void> {
+  const res = await fetch(
+    `${META_API_BASE}/${params.wabaId}/product_catalogs?catalog_id=${encodeURIComponent(params.catalogId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+    },
+  )
+  if (!res.ok) {
+    await throwMetaError(res, `Failed to unlink catalog ${params.catalogId}: ${res.status}`)
+  }
+}
