@@ -242,10 +242,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     href={item.href}
                     className={cn(
                       // Taller on mobile so fingers can hit the row reliably (≥44px).
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                      "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150 lg:py-2",
                       isActive
-                        ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                        ? "bg-gradient-to-r from-primary/15 via-primary/10 to-transparent text-primary shadow-2xs ring-1 ring-primary/20"
+                        : "text-muted-foreground hover:translate-x-0.5 hover:bg-sidebar-accent/80 hover:text-foreground",
                     )}
                   >
                     <item.icon className="h-4 w-4" />
@@ -263,14 +263,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                         aria-label={t("unreadConversations", { count: totalUnread })}
                         className="relative flex h-2 w-2"
                       >
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
-                        <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ff6045] opacity-75" />
+                        <span className="relative inline-flex h-2 w-2 rounded-full bg-[#ff6045]" />
                       </span>
                     )}
                     {showNotificationBadge && (
                       <span
                         aria-label={t("unreadNotifications", { count: unreadNotifications })}
-                        className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
+                        className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff6045] px-1 text-[10px] font-semibold text-white shadow-xs"
                       >
                         {unreadNotifications > 9 ? "9+" : unreadNotifications}
                       </span>

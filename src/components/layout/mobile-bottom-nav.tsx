@@ -45,7 +45,7 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label={t("primaryNav")}
-      className="flex shrink-0 items-center justify-around border-t border-border bg-card/95 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+      className="flex shrink-0 items-center justify-around border-t border-border/80 bg-card/90 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden"
     >
       {items.map((item) => {
         const Icon = item.icon;
@@ -56,16 +56,16 @@ export function MobileBottomNav({
             key={item.href}
             href={item.href}
             className={cn(
-              "relative flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium transition-colors",
+              "relative flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium transition-all duration-150 active:scale-95",
               active
-                ? "text-primary"
+                ? "bg-primary/10 text-primary font-semibold"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             <div className="relative">
               <Icon className="h-5 w-5" />
               {typeof item.badge === "number" && item.badge > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold text-primary-foreground">
+                <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff6045] px-1 text-[9px] font-bold text-white shadow-xs">
                   {item.badge > 99 ? "99+" : item.badge}
                 </span>
               )}

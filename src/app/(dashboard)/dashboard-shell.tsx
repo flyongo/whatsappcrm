@@ -59,7 +59,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <MobileShellContext.Provider value={{ setHideMobileNav }}>
-      <div className="flex h-dvh overflow-hidden bg-background">
+      <div className="flex h-dvh overflow-hidden bg-transparent">
         {/* Reports this tab's online/away presence once we know a user is
             signed in. Headless — renders nothing. */}
         <PresenceHeartbeat />
@@ -74,7 +74,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             {/* Above every page: writes are being rejected and here's why.
                 Renders nothing unless the account/role failed to resolve. */}
             <AccountAccessAlert />
-            {children}
+            <div className="animate-page-in h-full">{children}</div>
           </main>
           <MobileBottomNav
             onOpenMenu={() => setSidebarOpen(true)}
