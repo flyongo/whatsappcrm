@@ -97,14 +97,8 @@ export async function dispatchInboundToAiReply(
     if (convErr || !conv) return false
     if (conv.assigned_agent_id) return false // a human owns this thread
     if (conv.ai_autoreply_disabled) return false // handed off / turned off here
-    // Treat 0 or >= 50 as 24/7 Unlimited Flyongo Travel Concierge mode.
-    if (
-      config.autoReplyMaxPerConversation > 0 &&
-      config.autoReplyMaxPerConversation < 50 &&
-      conv.ai_reply_count >= config.autoReplyMaxPerConversation
-    ) {
-      return false
-    }
+    // Flyongo's Travel Concierge runs 24/7 with no artificial per-conversation reply cap.
+    // (Staff can still pause via the 3-step Take Over guard.)
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return false
@@ -208,10 +202,7 @@ export async function dispatchInboundToAiReply(
       return false
     }
 
-    const effectiveMaxReplies =
-      config.autoReplyMaxPerConversation <= 0 || config.autoReplyMaxPerConversation >= 50
-        ? 10_000
-        : config.autoReplyMaxPerConversation
+    const effectiveMaxReplies = 100_000
 
     const { data: claimed, error: claimErr } = await db.rpc(
       'claim_ai_reply_slot',
