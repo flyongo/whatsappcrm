@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Connector name is required' }, { status: 400 })
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('crm_connectors')
       .insert({
         account_id: accountId,
@@ -69,6 +69,32 @@ export async function POST(request: Request) {
       })
       .select('*')
       .single()
+
+    // Graceful fallback when live Supabase still has an older crm_connectors_provider_check
+    // constraint (before migration 071 is applied): persist as custom_openai while preserving
+    // the exact logical_provider inside config.
+    if (
+      error &&
+      body.category === 'llm_fallback' &&
+      (error.code === '23514' || error.message?.includes('crm_connectors_provider_check'))
+    ) {
+      const retry = await supabase
+        .from('crm_connectors')
+        .insert({
+          account_id: accountId,
+          created_by: userId,
+          category: body.category,
+          provider: 'custom_openai',
+          name,
+          is_active: body.is_active !== false,
+          config: { ...(body.config ?? {}), logical_provider: body.provider },
+          secrets_encrypted: encryptCrmSecrets(body.secrets),
+        })
+        .select('*')
+        .single()
+      data = retry.data
+      error = retry.error
+    }
 
     if (error || !data) {
       return NextResponse.json(

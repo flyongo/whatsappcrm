@@ -117,8 +117,12 @@ function connectorRowToAiConfig(row: {
       api_key?: string
     }
     if (!secrets.api_key) return null
-    const cfg = (row.config ?? {}) as { model?: string; base_url?: string }
-    const rawProvider = String(row.provider || 'custom_openai')
+    const cfg = (row.config ?? {}) as {
+      model?: string
+      base_url?: string
+      logical_provider?: string
+    }
+    const rawProvider = String(cfg.logical_provider || row.provider || 'custom_openai')
     const provider: AiConfig['provider'] =
       rawProvider === 'openai' ||
       rawProvider === 'anthropic' ||

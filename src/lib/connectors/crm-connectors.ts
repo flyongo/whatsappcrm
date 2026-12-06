@@ -283,21 +283,25 @@ export async function testCrmConnectorConnection(
         const model = String(cfg.model || '').trim()
         if (!model) return { ok: false, error: 'Model ID is required' }
 
+        const logicalProvider = String(cfg.logical_provider || connector.provider)
+        const effectiveEntry = getCatalogEntry(logicalProvider) ?? entry
+
         const aiProvider: AiProvider =
-          connector.provider === 'openai' ||
-          connector.provider === 'anthropic' ||
-          connector.provider === 'gemini'
-            ? connector.provider
+          logicalProvider === 'openai' ||
+          logicalProvider === 'anthropic' ||
+          logicalProvider === 'gemini'
+            ? logicalProvider
             : 'openai_compatible'
 
-        const baseUrl = String(cfg.base_url || entry?.defaultBaseUrl || '').replace(/\/+$/, '') || null
+        const baseUrl =
+          String(cfg.base_url || effectiveEntry?.defaultBaseUrl || '').replace(/\/+$/, '') || null
         if (aiProvider === 'openai_compatible' && !baseUrl) {
           return { ok: false, error: 'Base URL is required' }
         }
 
         const apiKey = String(secrets.api_key || '').trim()
-        if (!apiKey && connector.provider !== 'ollama' && connector.provider !== 'custom_openai') {
-          return { ok: false, error: `Missing API key for ${entry?.label ?? connector.provider}` }
+        if (!apiKey && logicalProvider !== 'ollama' && logicalProvider !== 'custom_openai') {
+          return { ok: false, error: `Missing API key for ${effectiveEntry?.label ?? logicalProvider}` }
         }
 
         await validateAiCredentials({
@@ -312,7 +316,10 @@ export async function testCrmConnectorConnection(
           handoffAgentId: null,
           embeddingsApiKey: null,
         })
-        return { ok: true, detail: `${entry?.label ?? connector.provider} (${model}) responded 200 OK` }
+        return {
+          ok: true,
+          detail: `${effectiveEntry?.label ?? logicalProvider} (${model}) responded 200 OK`,
+        }
       }
 
       case 'opencart':
