@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle, FlaskConical } from 'lucide-react';
+import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle, FlaskConical, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -40,7 +40,10 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
   const [pool, setPool] = useState<PoolConnector[]>([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
+  const [testingNewKey, setTestingNewKey] = useState(false);
+  const [testingAll, setTestingAll] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [showApiKey, setShowApiKey] = useState(false);
 
   const [presetId, setPresetId] = useState('amazon_bedrock');
   const [modelId, setModelId] = useState('amazon.ergo-1.0');
@@ -70,6 +73,73 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
     setPresetId(found.id);
     setModelId(found.defaultModel);
     setBaseUrl(found.baseUrl);
+  }
+
+  async function handleTestNewKey() {
+    const preset = AI_PROVIDER_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    if (!modelId.trim()) {
+      toast.error('Select or enter a model ID first');
+      return;
+    }
+    if (!apiKey.trim() && preset.id !== 'ollama') {
+      toast.error('Paste the API key to test');
+      return;
+    }
+    if (preset.provider === 'openai_compatible' && !baseUrl.trim()) {
+      toast.error('Base URL is required for OpenAI-compatible providers');
+      return;
+    }
+
+    setTestingNewKey(true);
+    try {
+      const res = await fetch('/api/ai/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: preset.provider,
+          model: modelId.trim(),
+          api_key: apiKey.trim() || 'ollama',
+          ...(preset.provider === 'openai_compatible' ? { base_url: baseUrl.trim() } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? `API key test failed for ${preset.label}`);
+        return;
+      }
+      toast.success(`${preset.label} (${modelId.trim()}) API key verified!`);
+    } finally {
+      setTestingNewKey(false);
+    }
+  }
+
+  async function handleTestAllPool() {
+    if (pool.length === 0) return;
+    setTestingAll(true);
+    let passed = 0;
+    let failed = 0;
+    try {
+      for (const item of pool) {
+        setTestingId(item.id);
+        const res = await fetch(`/api/connectors/${item.id}/test`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          passed += 1;
+        } else {
+          failed += 1;
+          toast.error(data.error || `Test failed for ${item.name}`);
+        }
+      }
+      if (passed > 0 && failed === 0) {
+        toast.success(`All ${passed} pool ${passed === 1 ? 'model' : 'models'} verified live!`);
+      } else if (passed > 0) {
+        toast.warning(`${passed} passed, ${failed} failed in pool check`);
+      }
+    } finally {
+      setTestingId(null);
+      setTestingAll(false);
+    }
   }
 
   async function handleAddModel() {
@@ -162,9 +232,28 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
             <Layers className="h-4 w-4 text-indigo-400" />
             Multi-Model Active Pool &amp; Best-Answer Ensemble
           </CardTitle>
-          <Badge variant="outline" className="border-indigo-400/40 bg-indigo-500/10 text-xs text-indigo-300">
-            {activeCount} Pool {activeCount === 1 ? 'Model' : 'Models'} Active
-          </Badge>
+          <div className="flex items-center gap-2">
+            {canEdit && pool.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-[11px]"
+                disabled={testingAll || testingId !== null}
+                onClick={() => void handleTestAllPool()}
+              >
+                {testingAll ? (
+                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                ) : (
+                  <FlaskConical className="mr-1 h-3 w-3" />
+                )}
+                Test All Pool
+              </Button>
+            )}
+            <Badge variant="outline" className="border-indigo-400/40 bg-indigo-500/10 text-xs text-indigo-300">
+              {activeCount} Pool {activeCount === 1 ? 'Model' : 'Models'} Active
+            </Badge>
+          </div>
         </div>
         <CardDescription className="text-xs">
           Attach multiple providers &amp; models (Amazon Bedrock Ergo/Nova, Gemini 4, GPT-6, Claude 5.5, Grok 4.7, DeepSeek V4, Mistral, Cohere, Kimi, OpenRouter, Groq, Fireworks, Perplexity, Ollama). When 2+ models are active, the CRM runs them in parallel, provides automatic failover, and selects the single best answer &amp; suggestion.
@@ -311,12 +400,23 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-[11px]">API Key</Label>
-                <Input
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={getProviderPreset(presetId)?.keyPlaceholder ?? 'Paste API key...'}
-                />
+                <div className="relative">
+                  <Input
+                    type={showApiKey ? 'text' : 'password'}
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder={getProviderPreset(presetId)?.keyPlaceholder ?? 'Paste API key...'}
+                    className="pr-9"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    tabIndex={-1}
+                  >
+                    {showApiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
               </div>
               <div className="space-y-1.5">
                 <Label className="text-[11px]">Base URL (optional / OpenAI-compat)</Label>
@@ -328,14 +428,30 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
               </div>
             </div>
 
-            <Button type="button" size="sm" onClick={() => void handleAddModel()} disabled={adding}>
-              {adding ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Plus className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              Add Active Model to Pool
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void handleTestNewKey()}
+                disabled={testingNewKey || adding}
+              >
+                {testingNewKey ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FlaskConical className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Test API Key
+              </Button>
+              <Button type="button" size="sm" onClick={() => void handleAddModel()} disabled={adding || testingNewKey}>
+                {adding ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Add Active Model to Pool
+              </Button>
+            </div>
           </div>
         )}
       </CardContent>

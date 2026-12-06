@@ -385,7 +385,7 @@ export function AiConfig() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label className="text-xs text-muted-foreground">Popular Quick-Picks</Label>
               <div className="flex flex-wrap gap-1.5">
-                {['coarena', 'gemini', 'openai', 'anthropic', 'amazon_bedrock'].map((pid) => {
+                {['coarena', 'freemodel', 'gemini', 'openai', 'anthropic', 'amazon_bedrock'].map((pid) => {
                   const q = getProviderPreset(pid);
                   if (!q) return null;
                   return (
