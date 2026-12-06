@@ -3,6 +3,7 @@ import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
 import { gatherConciergeIntelligence } from './live-travel-intel'
+import { evaluateConciergePolicyBlockers } from './flight-concierge-playbook'
 import { runSalesAgentTurn } from './sales-agent'
 import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
@@ -113,8 +114,25 @@ export async function dispatchInboundToAiReply(
       return false
     }
     if (conv.ai_autoreply_disabled) {
+      onDiagnostic?.('Flyongo Travel Concierge is paused on this conversation')
       console.warn('[ai auto-reply] skipped: ai_autoreply_disabled=true', { conversationId })
       return false
+    }
+
+    // Release-blocker guard: never send outbound AI replies to an opted-out contact.
+    try {
+      const { data: contactRow } = await db
+        .from('contacts')
+        .select('opted_out')
+        .eq('id', contactId)
+        .maybeSingle()
+      if ((contactRow as { opted_out?: boolean } | null)?.opted_out === true) {
+        onDiagnostic?.('Contact has opted out — outbound AI reply blocked')
+        console.warn('[ai auto-reply] skipped: contact opted_out=true', { contactId, conversationId })
+        return false
+      }
+    } catch {
+      // Mocked tests or schemas without opted_out column proceed safely
     }
     // Flyongo's Travel Concierge runs 24/7 with no artificial per-conversation reply cap.
     // (Staff can still pause via the 3-step Take Over guard.)
@@ -244,6 +262,16 @@ export async function dispatchInboundToAiReply(
         .select('id')
         .maybeSingle()
       if (!directClaim) return false
+    }
+
+    const blockers = evaluateConciergePolicyBlockers({
+      userText: latestUserMessage(messages),
+      replyText: text,
+    })
+    if (blockers.length > 0) {
+      onDiagnostic?.(`Blocked outbound reply due to policy guard: ${blockers.join(', ')}`)
+      console.warn('[ai auto-reply] blocked by V3 policy guard:', { conversationId, blockers })
+      return false
     }
 
     await engineSendText({

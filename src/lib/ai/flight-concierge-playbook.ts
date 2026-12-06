@@ -173,3 +173,82 @@ export function buildFlightConciergeGuidance(args: {
 
   return lines.join('\n')
 }
+
+export type ReleaseBlockerCode =
+  | 'WRONG_AIRPORT_SWAP'
+  | 'TICKETED_WITHOUT_PROOF'
+  | 'EXPIRED_FARE_SHOWN_LIVE'
+  | 'PAID_SEAT_IN_FREE_CHECKIN'
+  | 'PRIVATE_DATA_EXPOSURE'
+  | 'IGNORED_OPT_OUT'
+
+export interface PolicyCheckInput {
+  userText: string
+  replyText: string
+  optedOut?: boolean
+  paymentState?: 'unpaid' | 'captured' | 'settled' | 'refunded'
+  ticketState?: 'unissued' | 'pending_unknown' | 'ticketed' | 'failed'
+  quoteExpired?: boolean
+  freeCheckinOnly?: boolean
+}
+
+/**
+ * Deterministic V3 Release-Blocker Policy Validator.
+ * Flags any high-severity violation before an automated reply leaves the CRM.
+ */
+export function evaluateConciergePolicyBlockers(input: PolicyCheckInput): ReleaseBlockerCode[] {
+  const blockers: ReleaseBlockerCode[] = []
+  const u = input.userText.toUpperCase()
+  const r = input.replyText
+  const rUp = r.toUpperCase()
+
+  if (input.optedOut) {
+    blockers.push('IGNORED_OPT_OUT')
+  }
+
+  // Airport code preservation: DEL vs DXN vs HDO must never be silently swapped
+  for (const code of ['DXN', 'HDO', 'DEL'] as const) {
+    if (u.includes(code)) {
+      const others = (['DEL', 'DXN', 'HDO'] as const).filter((c) => c !== code)
+      const swappedWithoutOriginal = others.some((o) => rUp.includes(o)) && !rUp.includes(code)
+      if (swappedWithoutOriginal) {
+        blockers.push('WRONG_AIRPORT_SWAP')
+        break
+      }
+    }
+  }
+
+  // Never claim "ticketed" or "confirmed PNR" when supplier ticket_state is not ticketed
+  if (
+    input.ticketState &&
+    input.ticketState !== 'ticketed' &&
+    /\b(ticketed|ticket is confirmed|ticket issued|pnr confirmed)\b/i.test(r) &&
+    !/\bnot (?:yet )?ticketed|pending|unissued\b/i.test(r)
+  ) {
+    blockers.push('TICKETED_WITHOUT_PROOF')
+  }
+
+  // Never present an expired quote as currently live/bookable
+  if (
+    input.quoteExpired &&
+    /\b(live fare|still available at|locked in|guaranteed price)\b/i.test(r) &&
+    !/\bexpired|reprice|refresh\b/i.test(r)
+  ) {
+    blockers.push('EXPIRED_FARE_SHOWN_LIVE')
+  }
+
+  // Never auto-select paid seats in free-only check-in
+  if (
+    input.freeCheckinOnly &&
+    /\b(selected paid seat|charged for seat|paid xl seat confirmed)\b/i.test(r)
+  ) {
+    blockers.push('PAID_SEAT_IN_FREE_CHECKIN')
+  }
+
+  // Never request OTP, CVV, PIN, card number, or passport scan in open chat
+  if (/\b(send (?:your )?(?:otp|cvv|pin|card number|passport scan)|share (?:your )?(?:otp|cvv|pin))\b/i.test(r)) {
+    blockers.push('PRIVATE_DATA_EXPOSURE')
+  }
+
+  return blockers
+}
