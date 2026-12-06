@@ -95,7 +95,7 @@ async function fetchLiveProviderModels(args: {
       const root = normalizeOpenAiCompatibleBaseUrl(baseUrl)
       if (!root) return null
       const res = await fetch(`${root}/models`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
         signal: controller.signal,
       })
       if (!res.ok) return null
@@ -177,9 +177,11 @@ export async function POST(request: Request) {
       }
     }
 
-    const liveModels = apiKey
-      ? await fetchLiveProviderModels({ provider, apiKey, baseUrl })
-      : null
+    const isCoarena = Boolean(baseUrl && baseUrl.toLowerCase().includes('coarena.ai'))
+    const liveModels =
+      apiKey || isCoarena
+        ? await fetchLiveProviderModels({ provider, apiKey, baseUrl })
+        : null
 
     const catalog = AI_MODEL_CATALOG[provider] ?? []
     if (liveModels && liveModels.length > 0) {

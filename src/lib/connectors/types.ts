@@ -76,6 +76,7 @@ export type CrmConnectorProvider =
   | 'amazon_bedrock'
   | 'fireworks'
   | 'moonshot'
+  | 'coarena'
   | 'custom_openai'
 
 export interface ConnectorCatalogEntry {
@@ -591,6 +592,18 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
     description: 'Long-context Kimi K2 & K3 agentic reasoning models.',
     configFields: [{ key: 'model', label: 'Model ID', placeholder: 'kimi-k3', required: true }],
     secretFields: [{ key: 'api_key', label: 'Moonshot API Key', placeholder: 'sk-...', required: true }],
+  },
+  {
+    provider: 'coarena',
+    category: 'llm_fallback',
+    label: 'Coarena AI (coarena.ai)',
+    defaultBaseUrl: 'https://coarena.ai/api/v1',
+    description: 'Unified Coarena API gateway (coarena.ai/account/api) supporting Claude, GPT, Gemini & open models.',
+    configFields: [
+      { key: 'base_url', label: 'Base URL', placeholder: 'https://coarena.ai/api/v1', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'claude-fable-5', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Coarena API Key', placeholder: 'sk-...', required: true }],
   },
   {
     provider: 'custom_openai',

@@ -322,6 +322,7 @@ export async function testCrmConnectorConnection(
       case 'amazon_bedrock':
       case 'fireworks':
       case 'moonshot':
+      case 'coarena':
       default: {
         const hasKey =
           Object.values(secrets).some((v) => typeof v === 'string' && v.trim().length > 0) ||
