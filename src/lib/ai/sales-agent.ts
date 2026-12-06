@@ -1,11 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { generateReply } from './generate'
 import { generateBestEnsembleReply } from './ensemble'
-import { generateOpenAiCompatible } from './providers/openai-compatible'
-import { buildSystemPrompt, HANDOFF_SENTINEL, aiRequestTimeoutMs } from './defaults'
+import { buildSystemPrompt } from './defaults'
 import type { AiConfig, AiUsage, ChatMessage, GenerateResult } from './types'
-import type { AiSalesAgentRow, CrmConnectorRow } from '@/lib/connectors/types'
-import { decryptCrmSecrets, syncEventToExternalConnectors } from '@/lib/connectors/crm-connectors'
+import type { AiSalesAgentRow } from '@/lib/connectors/types'
+import { syncEventToExternalConnectors } from '@/lib/connectors/crm-connectors'
 import { runLiveWebSearch } from '@/lib/connectors/search-providers'
 import { negotiateBestNetFare, searchFlights } from '@/lib/travel/flight-providers'
 import { createTravelBooking } from '@/lib/travel/bookings'
@@ -195,74 +193,24 @@ async function generateReplyWithFallback(
   accountId: string,
   args: { config: AiConfig; systemPrompt: string; messages: ChatMessage[] },
 ): Promise<{ res: GenerateResult; provider: string; model: string }> {
-  try {
-    const ensemble = await generateBestEnsembleReply({
-      db,
-      accountId,
-      fallbackConfig: args.config,
-      systemPrompt: args.systemPrompt,
-      messages: args.messages,
-    })
-    return {
-      res: {
-        text: ensemble.text,
-        handoff: ensemble.handoff,
-        usage: ensemble.usage,
-      },
-      provider: ensemble.winner.provider,
-      model: ensemble.winner.model,
-    }
-  } catch (primaryErr) {
-    try {
-      const res = await generateReply(args)
-      return { res, provider: args.config.provider, model: args.config.model }
-    } catch {
-      // Continue to legacy connector fallback loop below
-    }
-    let fallbackRows: CrmConnectorRow[] = []
-    try {
-      const { data } = await db
-        .from('crm_connectors')
-        .select('*')
-        .eq('account_id', accountId)
-        .eq('category', 'llm_fallback')
-        .eq('is_active', true)
-        .order('created_at', { ascending: true })
-      fallbackRows = (data ?? []) as CrmConnectorRow[]
-    } catch {
-      fallbackRows = []
-    }
-
-    for (const conn of fallbackRows) {
-      const secrets = decryptCrmSecrets(conn)
-      const cfg = conn.config ?? {}
-      const baseUrl = String(cfg.base_url ?? '').trim()
-      const model = String(cfg.model ?? '').trim()
-      if (!model) continue
-      try {
-        const out = await generateOpenAiCompatible({
-          apiKey: secrets.api_key || 'local-open-source',
-          model,
-          baseUrl: baseUrl || undefined,
-          systemPrompt: args.systemPrompt,
-          messages: args.messages,
-          timeoutMs: aiRequestTimeoutMs(),
-        })
-        const handoff = out.text.includes(HANDOFF_SENTINEL)
-        const text = handoff
-          ? out.text.replaceAll(HANDOFF_SENTINEL, '').trim()
-          : out.text.trim()
-        return {
-          res: { text, handoff, usage: out.usage },
-          provider: conn.provider,
-          model,
-        }
-      } catch (fallbackErr) {
-        console.warn(`[ai sales-agent] fallback LLM ${conn.provider} failed:`, fallbackErr)
-      }
-    }
-
-    throw primaryErr
+  // `generateBestEnsembleReply` already races `primary` + all active `crm_connectors`
+  // (`llm_fallback`) in parallel with an 8s bounded timeout. Avoid a second 30s×N
+  // sequential retry loop that would push Vercel past its serverless timeout.
+  const ensemble = await generateBestEnsembleReply({
+    db,
+    accountId,
+    fallbackConfig: args.config,
+    systemPrompt: args.systemPrompt,
+    messages: args.messages,
+  })
+  return {
+    res: {
+      text: ensemble.text,
+      handoff: ensemble.handoff,
+      usage: ensemble.usage,
+    },
+    provider: ensemble.winner.provider,
+    model: ensemble.winner.model,
   }
 }
 

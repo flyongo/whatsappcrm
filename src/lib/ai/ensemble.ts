@@ -108,7 +108,7 @@ export async function generateBestEnsembleReply(args: {
     }
   }
 
-  // Multi-model parallel race (up to 3 fastest active models, bounded by 12s timeout so WhatsApp replies stay snappy)
+  // Multi-model parallel race (up to 3 fastest active models, bounded by 8s timeout so WhatsApp replies stay snappy)
   const raceStart = performance.now()
   const activeSlice = pool.slice(0, 3)
   const settled = await Promise.allSettled(
@@ -121,7 +121,7 @@ export async function generateBestEnsembleReply(args: {
           messages,
         }),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`${entry.label} timed out (>12s)`)), 12_000),
+          setTimeout(() => reject(new Error(`${entry.label} timed out (>8s)`)), 8_000),
         ),
       ])
       return {
@@ -198,7 +198,7 @@ export async function generateBestEnsembleReply(args: {
   }
   selectHeuristicBest()
 
-  if (performance.now() - raceStart < 4_500) {
+  if (performance.now() - raceStart < 3_000) {
     try {
       const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
       const judgePrompt = [

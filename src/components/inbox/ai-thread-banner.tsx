@@ -69,15 +69,18 @@ export function AiThreadBanner({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ conversationId }),
+          signal: AbortSignal.timeout(20_000),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.recovered) {
           toast.success("Flyongo's Travel Concierge caught up & sent the missed reply!");
         } else if (!silent) {
-          toast.info(data.reason || "No missed customer messages found on this thread.");
+          toast.error(data.error || data.reason || `Concierge could not reply (HTTP ${res.status})`);
         }
-      } catch {
-        if (!silent) toast.error(t("networkError"));
+      } catch (err) {
+        if (!silent) {
+          toast.error(err instanceof Error ? err.message : t("networkError"));
+        }
       } finally {
         setCatchingUp(false);
       }
