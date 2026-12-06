@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ChatMessage } from './types'
 import { searchDuckDuckGo } from '@/lib/connectors/search-providers'
+import { buildFlightConciergeGuidance, extractRouteFromText } from './flight-concierge-playbook'
 
 const WMO_WEATHER_LABELS: Record<number, string> = {
   0: 'Clear sky',
@@ -206,15 +207,38 @@ export async function gatherConciergeIntelligence(args: {
       }
 
       const resolvedName = !isGenericPhoneName ? storedName : chatMentionedName
+      const qual = (contact?.qualification_data ?? {}) as Record<string, unknown>
+      const bookingRoute =
+        Array.isArray(bookings) && bookings[0]?.destination
+          ? String(bookings[0].destination)
+          : null
+      const chatRoute = [...messages]
+        .reverse()
+        .map((m) => extractRouteFromText(m.content))
+        .find((r): r is string => Boolean(r))
+      const regularRoute =
+        typeof qual.regular_route === 'string' && qual.regular_route
+          ? qual.regular_route
+          : chatRoute || bookingRoute
+
+      if (chatRoute && qual.regular_route !== chatRoute) {
+        await db
+          .from('contacts')
+          .update({ qualification_data: { ...qual, regular_route: chatRoute } })
+          .eq('id', contactId)
+          .eq('account_id', accountId)
+      }
+
       const memLines: string[] = ['VERIFIED CUSTOMER MEMORY (remember & use naturally):']
       if (resolvedName) memLines.push(`- Customer Name: ${resolvedName}`)
+      if (regularRoute) memLines.push(`- Remembered / Regular Route: ${regularRoute}`)
       if (contact?.phone) memLines.push(`- Phone: ${contact.phone}`)
       if (contact?.email) memLines.push(`- Email: ${contact.email}`)
       if (Array.isArray(contact?.tags) && contact.tags.length > 0) {
         memLines.push(`- Tags: ${contact.tags.join(', ')}`)
       }
-      if (contact?.qualification_data && Object.keys(contact.qualification_data).length > 0) {
-        memLines.push(`- Saved Trip Preferences: ${JSON.stringify(contact.qualification_data)}`)
+      if (Object.keys(qual).length > 0) {
+        memLines.push(`- Saved Trip Preferences: ${JSON.stringify(qual)}`)
       }
       if (Array.isArray(bookings) && bookings.length > 0) {
         memLines.push(
@@ -229,14 +253,39 @@ export async function gatherConciergeIntelligence(args: {
       if (memLines.length > 1) {
         contextBlocks.push(memLines.join('\n'))
       }
+
+      const flightPlaybook = buildFlightConciergeGuidance({
+        text: lastMsg,
+        customerName: resolvedName,
+        regularRoute,
+      })
+      if (flightPlaybook) contextBlocks.push(flightPlaybook)
     } catch {
       // Non-fatal if contact lookup fails
     }
   } else {
     const chatName = extractNameFromMessages(messages)
-    if (chatName) {
-      contextBlocks.push(`VERIFIED CUSTOMER MEMORY:\n- Customer Name: ${chatName}`)
+    const chatRoute = [...messages]
+      .reverse()
+      .map((m) => extractRouteFromText(m.content))
+      .find((r): r is string => Boolean(r))
+    if (chatName || chatRoute) {
+      contextBlocks.push(
+        [
+          'VERIFIED CUSTOMER MEMORY:',
+          chatName ? `- Customer Name: ${chatName}` : null,
+          chatRoute ? `- Remembered Route: ${chatRoute}` : null,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      )
     }
+    const flightPlaybook = buildFlightConciergeGuidance({
+      text: lastMsg,
+      customerName: chatName,
+      regularRoute: chatRoute,
+    })
+    if (flightPlaybook) contextBlocks.push(flightPlaybook)
   }
 
   // 2. Live Weather / Snow / Rain / Travel Condition Intelligence
