@@ -1006,6 +1006,35 @@ export default function MetaChannelsPage() {
                     </div>
                   )}
 
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+                    <strong className="text-foreground">Where to find ID &amp; Token:</strong>{' '}
+                    {channelType === 'instagram' && (
+                      <>
+                        Use <strong>1-Click Auto-Discover</strong> above, or in <strong>Meta Business Settings → Accounts → Instagram Accounts</strong> copy the numeric IG ID and attach a System User Token with <code>instagram_basic</code> &amp; <code>instagram_manage_messages</code>.
+                      </>
+                    )}
+                    {channelType === 'messenger' && (
+                      <>
+                        Open your <strong>Facebook Page → About → Page Transparency</strong> (or Business Settings → Pages) to copy the Page ID, and generate a Page/System User Token with <code>pages_messaging</code> &amp; <code>pages_show_list</code>.
+                      </>
+                    )}
+                    {channelType === 'meta_ads' && (
+                      <>
+                        Open <strong>Meta Ads Manager</strong> (URL shows <code>act=123456...</code>) to copy your Ad Account ID (<code>act_...</code>), and use a System User Token with <code>ads_read</code> (plus optional Pixel ID from Events Manager).
+                      </>
+                    )}
+                    {channelType === 'meta_lead_ads' && (
+                      <>
+                        Enter the <strong>Facebook Page ID</strong> running your Instant Forms and a token with <code>leads_retrieval</code> &amp; <code>pages_manage_ads</code>, then click <strong>Subscribe</strong> after connecting.
+                      </>
+                    )}
+                    {channelType === 'webchat' && (
+                      <>
+                        Enter any unique Website Widget ID (e.g. <code>flyongo-web-in</code>) and your preferred brand display name.
+                      </>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <Button type="button" variant="outline" onClick={testNewChannel} disabled={testingNew || saving}>
                       {testingNew ? (

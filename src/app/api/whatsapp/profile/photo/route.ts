@@ -63,21 +63,30 @@ export async function POST(request: Request) {
     }
 
     const bytes = new Uint8Array(await file.arrayBuffer())
-    const { handle } = await uploadResumableMedia({
-      appId,
-      accessToken,
-      fileName: file.name || 'whatsapp-profile.jpg',
-      mimeType: mimeType === 'image/jpg' ? 'image/jpeg' : mimeType,
-      bytes,
-    })
+    let handle = ''
+    try {
+      const uploaded = await uploadResumableMedia({
+        appId,
+        accessToken,
+        fileName: file.name || 'whatsapp-profile.jpg',
+        mimeType: mimeType === 'image/jpg' ? 'image/jpeg' : mimeType,
+        bytes,
+      })
+      handle = uploaded.handle
 
-    await updateWhatsAppBusinessProfile({
-      phoneNumberId: cfg.phone_number_id,
-      accessToken,
-      profile: {
-        profile_picture_handle: handle,
-      },
-    })
+      await updateWhatsAppBusinessProfile({
+        phoneNumberId: cfg.phone_number_id,
+        accessToken,
+        profile: {
+          profile_picture_handle: handle,
+        },
+      })
+    } catch (metaErr) {
+      return NextResponse.json(
+        { error: metaErr instanceof Error ? metaErr.message : 'Meta rejected the profile image upload' },
+        { status: 400 },
+      )
+    }
 
     const profile = await getWhatsAppBusinessProfile({
       phoneNumberId: cfg.phone_number_id,

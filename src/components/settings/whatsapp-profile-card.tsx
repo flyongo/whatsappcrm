@@ -426,6 +426,12 @@ export function WhatsAppProfileCard() {
                   Link Catalog to Number
                 </Button>
               </div>
+              <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                <strong className="text-foreground">Where to find Catalog ID:</strong> Open{' '}
+                <strong>Meta Commerce Manager → Catalog → Settings</strong> to copy your Catalog ID, and ensure your System User has{' '}
+                <code>catalog_management</code> + <code>whatsapp_business_management</code> assigned under{' '}
+                <strong>Business Settings → Data Sources → Catalogs</strong> (and your WABA ID is saved above).
+              </p>
             </div>
           </>
         )}

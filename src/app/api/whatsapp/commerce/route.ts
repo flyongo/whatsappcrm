@@ -81,7 +81,19 @@ export async function POST(request: Request) {
           { status: 400 },
         )
       }
-      await linkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId })
+      try {
+        await linkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId })
+      } catch (metaErr) {
+        return NextResponse.json(
+          {
+            error:
+              metaErr instanceof Error
+                ? metaErr.message
+                : 'Meta rejected linking this Catalog ID. Verify catalog_management & whatsapp_business_management permissions.',
+          },
+          { status: 400 },
+        )
+      }
       await supabase
         .from('commerce_settings')
         .upsert(
@@ -97,17 +109,31 @@ export async function POST(request: Request) {
       if (!catalogId || !cfg.waba_id) {
         return NextResponse.json({ error: 'catalog_id and WABA ID are required' }, { status: 400 })
       }
-      await unlinkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId })
+      try {
+        await unlinkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId })
+      } catch (metaErr) {
+        return NextResponse.json(
+          { error: metaErr instanceof Error ? metaErr.message : 'Meta failed to unlink catalog' },
+          { status: 400 },
+        )
+      }
       const catalogs = await listWabaProductCatalogs({ wabaId: cfg.waba_id, accessToken }).catch(() => [])
       return NextResponse.json({ ok: true, catalogs })
     }
 
-    await updateWhatsAppCommerceSettings({
-      phoneNumberId: cfg.phone_number_id,
-      accessToken,
-      isCartEnabled: body.is_cart_enabled !== false,
-      isCatalogVisible: body.is_catalog_visible !== false,
-    })
+    try {
+      await updateWhatsAppCommerceSettings({
+        phoneNumberId: cfg.phone_number_id,
+        accessToken,
+        isCartEnabled: body.is_cart_enabled !== false,
+        isCatalogVisible: body.is_catalog_visible !== false,
+      })
+    } catch (metaErr) {
+      return NextResponse.json(
+        { error: metaErr instanceof Error ? metaErr.message : 'Meta failed to update commerce settings' },
+        { status: 400 },
+      )
+    }
 
     return NextResponse.json({ ok: true })
   } catch (err) {

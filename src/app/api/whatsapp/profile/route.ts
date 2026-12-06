@@ -46,20 +46,27 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'WhatsApp API not configured' }, { status: 400 })
     }
 
-    await updateWhatsAppBusinessProfile({
-      phoneNumberId: cfg.phone_number_id,
-      accessToken: decrypt(cfg.access_token),
-      profile: {
-        about: typeof body.about === 'string' ? body.about.slice(0, 139) : undefined,
-        address: typeof body.address === 'string' ? body.address.slice(0, 256) : undefined,
-        description: typeof body.description === 'string' ? body.description.slice(0, 512) : undefined,
-        email: typeof body.email === 'string' ? body.email.slice(0, 128) : undefined,
-        vertical: typeof body.vertical === 'string' ? body.vertical : undefined,
-        websites: Array.isArray(body.websites)
-          ? body.websites.map((w) => String(w).trim()).filter(Boolean).slice(0, 2)
-          : undefined,
-      },
-    })
+    try {
+      await updateWhatsAppBusinessProfile({
+        phoneNumberId: cfg.phone_number_id,
+        accessToken: decrypt(cfg.access_token),
+        profile: {
+          about: typeof body.about === 'string' ? body.about.slice(0, 139) : undefined,
+          address: typeof body.address === 'string' ? body.address.slice(0, 256) : undefined,
+          description: typeof body.description === 'string' ? body.description.slice(0, 512) : undefined,
+          email: typeof body.email === 'string' ? body.email.slice(0, 128) : undefined,
+          vertical: typeof body.vertical === 'string' ? body.vertical : undefined,
+          websites: Array.isArray(body.websites)
+            ? body.websites.map((w) => String(w).trim()).filter(Boolean).slice(0, 2)
+            : undefined,
+        },
+      })
+    } catch (metaErr) {
+      return NextResponse.json(
+        { error: metaErr instanceof Error ? metaErr.message : 'Meta rejected profile update' },
+        { status: 400 },
+      )
+    }
 
     return NextResponse.json({ ok: true })
   } catch (err) {
