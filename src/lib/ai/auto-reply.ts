@@ -63,7 +63,10 @@ export async function dispatchInboundToAiReply(
     const db = supabaseAdmin()
 
     const config = await loadAiConfig(db, accountId)
-    if (!config || !config.autoReplyEnabled) return false
+    if (!config || !config.autoReplyEnabled) {
+      console.warn('[ai auto-reply] skipped: config missing or autoReplyEnabled=false', { accountId })
+      return false
+    }
 
     const { data: acctSettings } = await db
       .from('accounts')
@@ -87,7 +90,13 @@ export async function dispatchInboundToAiReply(
       .eq('is_active', true)
       .in('trigger_type', ['new_message_received', 'keyword_match'])
       .limit(1)
-    if (autoResponders && autoResponders.length > 0) return false
+    if (autoResponders && autoResponders.length > 0) {
+      console.warn('[ai auto-reply] skipped: active new_message_received/keyword_match automation takes precedence', {
+        accountId,
+        conversationId,
+      })
+      return false
+    }
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
@@ -95,8 +104,14 @@ export async function dispatchInboundToAiReply(
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr || !conv) return false
-    if (conv.assigned_agent_id) return false // a human owns this thread
-    if (conv.ai_autoreply_disabled) return false // handed off / turned off here
+    if (conv.assigned_agent_id) {
+      console.warn('[ai auto-reply] skipped: conversation assigned to human agent', { conversationId })
+      return false
+    }
+    if (conv.ai_autoreply_disabled) {
+      console.warn('[ai auto-reply] skipped: ai_autoreply_disabled=true', { conversationId })
+      return false
+    }
     // Flyongo's Travel Concierge runs 24/7 with no artificial per-conversation reply cap.
     // (Staff can still pause via the 3-step Take Over guard.)
 
@@ -115,12 +130,13 @@ export async function dispatchInboundToAiReply(
     }
 
     if (inboundMessageId && chatSettings.manage_read_receipts) {
-      await showTypingIndicator(
+      // Fire-and-forget so Meta typing indicator appears instantly without delaying Concierge generation
+      void showTypingIndicator(
         db,
         accountId,
         inboundMessageId,
         chatSettings.show_typing_indicators,
-      )
+      ).catch(() => {})
     }
 
     // Ground the reply in the account's knowledge base + live weather/travel + customer memory.

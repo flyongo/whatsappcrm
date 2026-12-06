@@ -108,16 +108,22 @@ export async function generateBestEnsembleReply(args: {
     }
   }
 
-  // Multi-model parallel race (up to 5 active models so every added provider contributes)
-  const activeSlice = pool.slice(0, 5)
+  // Multi-model parallel race (up to 3 fastest active models, bounded by 12s timeout so WhatsApp replies stay snappy)
+  const raceStart = performance.now()
+  const activeSlice = pool.slice(0, 3)
   const settled = await Promise.allSettled(
     activeSlice.map(async (entry) => {
       const started = performance.now()
-      const res = await generateReply({
-        config: entry.config,
-        systemPrompt,
-        messages,
-      })
+      const res = await Promise.race([
+        generateReply({
+          config: entry.config,
+          systemPrompt,
+          messages,
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`${entry.label} timed out (>12s)`)), 12_000),
+        ),
+      ])
       return {
         entry,
         res,
@@ -176,45 +182,12 @@ export async function generateBestEnsembleReply(args: {
     }
   }
 
-  // Ask judge (first active model) to select the best customer reply among candidates
+  // Ask judge (first active model) ONLY if we still have fast latency budget (<4.5s elapsed),
+  // otherwise pick highest heuristic score immediately so customer gets a fast reply.
   let chosenIdx = 0
-  let reason = 'Highest heuristic quality score'
+  let reason = 'Fast heuristic quality winner'
 
-  try {
-    const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
-    const judgePrompt = [
-      'You are an AI Quality & Conversion Judge for a WhatsApp CRM. Pick the SINGLE BEST candidate reply to send to the customer.',
-      'Evaluate on:',
-      '1. Accuracy & zero hallucinated prices, dates, or policy claims.',
-      '2. Warm, human, persuasive personality tailored for WhatsApp (short readable paragraphs, crisp *bold* highlights, relevant emojis without spam).',
-      '3. Clear, helpful next step or call-to-action that moves the customer closer to booking/resolution.',
-      'Return ONLY valid JSON: {"winner_index": 0, "reason": "short 1-line reason"}',
-    ].join('\n')
-    const candidateBlock = candidates
-      .map((c, idx) => `[Candidate ${idx} — ${c.label} (${c.model})]:\n${c.text || '(HANDOFF)'}`)
-      .join('\n\n')
-    const judgeRes = await generateReply({
-      config: successes[0].entry.config,
-      systemPrompt: judgePrompt,
-      messages: [
-        {
-          role: 'user',
-          content: `Customer message:\n${lastUserMsg}\n\n${candidateBlock}`,
-        },
-      ],
-    })
-    const cleaned = judgeRes.text.replace(/```json|```/gi, '').trim()
-    const parsed = JSON.parse(cleaned) as { winner_index?: number; reason?: string }
-    if (
-      typeof parsed.winner_index === 'number' &&
-      parsed.winner_index >= 0 &&
-      parsed.winner_index < candidates.length
-    ) {
-      chosenIdx = parsed.winner_index
-      if (parsed.reason) reason = parsed.reason
-    }
-  } catch {
-    // Fallback to heuristic score winner
+  const selectHeuristicBest = () => {
     let bestScore = -1
     candidates.forEach((c, idx) => {
       if (c.score > bestScore) {
@@ -222,6 +195,51 @@ export async function generateBestEnsembleReply(args: {
         chosenIdx = idx
       }
     })
+  }
+  selectHeuristicBest()
+
+  if (performance.now() - raceStart < 4_500) {
+    try {
+      const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
+      const judgePrompt = [
+        'You are an AI Quality & Conversion Judge for a WhatsApp CRM. Pick the SINGLE BEST candidate reply to send to the customer.',
+        'Evaluate on:',
+        '1. Accuracy & zero hallucinated prices, dates, or policy claims.',
+        '2. Warm, human, persuasive personality tailored for WhatsApp (short readable paragraphs, crisp *bold* highlights, relevant emojis without spam).',
+        '3. Clear, helpful next step or call-to-action that moves the customer closer to booking/resolution.',
+        'Return ONLY valid JSON: {"winner_index": 0, "reason": "short 1-line reason"}',
+      ].join('\n')
+      const candidateBlock = candidates
+        .map((c, idx) => `[Candidate ${idx} — ${c.label} (${c.model})]:\n${c.text || '(HANDOFF)'}`)
+        .join('\n\n')
+      const judgeRes = await Promise.race([
+        generateReply({
+          config: successes[0].entry.config,
+          systemPrompt: judgePrompt,
+          messages: [
+            {
+              role: 'user',
+              content: `Customer message:\n${lastUserMsg}\n\n${candidateBlock}`,
+            },
+          ],
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Judge timeout (>3.5s)')), 3_500),
+        ),
+      ])
+      const cleaned = judgeRes.text.replace(/```json|```/gi, '').trim()
+      const parsed = JSON.parse(cleaned) as { winner_index?: number; reason?: string }
+      if (
+        typeof parsed.winner_index === 'number' &&
+        parsed.winner_index >= 0 &&
+        parsed.winner_index < candidates.length
+      ) {
+        chosenIdx = parsed.winner_index
+        if (parsed.reason) reason = parsed.reason
+      }
+    } catch {
+      selectHeuristicBest()
+    }
   }
 
   const winning = successes[chosenIdx]
