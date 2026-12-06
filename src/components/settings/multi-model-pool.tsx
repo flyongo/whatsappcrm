@@ -240,27 +240,33 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
         )}
 
         {canEdit && (
-          <div className="space-y-3 rounded-lg border border-border/70 bg-background/60 p-3">
+          <div className="space-y-3 rounded-xl border border-border/70 bg-background/70 p-4">
             <Label className="text-xs font-semibold">Add Active Model to Ensemble Pool</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {AI_PROVIDER_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => selectPreset(p.id)}
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] transition ${
-                    presetId === p.id
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-card hover:border-primary/50'
-                  }`}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-[11px]">Provider</Label>
+                <Select
+                  value={presetId}
+                  onValueChange={(v) => {
+                    if (v) selectPreset(v);
+                  }}
                 >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid gap-2.5 sm:grid-cols-3">
-              <div className="space-y-1">
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {AI_PROVIDER_PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        <span className="flex items-center justify-between gap-2">
+                          <span>{p.label}</span>
+                          <span className="text-[10px] text-muted-foreground">{p.badge}</span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label className="text-[11px]">Model ID</Label>
                   <button
@@ -281,7 +287,6 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
                         value={modelId}
                         onChange={(e) => setModelId(e.target.value)}
                         placeholder={activePreset?.defaultModel || 'model-id'}
-                        className="h-8 text-xs"
                       />
                     );
                   }
@@ -290,7 +295,7 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
                       value={modelId || activePreset?.defaultModel || ''}
                       onValueChange={(v) => setModelId(v || activePreset?.defaultModel || '')}
                     >
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -304,23 +309,21 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
                   );
                 })()}
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label className="text-[11px]">API Key</Label>
                 <Input
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder={getProviderPreset(presetId)?.keyPlaceholder ?? 'Paste API key...'}
-                  className="h-8 text-xs"
                 />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label className="text-[11px]">Base URL (optional / OpenAI-compat)</Label>
                 <Input
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
                   placeholder={getProviderPreset(presetId)?.baseUrl || 'https://...'}
-                  className="h-8 text-xs"
                 />
               </div>
             </div>

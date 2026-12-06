@@ -375,23 +375,27 @@ export function AiConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground">Quick-Select Provider (All Frontier, Cloud &amp; Open-Weight APIs)</Label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-xs text-muted-foreground">Popular Quick-Picks</Label>
               <div className="flex flex-wrap gap-1.5">
-                {AI_PROVIDER_PRESETS.map((q) => (
-                  <Button
-                    key={q.id}
-                    type="button"
-                    size="sm"
-                    variant={selectedPresetId === q.id ? 'default' : 'outline'}
-                    className="h-7 rounded-full px-3 text-xs"
-                    disabled={disabled}
-                    onClick={() => selectPreset(q.id)}
-                    title={q.badge}
-                  >
-                    {q.label}
-                  </Button>
-                ))}
+                {['coarena', 'gemini', 'openai', 'anthropic', 'amazon_bedrock'].map((pid) => {
+                  const q = getProviderPreset(pid);
+                  if (!q) return null;
+                  return (
+                    <Button
+                      key={q.id}
+                      type="button"
+                      size="sm"
+                      variant={selectedPresetId === q.id ? 'default' : 'outline'}
+                      className="h-7 rounded-full px-3 text-xs"
+                      disabled={disabled}
+                      onClick={() => selectPreset(q.id)}
+                      title={q.badge}
+                    >
+                      {q.label}
+                    </Button>
+                  );
+                })}
               </div>
             </div>
 
