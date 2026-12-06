@@ -254,6 +254,9 @@ export function MessageComposer({
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === "Enter" && !e.shiftKey && enterSends) {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) {
+          return;
+        }
         e.preventDefault();
         handleSend();
       }
@@ -553,7 +556,7 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="border-t border-border/70 bg-card/90 p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:p-3">
       {replyTo && (
         <div className="mb-2">
           <ReplyQuote
@@ -646,181 +649,198 @@ export function MessageComposer({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          {/* Action buttons. On mobile this group wraps to its own row
-              below the textarea (basis-full + order-2) so the input gets
-              the full width; on sm+ it sits inline before the textarea. */}
-          <div className="order-2 flex basis-full items-end gap-2 sm:order-1 sm:basis-auto">
-          {/* Attach menu — photo / video / document / voice. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              disabled={inputsDisabled || busy}
-              title={
+        <div className="flex items-end gap-2">
+          {/* WhatsApp-style unified pill container — keeps input + inline tools
+              together while anchoring Send / Voice Mic firmly on the right hand. */}
+          <div className="flex min-w-0 flex-1 items-end gap-1 rounded-3xl border border-border/80 bg-muted/80 px-2 py-1.5 shadow-inner transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15">
+            {/* + menu — interactive messages, quick replies, AI rephrase & translate */}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={inputsDisabled}
+                title={
+                  readOnly
+                    ? t("readOnlyTitle")
+                    : inputsDisabled
+                      ? undefined
+                      : t("moreActions")
+                }
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="border-border bg-popover">
+                <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
+                  <MessageSquareDashed className="mr-2 h-4 w-4" />
+                  {t("interactiveMessage")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setQuickReplyOpen(true)}>
+                  <Zap className="mr-2 h-4 w-4" />
+                  {t("quickReplies")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onOpenTemplates}>
+                  <LayoutTemplate className="mr-2 h-4 w-4" />
+                  {t("sendTemplate")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={async () => {
+                    if (!text.trim()) return;
+                    const res = await fetch("/api/inbox/translate", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ text, action: "rephrase_professional" }),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (d.result) setText(d.result);
+                    else toast.error(d.error || "Configure AI key first");
+                  }}
+                >
+                  <Sparkles className="mr-2 h-4 w-4" />
+                  AI Rephrase Professional
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={async () => {
+                    if (!text.trim()) return;
+                    const res = await fetch("/api/inbox/translate", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ text, action: "translate", target_language: "Hindi" }),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (d.result) setText(d.result);
+                    else toast.error(d.error || "Configure AI key first");
+                  }}
+                >
+                  <Sparkles className="mr-2 h-4 w-4" />
+                  Translate to Hindi
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <textarea
+              ref={textareaRef}
+              value={text}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder={
                 readOnly
-                  ? t("readOnlyTitle")
-                  : inputsDisabled
-                    ? undefined
-                    : t("attachMedia")
+                  ? t("readOnlyPlaceholder")
+                  : sessionExpired
+                    ? t("sessionExpiredPlaceholder")
+                    : t("typeMessagePlaceholder")
               }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={sessionExpired || readOnly}
+              rows={1}
+              title={readOnly ? t("readOnlyTitle") : undefined}
+              className={cn(
+                "max-h-36 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-base text-foreground placeholder-muted-foreground outline-none md:text-sm",
+                (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
+              )}
+            />
+
+            {/* Inline right-of-input tools (AI Draft, Templates, Attach) */}
+            <GatedButton
+              variant="ghost"
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              disabled={drafting}
+              title={readOnly ? undefined : t("draftWithAI")}
+              className="h-9 w-9 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-background/60 hover:text-primary"
+              onClick={handleDraft}
             >
-              {busy ? (
+              {drafting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Paperclip className="h-4 w-4" />
+                <Sparkles className="h-4 w-4" />
               )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="border-border bg-popover">
-              <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
-                <ImageIcon className="mr-2 h-4 w-4" />
-                {t("photo")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
-                <Video className="mr-2 h-4 w-4" />
-                {t("video")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
-                <FileText className="mr-2 h-4 w-4" />
-                {t("document")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void startRecording()}>
-                <Mic className="mr-2 h-4 w-4" />
-                {t("voiceNote")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            </GatedButton>
 
-          {/* + menu — interactive messages + quick replies. Gated on the
-              24h window like free-form text (interactive requires it). */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              disabled={inputsDisabled}
-              title={
-                readOnly
-                  ? t("readOnlyTitle")
-                  : inputsDisabled
-                    ? undefined
-                    : t("moreActions")
-              }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            <GatedButton
+              variant="ghost"
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              title={readOnly ? undefined : t("sendTemplate")}
+              className="hidden h-9 w-9 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-background/60 hover:text-foreground sm:inline-flex"
+              onClick={onOpenTemplates}
             >
-              <Plus className="h-4 w-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="border-border bg-popover">
-              <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
-                <MessageSquareDashed className="mr-2 h-4 w-4" />
-                {t("interactiveMessage")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setQuickReplyOpen(true)}>
-                <Zap className="mr-2 h-4 w-4" />
-                {t("quickReplies")}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={async () => {
-                  if (!text.trim()) return;
-                  const res = await fetch("/api/inbox/translate", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ text, action: "rephrase_professional" }),
-                  });
-                  const d = await res.json().catch(() => ({}));
-                  if (d.result) setText(d.result);
-                  else toast.error(d.error || "Configure AI key first");
-                }}
-              >
-                <Sparkles className="mr-2 h-4 w-4" />
-                AI Rephrase Professional
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={async () => {
-                  if (!text.trim()) return;
-                  const res = await fetch("/api/inbox/translate", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ text, action: "translate", target_language: "Hindi" }),
-                  });
-                  const d = await res.json().catch(() => ({}));
-                  if (d.result) setText(d.result);
-                  else toast.error(d.error || "Configure AI key first");
-                }}
-              >
-                <Sparkles className="mr-2 h-4 w-4" />
-                Translate to Hindi
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <LayoutTemplate className="h-4 w-4" />
+            </GatedButton>
 
-          <GatedButton
-            variant="ghost"
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            title={readOnly ? undefined : t("sendTemplate")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-            onClick={onOpenTemplates}
-          >
-            <LayoutTemplate className="h-4 w-4" />
-          </GatedButton>
-
-          <GatedButton
-            variant="ghost"
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            disabled={drafting}
-            title={readOnly ? undefined : t("draftWithAI")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
-            onClick={handleDraft}
-          >
-            {drafting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-          </GatedButton>
+            {/* Attach menu — photo / video / document / voice. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={inputsDisabled || busy}
+                title={
+                  readOnly
+                    ? t("readOnlyTitle")
+                    : inputsDisabled
+                      ? undefined
+                      : t("attachMedia")
+                }
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Paperclip className="h-4 w-4" />
+                )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="border-border bg-popover">
+                <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
+                  <ImageIcon className="mr-2 h-4 w-4" />
+                  {t("photo")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
+                  <Video className="mr-2 h-4 w-4" />
+                  {t("video")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
+                  <FileText className="mr-2 h-4 w-4" />
+                  {t("document")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void startRecording()}>
+                  <Mic className="mr-2 h-4 w-4" />
+                  {t("voiceNote")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
-          <textarea
-            ref={textareaRef}
-            value={text}
-            onChange={handleChange}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              readOnly
-                ? t("readOnlyPlaceholder")
-                : sessionExpired
-                  ? t("sessionExpiredPlaceholder")
-                  : t("typeMessagePlaceholder")
-            }
-            disabled={sessionExpired || readOnly}
-            rows={1}
-            // Textarea keeps its own inline title — the GatedButton
-            // wrapping pattern doesn't apply to non-button inputs.
-            // The placeholder text also surfaces the read-only state.
-            title={readOnly ? t("readOnlyTitle") : undefined}
-            className={cn(
-              "order-1 min-w-0 flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-base text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50 sm:order-2 md:text-sm",
-              (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
-            )}
-          />
-
-          <GatedButton
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            disabled={!text.trim() || sessionExpired || sending}
-            onClick={handleSend}
-            className="order-1 h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40 sm:order-3"
-          >
-            <Send className="h-4 w-4" />
-          </GatedButton>
+          {/* Right-hand thumb-zone primary action: Send when text exists, Voice Mic when empty (just like WhatsApp mobile). */}
+          {text.trim() ? (
+            <GatedButton
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              disabled={sessionExpired || sending}
+              onClick={handleSend}
+              aria-label={t("send")}
+              className="h-11 w-11 shrink-0 rounded-full bg-primary p-0 text-primary-foreground shadow-lg shadow-primary/25 transition-all duration-150 hover:bg-primary/90 active:scale-95 disabled:opacity-40 sm:h-10 sm:w-10"
+            >
+              <Send className="h-4 w-4" />
+            </GatedButton>
+          ) : (
+            <GatedButton
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              disabled={inputsDisabled || busy}
+              onClick={() => void startRecording()}
+              aria-label={t("voiceNote")}
+              title={t("voiceNote")}
+              className="h-11 w-11 shrink-0 rounded-full bg-primary/90 p-0 text-primary-foreground shadow-md transition-all duration-150 hover:bg-primary active:scale-95 disabled:opacity-40 sm:h-10 sm:w-10"
+            >
+              <Mic className="h-4 w-4" />
+            </GatedButton>
+          )}
         </div>
       )}
 
-      {/* WhatsApp Rich-Text Formatting Bar + Hint */}
+      {/* WhatsApp Rich-Text Formatting & Quick-Action Strip */}
       {!draft && !recording && (
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 pl-1 sm:pl-[5.5rem]">
-          <div className="flex items-center gap-1">
+        <div className="mt-1.5 flex items-center justify-between gap-2 overflow-x-auto px-1">
+          <div className="flex shrink-0 items-center gap-1">
             {[
               { label: "B", title: "Bold (*text*)", prefix: "*", suffix: "*", cls: "font-bold" },
               { label: "I", title: "Italic (_text_)", prefix: "_", suffix: "_", cls: "italic" },
@@ -853,15 +873,24 @@ export function MessageComposer({
                   });
                 }}
                 className={cn(
-                  "inline-flex h-5 min-w-5 items-center justify-center rounded border border-border/60 bg-muted/50 px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40",
+                  "inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-border/60 bg-muted/50 px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40",
                   fmt.cls,
                 )}
               >
                 {fmt.label}
               </button>
             ))}
+            <button
+              type="button"
+              disabled={inputsDisabled}
+              onClick={() => setQuickReplyOpen(true)}
+              className="ml-1 inline-flex h-6 items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-2 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+            >
+              <Zap className="h-3 w-3 text-amber-400" />
+              {t("quickReplies")}
+            </button>
           </div>
-          <p className="text-[10px] text-muted-foreground">
+          <p className="hidden shrink-0 text-[10px] text-muted-foreground sm:block">
             {t("draftHint")}
           </p>
         </div>

@@ -28,6 +28,8 @@ import {
   PanelRightOpen,
   PanelRightClose,
   Megaphone,
+  Search,
+  X,
 } from "lucide-react";
 import { canSendMessages } from "@/lib/auth/roles";
 import { WhatsAppCallBanner, WhatsAppCallButton } from "./whatsapp-call-controls";
@@ -263,6 +265,22 @@ export function MessageThread({
     }, 700);
   }, [isRefreshing, onRefresh]);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [threadSearch, setThreadSearch] = useState("");
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+
+  const handleThreadScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distanceFromBottom > 180);
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, []);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
   // thread (issue #373). Paired with the conversation it belongs to and read
@@ -999,7 +1017,11 @@ export function MessageThread({
     ? maskPhoneNumber(contact.phone, maskPhones)
     : contactHandle(contact);
   const displayName = contact.name || safeHandle;
-  const messageGroups = groupMessagesByDate(messages);
+  const q = threadSearch.trim().toLowerCase();
+  const filteredMessages = q
+    ? messages.filter((m) => (m.content_text || "").toLowerCase().includes(q))
+    : messages;
+  const messageGroups = groupMessagesByDate(filteredMessages);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
   );
@@ -1018,10 +1040,10 @@ export function MessageThread({
     // clipped and the hover toolbar overlaps the Tags panel. Letting the
     // root shrink lets the bubbles' break-words / max-w caps apply.
     // Issue #257.
-    <div className={cn("flex min-w-0 flex-1 flex-col", DOODLE_BG_CLASSES)}>
-      {/* Header — solid card surface sits on top of the doodle so the
-          name/avatar/dropdowns stay legible. */}
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-3 py-3 sm:px-4">
+    <div className={cn("relative flex min-w-0 flex-1 flex-col", DOODLE_BG_CLASSES)}>
+      {/* Header — glassmorphic card surface sits on top of the doodle so the
+          name/avatar/dropdowns stay legible on mobile, tablet, and desktop. */}
+      <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-card/90 px-3 py-2.5 backdrop-blur-md sm:px-4 sm:py-3">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           {/* Back-to-list button — mobile only (<md). Hidden on md+ where the
               conversation list is always visible next to the thread. */}
@@ -1030,20 +1052,27 @@ export function MessageThread({
               type="button"
               onClick={onBack}
               aria-label={t("backToConversations")}
-              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground md:hidden"
+              className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95 md:hidden"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
-            {displayName.charAt(0).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
-            <p className="truncate text-xs text-muted-foreground">
-              {safeHandle}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => onToggleContactPanel?.()}
+            className="flex min-w-0 items-center gap-2 text-left sm:gap-3 lg:cursor-default"
+            title={onToggleContactPanel ? t("showContact") : undefined}
+          >
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-semibold text-primary">
+              {displayName.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
+              <p className="truncate text-xs text-muted-foreground">
+                {safeHandle}
+              </p>
+            </div>
+          </button>
           {/* Session timer badge — hidden on the narrowest phones so
               the name + back arrow keep their room. */}
           <Badge
@@ -1070,7 +1099,22 @@ export function MessageThread({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((v) => !v);
+              if (searchOpen) setThreadSearch("");
+            }}
+            aria-label="Search in chat"
+            title="Search in chat"
+            className={cn(
+              "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground lg:h-7 lg:w-7",
+              searchOpen ? "text-primary" : "text-muted-foreground",
+            )}
+          >
+            <Search className="h-4 w-4" />
+          </button>
           <WhatsAppCallButton
             conversationId={conversation.id}
             contactId={contact.id}
@@ -1218,6 +1262,36 @@ export function MessageThread({
         </div>
       </div>
 
+      {searchOpen && (
+        <div className="flex items-center gap-2 border-b border-border/70 bg-card/85 px-3 py-2 backdrop-blur-md sm:px-4">
+          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <input
+            type="search"
+            value={threadSearch}
+            onChange={(e) => setThreadSearch(e.target.value)}
+            placeholder="Search messages in this chat..."
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder-muted-foreground outline-none"
+            autoFocus
+          />
+          {threadSearch && (
+            <span className="text-[11px] text-muted-foreground">
+              {filteredMessages.length} found
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen(false);
+              setThreadSearch("");
+            }}
+            aria-label="Close search"
+            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {accountId && (
         <WhatsAppCallBanner
           accountId={accountId}
@@ -1227,7 +1301,11 @@ export function MessageThread({
       )}
 
       {/* Messages Area */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
+      <div
+        ref={scrollRef}
+        onScroll={handleThreadScroll}
+        className="relative flex-1 overflow-y-auto px-3 py-4 sm:px-4"
+      >
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -1313,6 +1391,20 @@ export function MessageThread({
           </div>
         )}
       </div>
+
+      {/* WhatsApp-style Floating Scroll-to-Bottom FAB */}
+      {showScrollBottom && (
+        <div className="pointer-events-none relative">
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="Scroll to latest message"
+            className="pointer-events-auto absolute bottom-3 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-border/80 bg-card/90 text-foreground shadow-lg backdrop-blur-md transition-all duration-150 hover:bg-muted active:scale-95"
+          >
+            <ChevronDown className="h-5 w-5" />
+          </button>
+        </div>
+      )}
 
       {/* AI auto-reply banner — take over an active bot, or resume it
           after a handoff. Renders nothing unless the account has
