@@ -108,8 +108,8 @@ export async function generateBestEnsembleReply(args: {
     }
   }
 
-  // Multi-model parallel race (up to 3 active models to bound latency/tokens)
-  const activeSlice = pool.slice(0, 3)
+  // Multi-model parallel race (up to 5 active models so every added provider contributes)
+  const activeSlice = pool.slice(0, 5)
   const settled = await Promise.allSettled(
     activeSlice.map(async (entry) => {
       const started = performance.now()
@@ -183,8 +183,11 @@ export async function generateBestEnsembleReply(args: {
   try {
     const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
     const judgePrompt = [
-      'You are an AI Quality Judge for a WhatsApp CRM. Pick the SINGLE BEST candidate reply for the customer.',
-      'Score based on: accuracy, helpfulness, natural tone, clarity on WhatsApp, and zero hallucinated numbers.',
+      'You are an AI Quality & Conversion Judge for a WhatsApp CRM. Pick the SINGLE BEST candidate reply to send to the customer.',
+      'Evaluate on:',
+      '1. Accuracy & zero hallucinated prices, dates, or policy claims.',
+      '2. Warm, human, persuasive personality tailored for WhatsApp (short readable paragraphs, crisp *bold* highlights, relevant emojis without spam).',
+      '3. Clear, helpful next step or call-to-action that moves the customer closer to booking/resolution.',
       'Return ONLY valid JSON: {"winner_index": 0, "reason": "short 1-line reason"}',
     ].join('\n')
     const candidateBlock = candidates

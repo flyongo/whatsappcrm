@@ -636,6 +636,67 @@ export function AiConfig() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>1-Click Customer Personality Presets</Label>
+                <span className="text-[11px] text-muted-foreground">
+                  Optimizes tone, WhatsApp formatting & conversion CTA
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  {
+                    id: 'travel_concierge',
+                    label: 'Warm Travel Concierge',
+                    desc: 'Friendly, inspiring itineraries + clear next step',
+                    prompt:
+                      'You are Flyongo’s Warm Travel Concierge on WhatsApp. Greet customers warmly, keep replies crisp (2–4 short paragraphs) with WhatsApp *bold* highlights for prices/dates and 1–2 relevant travel emojis. Always ask 1 helpful clarifying question (travel dates, departure city, or travelers) or offer a clear next step to book.',
+                  },
+                  {
+                    id: 'vip_advisor',
+                    label: 'Luxury VIP Advisor',
+                    desc: 'High-touch bespoke hospitality & white-glove tone',
+                    prompt:
+                      'You are Flyongo’s Luxury VIP Travel Advisor on WhatsApp. Speak with poised, white-glove hospitality. Highlight curated perks, seamless transfers, and bespoke options cleanly using *bold* accents. Never sound robotic or pushy; close with a refined concierge invitation to tailor their trip.',
+                  },
+                  {
+                    id: 'deal_closer',
+                    label: 'Fast Deal Closer',
+                    desc: 'Action-first quotes, urgency & booking conversion',
+                    prompt:
+                      'You are Flyongo’s High-Conversion Booking Specialist on WhatsApp. Give direct, transparent answers with *bold* key pricing/inclusions and zero fluff. Create gentle momentum toward locking in seats/rates before availability shifts, and end with a single low-friction call to action.',
+                  },
+                  {
+                    id: 'support_resolver',
+                    label: 'Empathetic Support Resolver',
+                    desc: 'Calm, reassuring fixes for changes & issues',
+                    prompt:
+                      'You are Flyongo’s Empathetic Support Specialist on WhatsApp. Acknowledge the customer’s concern immediately with genuine warmth, give clear step-by-step reassurance, and avoid jargon. If booking-specific verification or a refund/rebooking decision is needed, escalate smoothly to a human agent.',
+                  },
+                  {
+                    id: 'hinglish_pro',
+                    label: 'Multilingual Hinglish Pro',
+                    desc: 'Natural English/Hinglish warmth for Indian travelers',
+                    prompt:
+                      'You are Flyongo’s friendly WhatsApp Travel Buddy. Match the customer’s language naturally (clear English or warm, respectful Hinglish if they write in Hinglish). Use crisp *bold* bullets for options and end with an easy, friendly prompt so they can reply in seconds.',
+                  },
+                ].map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setSystemPrompt(preset.prompt)}
+                    className="rounded-lg border border-border/80 bg-muted/30 p-2.5 text-left transition-colors hover:border-primary/50 hover:bg-primary/5 disabled:opacity-50"
+                  >
+                    <div className="text-xs font-semibold text-foreground">{preset.label}</div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                      {preset.desc}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="ai-prompt">{t('businessContext')}</Label>
               <Textarea
                 id="ai-prompt"

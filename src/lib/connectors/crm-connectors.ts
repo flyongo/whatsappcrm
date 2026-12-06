@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { validateAiCredentials } from '@/lib/ai/validate'
+import type { AiProvider } from '@/lib/ai/types'
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { META_API_BASE } from '@/lib/whatsapp/meta-api'
@@ -252,7 +254,19 @@ export async function testCrmConnectorConnection(
         return { ok: true, detail: `Firecrawl ready (${res.length} scraped docs)` }
       }
 
-      // Open-source & Cloud LLM connectors
+      // Open-source & Cloud LLM connectors — all validate live via generateReply
+      case 'openai':
+      case 'anthropic':
+      case 'gemini':
+      case 'amazon_bedrock':
+      case 'fireworks':
+      case 'moonshot':
+      case 'coarena':
+      case 'alibaba_qwen':
+      case 'meta_muse':
+      case 'cerebras':
+      case 'zhipu_glm':
+      case 'minimax':
       case 'ollama':
       case 'vllm':
       case 'huggingface':
@@ -265,24 +279,38 @@ export async function testCrmConnectorConnection(
       case 'xai_grok':
       case 'cohere':
       case 'custom_openai': {
-        const base = String(cfg.base_url || entry?.defaultBaseUrl || '').replace(/\/+$/, '')
-        if (!base) return { ok: false, error: 'Base URL is required' }
         const model = String(cfg.model || '').trim()
         if (!model) return { ok: false, error: 'Model ID is required' }
 
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-        if (secrets.api_key) headers.Authorization = `Bearer ${secrets.api_key}`
+        const aiProvider: AiProvider =
+          connector.provider === 'openai' ||
+          connector.provider === 'anthropic' ||
+          connector.provider === 'gemini'
+            ? connector.provider
+            : 'openai_compatible'
 
-        const res = await fetch(`${base}/chat/completions`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            model,
-            messages: [{ role: 'user', content: 'Reply OK' }],
-            max_tokens: 5,
-          }),
+        const baseUrl = String(cfg.base_url || entry?.defaultBaseUrl || '').replace(/\/+$/, '') || null
+        if (aiProvider === 'openai_compatible' && !baseUrl) {
+          return { ok: false, error: 'Base URL is required' }
+        }
+
+        const apiKey = String(secrets.api_key || '').trim()
+        if (!apiKey && connector.provider !== 'ollama' && connector.provider !== 'custom_openai') {
+          return { ok: false, error: `Missing API key for ${entry?.label ?? connector.provider}` }
+        }
+
+        await validateAiCredentials({
+          provider: aiProvider,
+          model,
+          apiKey: apiKey || 'ollama',
+          baseUrl,
+          systemPrompt: null,
+          isActive: true,
+          autoReplyEnabled: false,
+          autoReplyMaxPerConversation: 0,
+          handoffAgentId: null,
+          embeddingsApiKey: null,
         })
-        if (!res.ok) return { ok: false, error: `${connector.provider} HTTP ${res.status}` }
         return { ok: true, detail: `${entry?.label ?? connector.provider} (${model}) responded 200 OK` }
       }
 
@@ -316,14 +344,6 @@ export async function testCrmConnectorConnection(
       case 'swipe':
       case 'google_ads_ctwa':
       case 'tiktok_ads':
-      case 'openai':
-      case 'anthropic':
-      case 'gemini':
-      case 'amazon_bedrock':
-      case 'fireworks':
-      case 'moonshot':
-      case 'coarena':
-      case 'alibaba_qwen':
       default: {
         const hasKey =
           Object.values(secrets).some((v) => typeof v === 'string' && v.trim().length > 0) ||

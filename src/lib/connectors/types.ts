@@ -78,6 +78,10 @@ export type CrmConnectorProvider =
   | 'moonshot'
   | 'coarena'
   | 'alibaba_qwen'
+  | 'meta_muse'
+  | 'cerebras'
+  | 'zhipu_glm'
+  | 'minimax'
   | 'custom_openai'
 
 export interface ConnectorCatalogEntry {
@@ -617,6 +621,53 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
       { key: 'model', label: 'Model ID', placeholder: 'qwen3-max', required: true },
     ],
     secretFields: [{ key: 'api_key', label: 'DashScope API Key', placeholder: 'sk-...', required: true }],
+  },
+  {
+    provider: 'meta_muse',
+    category: 'llm_fallback',
+    label: 'Meta AI — Muse (Spark / Wonder)',
+    defaultBaseUrl: 'https://api.meta.ai/v1',
+    description: 'Meta Superintelligence Labs Muse Spark 1.3 & Wonder 1.0 frontier multimodal models.',
+    configFields: [
+      { key: 'base_url', label: 'Base URL', placeholder: 'https://api.meta.ai/v1', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'muse-spark-1.3', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Meta AI API Key', placeholder: 'meta_...', required: true }],
+  },
+  {
+    provider: 'cerebras',
+    category: 'llm_fallback',
+    label: 'Cerebras Inference (2000+ tok/s)',
+    defaultBaseUrl: 'https://api.cerebras.ai/v1',
+    description: 'Instant Wafer-Scale inference for Llama 4 Scout, Llama 3.3 & Qwen 3.',
+    configFields: [
+      { key: 'model', label: 'Model ID', placeholder: 'llama-4-scout-17b-16e-instruct', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Cerebras API Key', placeholder: 'csk-...', required: true }],
+  },
+  {
+    provider: 'zhipu_glm',
+    category: 'llm_fallback',
+    label: 'Zhipu AI (GLM-5 / Z.ai)',
+    defaultBaseUrl: 'https://api.z.ai/api/paas/v4',
+    description: 'Z.ai / Zhipu GLM-5.4, GLM-5.3 Flash & GLM-5 agentic reasoning models.',
+    configFields: [
+      { key: 'base_url', label: 'Base URL', placeholder: 'https://api.z.ai/api/paas/v4', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'glm-5.4', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'Z.ai API Key', placeholder: 'zai_...', required: true }],
+  },
+  {
+    provider: 'minimax',
+    category: 'llm_fallback',
+    label: 'MiniMax (M4 / M3.1)',
+    defaultBaseUrl: 'https://api.minimax.io/v1',
+    description: 'MiniMax-M4 & M3.1 Flash multilingual conversational & coding models.',
+    configFields: [
+      { key: 'base_url', label: 'Base URL', placeholder: 'https://api.minimax.io/v1', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'MiniMax-M4', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'MiniMax API Key', placeholder: 'eyJ...', required: true }],
   },
   {
     provider: 'custom_openai',
