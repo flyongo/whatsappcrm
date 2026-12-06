@@ -30,6 +30,8 @@ interface DispatchArgs {
   /** When true (missed-reply catch-up), skip newer-inbound and automation
    *  stand-down checks so an unanswered customer message always gets a reply. */
   forceCatchup?: boolean
+  /** Optional callback to capture the exact skip/error reason for diagnostics. */
+  onDiagnostic?: (reason: string) => void
 }
 
 /**
@@ -61,6 +63,7 @@ export async function dispatchInboundToAiReply(
     configOwnerUserId,
     inboundMessageId,
     forceCatchup = false,
+    onDiagnostic,
   } = args
 
   try {
@@ -68,6 +71,7 @@ export async function dispatchInboundToAiReply(
 
     const config = await loadAiConfig(db, accountId)
     if (!config || !config.autoReplyEnabled) {
+      onDiagnostic?.('AI Concierge is disabled or missing API key in Settings -> AI Agent')
       console.warn('[ai auto-reply] skipped: config missing or autoReplyEnabled=false', { accountId })
       return false
     }
@@ -252,6 +256,8 @@ export async function dispatchInboundToAiReply(
     })
     return true
   } catch (err) {
+    const msg = err instanceof Error ? err.message : 'AI provider error'
+    onDiagnostic?.(msg)
     console.error('[ai auto-reply] dispatch failed:', err)
     return false
   }

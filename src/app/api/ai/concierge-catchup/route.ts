@@ -53,6 +53,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ recovered: false, reason: 'Latest message is already answered' })
       }
 
+      let diagnosticReason = ''
       const replied = await dispatchInboundToAiReply({
         accountId,
         conversationId: conv.id,
@@ -60,13 +61,20 @@ export async function POST(request: Request) {
         configOwnerUserId,
         inboundMessageId: latestMsg.message_id ?? undefined,
         forceCatchup: true,
+        onDiagnostic: (r) => {
+          diagnosticReason = r
+        },
       })
 
       if (replied) {
         await db.from('conversations').update({ last_replied_by: 'ai' }).eq('id', conv.id)
       }
 
-      return NextResponse.json({ recovered: replied, conversationId: conv.id })
+      return NextResponse.json({
+        recovered: replied,
+        conversationId: conv.id,
+        ...(diagnosticReason ? { reason: diagnosticReason } : {}),
+      })
     }
 
     // Account-wide sweep of recent unassigned, active Concierge threads (up to 10)

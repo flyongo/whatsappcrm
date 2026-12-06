@@ -75,7 +75,12 @@ export function extractRouteFromText(text: string): string | null {
   if (!match?.[1] || !match?.[2]) return null
   const from = match[1].trim()
   const to = match[2].trim()
-  const ignore = new Set(['how', 'what', 'when', 'want', 'need', 'check', 'push', 'take', 'find', 'book'])
+  const ignore = new Set([
+    'how', 'what', 'when', 'want', 'need', 'check', 'push', 'take', 'find', 'book',
+    'free', 'share', 'happy', 'assist', 'feel', 'going', 'able', 'ready', 'try',
+    'used', 'back', 'here', 'reply', 'send', 'chat', 'talk', 'speak', 'know',
+    'make', 'look', 'give', 'tell', 'come', 'wait', 'love', 'like', 'good', 'best',
+  ])
   if (ignore.has(from.toLowerCase()) || ignore.has(to.toLowerCase())) return null
   return `${from} -> ${to}`
 }

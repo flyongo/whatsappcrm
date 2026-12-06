@@ -214,12 +214,14 @@ export async function gatherConciergeIntelligence(args: {
           : null
       const chatRoute = [...messages]
         .reverse()
+        .filter((m) => m.role === 'user')
         .map((m) => extractRouteFromText(m.content))
         .find((r): r is string => Boolean(r))
-      const regularRoute =
-        typeof qual.regular_route === 'string' && qual.regular_route
-          ? qual.regular_route
-          : chatRoute || bookingRoute
+      const rawRegularRoute =
+        typeof qual.regular_route === 'string' && qual.regular_route ? qual.regular_route : null
+      const cleanStoredRoute =
+        rawRegularRoute && rawRegularRoute !== 'free -> share' ? rawRegularRoute : null
+      const regularRoute = chatRoute || cleanStoredRoute || bookingRoute
 
       if (chatRoute && qual.regular_route !== chatRoute) {
         await db
@@ -267,6 +269,7 @@ export async function gatherConciergeIntelligence(args: {
     const chatName = extractNameFromMessages(messages)
     const chatRoute = [...messages]
       .reverse()
+      .filter((m) => m.role === 'user')
       .map((m) => extractRouteFromText(m.content))
       .find((r): r is string => Boolean(r))
     if (chatName || chatRoute) {
