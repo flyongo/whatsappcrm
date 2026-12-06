@@ -90,7 +90,6 @@
 
 /* ---- MODE: neutral surfaces ---- */
 
-:root,
 html[data-mode="dark"] {
   --background: #151126;
   --foreground: #fbf8f3;
@@ -124,20 +123,21 @@ html[data-mode="dark"] {
   --status-critical: #e05252;
 }
 
+:root,
 html[data-mode="light"] {
   --background: #fcfaf6;
-  --foreground: #151126;
+  --foreground: #181424;
   --card: #ffffff;
   --card-2: #fbf3e5;
-  --card-foreground: #151126;
+  --card-foreground: #181424;
   --popover: #ffffff;
-  --popover-foreground: #151126;
+  --popover-foreground: #181424;
   --secondary: #f6efe3;
   --secondary-foreground: #1e1836;
-  --muted: #f6efe3;
+  --muted: #f5ede0;
   --muted-foreground: #5e567a;
   --accent: #f3e9d8;
-  --accent-foreground: #151126;
+  --accent-foreground: #181424;
   --destructive: oklch(0.577 0.245 27.325);
   --border: #e6dac6;
   --input: #e6dac6;
@@ -147,9 +147,9 @@ html[data-mode="light"] {
   --chart-5: #ded4ff;
   --radius: 0.625rem;
   --sidebar: #fbf3e5;
-  --sidebar-foreground: #151126;
+  --sidebar-foreground: #181424;
   --sidebar-accent: #f1e4cf;
-  --sidebar-accent-foreground: #151126;
+  --sidebar-accent-foreground: #181424;
   --sidebar-border: #e5d7c1;
   --status-good: #0b7f0b;
   --status-warning: #946100;
@@ -174,7 +174,8 @@ html[data-theme="flyongo"] {
   --sidebar-ring: #ff6045;
 }
 
-html[data-mode="light"][data-theme="flyongo"] {
+html[data-mode="light"][data-theme="flyongo"],
+:root {
   --primary: #290dad;
   --primary-foreground: #fbf3e5;
   --primary-hover: #210991;
@@ -303,18 +304,62 @@ html[data-theme="rose"] {
   animation: fo-fade-up 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.fo-logo-light {
+@keyframes wa-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-bubble-in {
+  animation: wa-bubble-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes wa-wave {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-wa-wave {
+  animation: wa-wave 900ms ease-in-out infinite;
+}
+
+.no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-in,
+  .animate-bubble-in,
+  .animate-wa-wave {
+    animation: none !important;
+  }
+}
+
+.fo-logo-light {
+  display: block;
 }
 
 .fo-logo-dark {
-  display: block;
-}
-
-html[data-mode="light"] .fo-logo-light {
-  display: block;
-}
-
-html[data-mode="light"] .fo-logo-dark {
   display: none;
+}
+
+html[data-mode="dark"] .fo-logo-light {
+  display: none;
+}
+
+html[data-mode="dark"] .fo-logo-dark {
+  display: block;
 }

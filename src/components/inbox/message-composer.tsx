@@ -22,6 +22,7 @@ import {
   Plus,
   MessageSquareDashed,
   Zap,
+  Camera,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -55,6 +56,7 @@ import {
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
+import { TravelEmojiPicker } from "./travel-emoji-picker";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -175,6 +177,7 @@ export function MessageComposer({
   const [draft, setDraft] = useState<MediaDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
   // Mirror of `draft` for the unmount cleanup, which can't read render
@@ -270,6 +273,25 @@ export function MessageComposer({
       adjustHeight();
     },
     [adjustHeight]
+  );
+
+  const insertEmoji = useCallback(
+    (emoji: string) => {
+      const el = textareaRef.current;
+      const start = el?.selectionStart ?? text.length;
+      const end = el?.selectionEnd ?? text.length;
+      const next = text.slice(0, start) + emoji + text.slice(end);
+      setText(next);
+      requestAnimationFrame(() => {
+        adjustHeight();
+        if (el) {
+          el.focus();
+          const pos = start + emoji.length;
+          el.setSelectionRange(pos, pos);
+        }
+      });
+    },
+    [text, adjustHeight],
   );
 
   // Ask the AI assistant for a suggested reply and drop it into the
@@ -595,6 +617,17 @@ export function MessageComposer({
         }}
       />
       <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          handlePicked("image", e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      <input
         ref={videoInputRef}
         type="file"
         accept={PICKER_ACCEPT.video}
@@ -627,22 +660,31 @@ export function MessageComposer({
         />
       ) : recording ? (
         // Recording bar — replaces the composer while the mic is live.
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-muted px-4 py-2.5">
+        <div className="flex items-center gap-3 rounded-3xl border border-red-500/30 bg-muted/90 px-4 py-2.5 shadow-sm backdrop-blur-md">
           <span className="flex h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" />
-          <span className="flex-1 text-sm text-foreground">
+          <div className="flex h-5 items-center gap-0.5" aria-hidden="true">
+            {[0, 120, 240, 360, 180, 60].map((delay, i) => (
+              <span
+                key={i}
+                className="w-1 rounded-full bg-primary animate-wa-wave"
+                style={{ height: "100%", animationDelay: `${delay}ms` }}
+              />
+            ))}
+          </div>
+          <span className="flex-1 text-sm font-medium text-foreground">
             {t("recording", { current: formatDuration(recordSeconds), max: formatDuration(MAX_RECORDING_SECONDS) })}
           </span>
           <button
             type="button"
             onClick={cancelRecording}
-            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-card hover:text-foreground"
+            className="rounded-full px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
           >
             {t("cancel")}
           </button>
           <Button
             size="sm"
             onClick={stopRecording}
-            className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90"
+            className="h-10 w-10 shrink-0 rounded-full bg-primary p-0 shadow-md hover:bg-primary/90 active:scale-95"
             title={t("stopAndAttach")}
           >
             <Square className="h-4 w-4" />
@@ -650,9 +692,10 @@ export function MessageComposer({
         </div>
       ) : (
         <div className="flex items-end gap-2">
-          {/* WhatsApp-style unified pill container — keeps input + inline tools
-              together while anchoring Send / Voice Mic firmly on the right hand. */}
-          <div className="flex min-w-0 flex-1 items-end gap-1 rounded-3xl border border-border/80 bg-muted/80 px-2 py-1.5 shadow-inner transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15">
+          {/* WhatsApp-style unified pill container — keeps emoji, input & inline
+              tools together while anchoring Send / Voice Mic firmly on the right hand. */}
+          <div className="flex min-w-0 flex-1 items-end gap-0.5 rounded-3xl border border-border/80 bg-muted/85 px-2 py-1.5 shadow-inner transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15">
+            <TravelEmojiPicker disabled={inputsDisabled} onPick={insertEmoji} />
             {/* + menu — interactive messages, quick replies, AI rephrase & translate */}
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -737,7 +780,7 @@ export function MessageComposer({
               )}
             />
 
-            {/* Inline right-of-input tools (AI Draft, Templates, Attach) */}
+            {/* Inline right-of-input tools (AI Draft, Templates, Attach, Camera) */}
             <GatedButton
               variant="ghost"
               size="sm"
@@ -765,6 +808,20 @@ export function MessageComposer({
               onClick={onOpenTemplates}
             >
               <LayoutTemplate className="h-4 w-4" />
+            </GatedButton>
+
+            <GatedButton
+              variant="ghost"
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              disabled={inputsDisabled || busy}
+              title={readOnly ? undefined : "Take Photo (Camera)"}
+              aria-label="Take Photo (Camera)"
+              className="h-9 w-9 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-background/60 hover:text-foreground"
+              onClick={() => cameraInputRef.current?.click()}
+            >
+              <Camera className="h-4 w-4" />
             </GatedButton>
 
             {/* Attach menu — photo / video / document / voice. */}
@@ -839,7 +896,7 @@ export function MessageComposer({
 
       {/* WhatsApp Rich-Text Formatting & Quick-Action Strip */}
       {!draft && !recording && (
-        <div className="mt-1.5 flex items-center justify-between gap-2 overflow-x-auto px-1">
+        <div className="no-scrollbar mt-1.5 flex items-center justify-between gap-2 overflow-x-auto px-1">
           <div className="flex shrink-0 items-center gap-1">
             {[
               { label: "B", title: "Bold (*text*)", prefix: "*", suffix: "*", cls: "font-bold" },
