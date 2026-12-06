@@ -49,6 +49,11 @@ export function AiThreadBanner({
   const [autoReplyOn, setAutoReplyOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
+  const [autoIntervalMin, setAutoIntervalMin] = useState<number>(() => {
+    if (typeof window === "undefined") return 2;
+    const saved = Number(window.localStorage.getItem("flyongo_concierge_auto_min"));
+    return [2, 3, 5, 7, 10].includes(saved) ? saved : 2;
+  });
   const [takeoverStep, setTakeoverStep] = useState<0 | 1 | 2 | 3>(0);
   const autoCheckedRef = useRef<Set<string>>(new Set());
   // Optimistic local mirror of the pause flag so the banner flips
@@ -90,10 +95,15 @@ export function AiThreadBanner({
 
   useEffect(() => {
     if (!autoReplyOn || paused || assignedAgentId) return;
-    if (autoCheckedRef.current.has(conversationId)) return;
-    autoCheckedRef.current.add(conversationId);
-    void runCatchup(true);
-  }, [assignedAgentId, autoReplyOn, conversationId, paused, runCatchup]);
+    if (!autoCheckedRef.current.has(conversationId)) {
+      autoCheckedRef.current.add(conversationId);
+      void runCatchup(true);
+    }
+    const timer = window.setInterval(() => {
+      void runCatchup(true);
+    }, autoIntervalMin * 60_000);
+    return () => window.clearInterval(timer);
+  }, [assignedAgentId, autoIntervalMin, autoReplyOn, conversationId, paused, runCatchup]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -214,7 +224,29 @@ export function AiThreadBanner({
           {t("activeText")}
         </span>
       </div>
-      <div className="flex flex-shrink-0 items-center gap-1.5">
+      <div className="flex flex-shrink-0 flex-wrap items-center gap-1.5">
+        <label className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground">
+          <span>Auto</span>
+          <select
+            aria-label="Auto reply missed interval"
+            className="bg-transparent font-semibold text-foreground outline-none"
+            value={autoIntervalMin}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              setAutoIntervalMin(next);
+              if (typeof window !== "undefined") {
+                window.localStorage.setItem("flyongo_concierge_auto_min", String(next));
+              }
+              toast.success(`Auto missed-reply check set to every ${next} min`);
+            }}
+          >
+            {[2, 3, 5, 7, 10].map((m) => (
+              <option key={m} value={m}>
+                {m}m
+              </option>
+            ))}
+          </select>
+        </label>
         <BannerButton onClick={() => void runCatchup(false)} busy={catchingUp} icon={RefreshCw}>
           {catchingUp ? "Checking…" : "Reply Missed"}
         </BannerButton>

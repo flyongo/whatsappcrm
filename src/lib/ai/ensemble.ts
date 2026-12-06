@@ -108,40 +108,61 @@ export async function generateBestEnsembleReply(args: {
     }
   }
 
-  // Multi-model parallel race (up to 3 fastest active models, bounded by 8s timeout so WhatsApp replies stay snappy)
-  const raceStart = performance.now()
+  // Smart fast-grace parallel race:
+  // As soon as the FIRST active model responds, wait at most 1,000ms for faster siblings
+  // then immediately pick the best reply (hard ceiling 8s). Zero extra sequential Judge latency!
   const activeSlice = pool.slice(0, 3)
-  const settled = await Promise.allSettled(
-    activeSlice.map(async (entry) => {
-      const started = performance.now()
-      const res = await Promise.race([
-        generateReply({
-          config: entry.config,
-          systemPrompt,
-          messages,
-        }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`${entry.label} timed out (>8s)`)), 8_000),
-        ),
-      ])
-      return {
-        entry,
-        res,
-        latencyMs: Math.round(performance.now() - started),
-      }
-    }),
-  )
+  type RaceHit = { entry: AiPoolEntry; res: GenerateResult; latencyMs: number }
+  const successes: RaceHit[] = []
+  let firstErr: unknown = null
 
-  const successes = settled
-    .filter(
-      (r): r is PromiseFulfilledResult<{ entry: AiPoolEntry; res: GenerateResult; latencyMs: number }> =>
-        r.status === 'fulfilled',
-    )
-    .map((r) => r.value)
+  await new Promise<void>((resolve) => {
+    let remaining = activeSlice.length
+    let settledDone = false
+    let graceTimer: ReturnType<typeof setTimeout> | null = null
+
+    const finish = () => {
+      if (settledDone) return
+      settledDone = true
+      if (graceTimer) clearTimeout(graceTimer)
+      clearTimeout(hardTimer)
+      resolve()
+    }
+
+    const hardTimer = setTimeout(finish, 8_000)
+
+    activeSlice.forEach((entry) => {
+      const started = performance.now()
+      void generateReply({
+        config: entry.config,
+        systemPrompt,
+        messages,
+      })
+        .then((res) => {
+          if (settledDone) return
+          if (res.text.trim() || res.handoff) {
+            successes.push({
+              entry,
+              res,
+              latencyMs: Math.round(performance.now() - started),
+            })
+            if (!graceTimer && remaining > 1) {
+              graceTimer = setTimeout(finish, 1_000)
+            }
+          }
+        })
+        .catch((err) => {
+          if (!firstErr) firstErr = err
+        })
+        .finally(() => {
+          remaining -= 1
+          if (remaining <= 0) finish()
+        })
+    })
+  })
 
   if (successes.length === 0) {
-    const firstErr = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
-    throw firstErr?.reason ?? new Error('All active AI models failed to respond')
+    throw firstErr instanceof Error ? firstErr : new Error('All active AI models failed to respond')
   }
 
   const candidates: EnsembleCandidate[] = successes.map((s) => ({
@@ -182,65 +203,16 @@ export async function generateBestEnsembleReply(args: {
     }
   }
 
-  // Ask judge (first active model) ONLY if we still have fast latency budget (<4.5s elapsed),
-  // otherwise pick highest heuristic score immediately so customer gets a fast reply.
+  // Pick highest heuristic quality score immediately (zero extra sequential Judge LLM call)
   let chosenIdx = 0
-  let reason = 'Fast heuristic quality winner'
-
-  const selectHeuristicBest = () => {
-    let bestScore = -1
-    candidates.forEach((c, idx) => {
-      if (c.score > bestScore) {
-        bestScore = c.score
-        chosenIdx = idx
-      }
-    })
-  }
-  selectHeuristicBest()
-
-  if (performance.now() - raceStart < 3_000) {
-    try {
-      const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
-      const judgePrompt = [
-        'You are an AI Quality & Conversion Judge for a WhatsApp CRM. Pick the SINGLE BEST candidate reply to send to the customer.',
-        'Evaluate on:',
-        '1. Accuracy & zero hallucinated prices, dates, or policy claims.',
-        '2. Warm, human, persuasive personality tailored for WhatsApp (short readable paragraphs, crisp *bold* highlights, relevant emojis without spam).',
-        '3. Clear, helpful next step or call-to-action that moves the customer closer to booking/resolution.',
-        'Return ONLY valid JSON: {"winner_index": 0, "reason": "short 1-line reason"}',
-      ].join('\n')
-      const candidateBlock = candidates
-        .map((c, idx) => `[Candidate ${idx} — ${c.label} (${c.model})]:\n${c.text || '(HANDOFF)'}`)
-        .join('\n\n')
-      const judgeRes = await Promise.race([
-        generateReply({
-          config: successes[0].entry.config,
-          systemPrompt: judgePrompt,
-          messages: [
-            {
-              role: 'user',
-              content: `Customer message:\n${lastUserMsg}\n\n${candidateBlock}`,
-            },
-          ],
-        }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Judge timeout (>3.5s)')), 3_500),
-        ),
-      ])
-      const cleaned = judgeRes.text.replace(/```json|```/gi, '').trim()
-      const parsed = JSON.parse(cleaned) as { winner_index?: number; reason?: string }
-      if (
-        typeof parsed.winner_index === 'number' &&
-        parsed.winner_index >= 0 &&
-        parsed.winner_index < candidates.length
-      ) {
-        chosenIdx = parsed.winner_index
-        if (parsed.reason) reason = parsed.reason
-      }
-    } catch {
-      selectHeuristicBest()
+  let bestScore = -1
+  candidates.forEach((c, idx) => {
+    if (c.score > bestScore) {
+      bestScore = c.score
+      chosenIdx = idx
     }
-  }
+  })
+  const reason = `Fast parallel winner (${candidates[chosenIdx]?.latencyMs ?? 0}ms)`
 
   const winning = successes[chosenIdx]
   return {

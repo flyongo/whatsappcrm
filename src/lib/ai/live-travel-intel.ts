@@ -300,7 +300,10 @@ export async function gatherConciergeIntelligence(args: {
   if (needsWeatherOrConditions && place) {
     const [wxInfo, ddgSnippets] = await Promise.all([
       fetchLiveWeatherContext(place),
-      searchDuckDuckGo(`${place} weather news today travel road condition`).catch(() => []),
+      Promise.race([
+        searchDuckDuckGo(`${place} weather news today travel road condition`).catch(() => []),
+        new Promise<never[]>((resolve) => setTimeout(() => resolve([]), 2_000)),
+      ]),
     ])
     if (wxInfo) contextBlocks.push(wxInfo)
     if (ddgSnippets.length > 0) {
