@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Sparkles, Hand, Undo2, Loader2 } from "lucide-react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Sparkles, Hand, Undo2, Loader2, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -48,7 +48,9 @@ export function AiThreadBanner({
   const { accountId } = useAuth();
   const [autoReplyOn, setAutoReplyOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [catchingUp, setCatchingUp] = useState(false);
   const [takeoverStep, setTakeoverStep] = useState<0 | 1 | 2 | 3>(0);
+  const autoCheckedRef = useRef<Set<string>>(new Set());
   // Optimistic local mirror of the pause flag so the banner flips
   // instantly on click; re-seeds whenever the thread (or its server
   // state via realtime) changes.
@@ -57,6 +59,38 @@ export function AiThreadBanner({
     setPaused(disabled);
     setTakeoverStep(0);
   }, [conversationId, disabled]);
+
+  const runCatchup = useCallback(
+    async (silent = false) => {
+      if (catchingUp) return;
+      setCatchingUp(true);
+      try {
+        const res = await fetch("/api/ai/concierge-catchup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversationId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.recovered) {
+          toast.success("Flyongo's Travel Concierge caught up & sent the missed reply!");
+        } else if (!silent) {
+          toast.info(data.reason || "No missed customer messages found on this thread.");
+        }
+      } catch {
+        if (!silent) toast.error(t("networkError"));
+      } finally {
+        setCatchingUp(false);
+      }
+    },
+    [catchingUp, conversationId, t],
+  );
+
+  useEffect(() => {
+    if (!autoReplyOn || paused || assignedAgentId) return;
+    if (autoCheckedRef.current.has(conversationId)) return;
+    autoCheckedRef.current.add(conversationId);
+    void runCatchup(true);
+  }, [assignedAgentId, autoReplyOn, conversationId, paused, runCatchup]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -177,9 +211,14 @@ export function AiThreadBanner({
           {t("activeText")}
         </span>
       </div>
-      <BannerButton onClick={() => setTakeoverStep(1)} busy={busy} icon={Hand}>
-        {t("takeOver")}
-      </BannerButton>
+      <div className="flex flex-shrink-0 items-center gap-1.5">
+        <BannerButton onClick={() => void runCatchup(false)} busy={catchingUp} icon={RefreshCw}>
+          {catchingUp ? "Checking…" : "Reply Missed"}
+        </BannerButton>
+        <BannerButton onClick={() => setTakeoverStep(1)} busy={busy} icon={Hand}>
+          {t("takeOver")}
+        </BannerButton>
+      </div>
     </Banner>
   );
 }

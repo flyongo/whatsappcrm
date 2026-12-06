@@ -27,6 +27,9 @@ interface DispatchArgs {
    *  a typing indicator (which also marks it read) is shown while the
    *  reply is generated. Optional so older callers keep working. */
   inboundMessageId?: string
+  /** When true (missed-reply catch-up), skip newer-inbound and automation
+   *  stand-down checks so an unanswered customer message always gets a reply. */
+  forceCatchup?: boolean
 }
 
 /**
@@ -57,6 +60,7 @@ export async function dispatchInboundToAiReply(
     contactId,
     configOwnerUserId,
     inboundMessageId,
+    forceCatchup = false,
   } = args
 
   try {
@@ -75,27 +79,23 @@ export async function dispatchInboundToAiReply(
       .maybeSingle()
     const chatSettings = normalizeChatSettings(acctSettings?.chat_settings)
 
-    // Deterministic, user-configured responders win over the LLM — the
-    // caller already excludes messages a Flow consumed. Message-level
-    // automations (`new_message_received` / `keyword_match`) are
-    // dispatched independently for this same inbound and may send their
-    // own reply, so if the account has any active one we stand down to
-    // avoid double-texting the customer. (Relationship triggers like
-    // `first_inbound_message` don't count — they're not per-message
-    // auto-responders.)
-    const { data: autoResponders } = await db
-      .from('automations')
-      .select('id')
-      .eq('account_id', accountId)
-      .eq('is_active', true)
-      .in('trigger_type', ['new_message_received', 'keyword_match'])
-      .limit(1)
-    if (autoResponders && autoResponders.length > 0) {
-      console.warn('[ai auto-reply] skipped: active new_message_received/keyword_match automation takes precedence', {
-        accountId,
-        conversationId,
-      })
-      return false
+    // Only stand down for account-wide `new_message_received` auto-responders
+    // (never block Concierge for unrelated `keyword_match` automations!).
+    if (!forceCatchup) {
+      const { data: autoResponders } = await db
+        .from('automations')
+        .select('id')
+        .eq('account_id', accountId)
+        .eq('is_active', true)
+        .eq('trigger_type', 'new_message_received')
+        .limit(1)
+      if (autoResponders && autoResponders.length > 0) {
+        console.warn('[ai auto-reply] skipped: active new_message_received automation takes precedence', {
+          accountId,
+          conversationId,
+        })
+        return false
+      }
     }
 
     const { data: conv, error: convErr } = await db
@@ -212,6 +212,7 @@ export async function dispatchInboundToAiReply(
     }
 
     if (
+      !forceCatchup &&
       inboundMessageId &&
       (await hasNewerInbound(db, conversationId, inboundMessageId))
     ) {
@@ -227,11 +228,19 @@ export async function dispatchInboundToAiReply(
         max_replies: effectiveMaxReplies,
       },
     )
-    if (claimErr) {
-      console.error('[ai auto-reply] claim_ai_reply_slot failed:', claimErr)
-      return false
+    if (claimErr || claimed !== true) {
+      console.warn('[ai auto-reply] claim_ai_reply_slot fallback increment:', { claimErr, claimed })
+      // Fallback: increment ai_reply_count directly if thread is still active & unassigned
+      const { data: directClaim } = await db
+        .from('conversations')
+        .update({ ai_reply_count: Number(conv.ai_reply_count ?? 0) + 1 })
+        .eq('id', conversationId)
+        .eq('ai_autoreply_disabled', false)
+        .is('assigned_agent_id', null)
+        .select('id')
+        .maybeSingle()
+      if (!directClaim) return false
     }
-    if (claimed !== true) return false
 
     await engineSendText({
       accountId,
