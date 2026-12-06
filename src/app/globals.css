@@ -268,8 +268,18 @@ html[data-theme="rose"] {
   }
   body {
     @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(255, 96, 69, 0.055) 0px, transparent 48%),
+      radial-gradient(at 100% 0%, rgba(41, 13, 173, 0.05) 0px, transparent 52%),
+      radial-gradient(at 50% 100%, rgba(251, 243, 229, 0.65) 0px, transparent 60%);
+    background-attachment: fixed;
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
+  }
+  html[data-mode="dark"] body {
+    background-image:
+      radial-gradient(at 0% 0%, rgba(94, 71, 255, 0.12) 0px, transparent 48%),
+      radial-gradient(at 100% 0%, rgba(255, 96, 69, 0.07) 0px, transparent 52%);
   }
   .recharts-cartesian-axis-tick-value {
     fill: var(--muted-foreground);

@@ -57,6 +57,7 @@ import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
 import { TravelEmojiPicker } from "./travel-emoji-picker";
+import { renderStickerToPngFile, type TravelSticker } from "./travel-stickers";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -292,6 +293,29 @@ export function MessageComposer({
       });
     },
     [text, adjustHeight],
+  );
+
+  const handlePickSticker = useCallback(
+    async (sticker: TravelSticker) => {
+      if (busy || inputsDisabled) return;
+      setBusy(true);
+      try {
+        const file = await renderStickerToPngFile(sticker);
+        const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
+        onSendMedia({
+          kind: "image",
+          mediaUrl: publicUrl,
+          path,
+          replyToId: replyTo?.id,
+        });
+        onClearReply?.();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("uploadFailed"));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, inputsDisabled, onSendMedia, replyTo?.id, onClearReply, t],
   );
 
   // Ask the AI assistant for a suggested reply and drop it into the
@@ -695,7 +719,12 @@ export function MessageComposer({
           {/* WhatsApp-style unified pill container — keeps emoji, input & inline
               tools together while anchoring Send / Voice Mic firmly on the right hand. */}
           <div className="flex min-w-0 flex-1 items-end gap-0.5 rounded-3xl border border-border/80 bg-muted/85 px-2 py-1.5 shadow-inner transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15">
-            <TravelEmojiPicker disabled={inputsDisabled} onPick={insertEmoji} />
+            <TravelEmojiPicker
+              disabled={inputsDisabled}
+              sendingSticker={busy}
+              onPick={insertEmoji}
+              onPickSticker={(s) => void handlePickSticker(s)}
+            />
             {/* + menu — interactive messages, quick replies, AI rephrase & translate */}
             <DropdownMenu>
               <DropdownMenuTrigger
