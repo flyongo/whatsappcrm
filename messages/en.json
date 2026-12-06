@@ -552,13 +552,13 @@
       "aiLeadStage": "Stage"
     },
     "aiBanner": {
-      "pausedTitle": "AI assistant is paused here",
-      "activeText": "AI assistant is replying automatically",
+      "pausedTitle": "Flyongo's Travel Concierge is paused here",
+      "activeText": "Flyongo's Travel Concierge is active 24/7",
       "takeOver": "Take over",
-      "resume": "Resume AI",
-      "tookOver": "You’ve taken over this chat.",
-      "resumed": "AI resumed.",
-      "updateError": "Couldn’t update the AI assistant.",
+      "resume": "Resume Concierge",
+      "tookOver": "You’ve taken over this chat from Flyongo's Travel Concierge.",
+      "resumed": "Flyongo's Travel Concierge resumed.",
+      "updateError": "Couldn’t update Flyongo's Travel Concierge.",
       "networkError": "Couldn’t reach the server."
     },
     "calling": {

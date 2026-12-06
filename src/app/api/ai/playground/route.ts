@@ -3,6 +3,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadInternalAiConfig } from '@/lib/ai/config'
 import { retrieveKnowledge } from '@/lib/ai/knowledge'
+import { gatherConciergeIntelligence } from '@/lib/ai/live-travel-intel'
 import { generateBestEnsembleReply } from '@/lib/ai/ensemble'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
@@ -12,7 +13,7 @@ import { getT } from '@/lib/i18n/translate'
 const t = getT('Api')
 
 // Keep the tested transcript bounded, mirroring the live context window.
-const MAX_TURNS = 20
+const MAX_TURNS = 40
 
 /**
  * POST /api/ai/playground  (agent+)
@@ -73,12 +74,21 @@ export async function POST(request: Request) {
       )
     }
 
-    const knowledge = await retrieveKnowledge(
-      supabase,
-      accountId,
-      config,
-      latestUserMessage(messages),
-    )
+    const [kbKnowledge, liveIntel] = await Promise.all([
+      retrieveKnowledge(
+        supabase,
+        accountId,
+        config,
+        latestUserMessage(messages),
+      ),
+      gatherConciergeIntelligence({
+        db: supabase,
+        accountId,
+        contactId: null,
+        messages,
+      }),
+    ])
+    const knowledge = [...liveIntel, ...kbKnowledge]
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',

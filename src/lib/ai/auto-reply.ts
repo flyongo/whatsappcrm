@@ -2,6 +2,7 @@ import { supabaseAdmin } from './admin-client'
 import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
+import { gatherConciergeIntelligence } from './live-travel-intel'
 import { runSalesAgentTurn } from './sales-agent'
 import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
@@ -96,9 +97,14 @@ export async function dispatchInboundToAiReply(
     if (convErr || !conv) return false
     if (conv.assigned_agent_id) return false // a human owns this thread
     if (conv.ai_autoreply_disabled) return false // handed off / turned off here
-    // Cheap early-out; the authoritative cap check is the atomic claim
-    // below (this read can race a concurrent inbound).
-    if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return false
+    // Treat 0 or >= 50 as 24/7 Unlimited Flyongo Travel Concierge mode.
+    if (
+      config.autoReplyMaxPerConversation > 0 &&
+      config.autoReplyMaxPerConversation < 50 &&
+      conv.ai_reply_count >= config.autoReplyMaxPerConversation
+    ) {
+      return false
+    }
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return false
@@ -123,13 +129,22 @@ export async function dispatchInboundToAiReply(
       )
     }
 
-    // Ground the reply in the account's knowledge base (best-effort).
-    const knowledge = await retrieveKnowledge(
-      db,
-      accountId,
-      config,
-      latestUserMessage(messages),
-    )
+    // Ground the reply in the account's knowledge base + live weather/travel + customer memory.
+    const [kbKnowledge, liveIntel] = await Promise.all([
+      retrieveKnowledge(
+        db,
+        accountId,
+        config,
+        latestUserMessage(messages),
+      ),
+      gatherConciergeIntelligence({
+        db,
+        accountId,
+        contactId,
+        messages,
+      }),
+    ])
+    const knowledge = [...liveIntel, ...kbKnowledge]
 
     const { text, handoff, usage, providerUsed, modelUsed } =
       await runSalesAgentTurn({
@@ -193,11 +208,16 @@ export async function dispatchInboundToAiReply(
       return false
     }
 
+    const effectiveMaxReplies =
+      config.autoReplyMaxPerConversation <= 0 || config.autoReplyMaxPerConversation >= 50
+        ? 10_000
+        : config.autoReplyMaxPerConversation
+
     const { data: claimed, error: claimErr } = await db.rpc(
       'claim_ai_reply_slot',
       {
         conversation_id: conversationId,
-        max_replies: config.autoReplyMaxPerConversation,
+        max_replies: effectiveMaxReplies,
       },
     )
     if (claimErr) {

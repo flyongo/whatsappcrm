@@ -48,11 +48,15 @@ export function AiThreadBanner({
   const { accountId } = useAuth();
   const [autoReplyOn, setAutoReplyOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [takeoverStep, setTakeoverStep] = useState<0 | 1 | 2 | 3>(0);
   // Optimistic local mirror of the pause flag so the banner flips
   // instantly on click; re-seeds whenever the thread (or its server
   // state via realtime) changes.
   const [paused, setPaused] = useState(disabled);
-  useEffect(() => setPaused(disabled), [conversationId, disabled]);
+  useEffect(() => {
+    setPaused(disabled);
+    setTakeoverStep(0);
+  }, [conversationId, disabled]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -125,7 +129,46 @@ export function AiThreadBanner({
   // Active, but a human already owns it → the bot won't fire; no banner.
   if (assignedAgentId) return null;
 
-  // Active on this thread.
+  // Active on this thread — 3-step warning guard before human takeover.
+  if (takeoverStep > 0) {
+    const warningMsg =
+      takeoverStep === 1
+        ? "Warning 1/3: Flyongo's Travel Concierge handles all travel queries automatically. Click Confirm only if you truly want to pause Concierge."
+        : takeoverStep === 2
+          ? "Warning 2/3: Pausing Flyongo's Travel Concierge stops instant automated replies on this thread."
+          : "Final Warning 3/3: Switch this chat to Manual Human Mode?";
+
+    const confirmLabel =
+      takeoverStep === 1 ? "Confirm (1/3)" : takeoverStep === 2 ? "Confirm (2/3)" : "Switch to Human (3/3)";
+
+    return (
+      <Banner tone="muted">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-amber-600 dark:text-amber-400">{warningMsg}</p>
+        </div>
+        <div className="flex flex-shrink-0 items-center gap-1.5">
+          <BannerButton onClick={() => setTakeoverStep(0)} busy={busy} icon={Undo2}>
+            Keep Concierge
+          </BannerButton>
+          <BannerButton
+            onClick={() => {
+              if (takeoverStep < 3) {
+                setTakeoverStep((s) => (s === 1 ? 2 : 3));
+              } else {
+                setTakeoverStep(0);
+                void toggle(true);
+              }
+            }}
+            busy={busy}
+            icon={Hand}
+          >
+            {confirmLabel}
+          </BannerButton>
+        </div>
+      </Banner>
+    );
+  }
+
   return (
     <Banner tone="primary">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -134,7 +177,7 @@ export function AiThreadBanner({
           {t("activeText")}
         </span>
       </div>
-      <BannerButton onClick={() => toggle(true)} busy={busy} icon={Hand}>
+      <BannerButton onClick={() => setTakeoverStep(1)} busy={busy} icon={Hand}>
         {t("takeOver")}
       </BannerButton>
     </Banner>
