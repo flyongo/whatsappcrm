@@ -77,6 +77,7 @@ export type CrmConnectorProvider =
   | 'fireworks'
   | 'moonshot'
   | 'coarena'
+  | 'alibaba_qwen'
   | 'custom_openai'
 
 export interface ConnectorCatalogEntry {
@@ -604,6 +605,18 @@ export const CRM_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
       { key: 'model', label: 'Model ID', placeholder: 'ergo-1-0', required: true },
     ],
     secretFields: [{ key: 'api_key', label: 'Coarena API Key', placeholder: 'sk-...', required: true }],
+  },
+  {
+    provider: 'alibaba_qwen',
+    category: 'llm_fallback',
+    label: 'Alibaba Qwen (DashScope)',
+    defaultBaseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    description: 'Alibaba Qwen 3 Max, Qwen Plus, Qwen3-Coder & Qwen-VL multilingual models.',
+    configFields: [
+      { key: 'base_url', label: 'Base URL', placeholder: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', required: true },
+      { key: 'model', label: 'Model ID', placeholder: 'qwen3-max', required: true },
+    ],
+    secretFields: [{ key: 'api_key', label: 'DashScope API Key', placeholder: 'sk-...', required: true }],
   },
   {
     provider: 'custom_openai',

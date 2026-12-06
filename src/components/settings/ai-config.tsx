@@ -69,6 +69,7 @@ export function AiConfig() {
   const [liveModels, setLiveModels] = useState<AiModelOption[] | null>(null);
   const [fetchingModels, setFetchingModels] = useState(false);
   const [customModelMode, setCustomModelMode] = useState(false);
+  const [setupSection, setSetupSection] = useState<'engine' | 'pool' | 'behaviour' | 'knowledge'>('engine');
 
   async function handleFetchLiveModels() {
     setFetchingModels(true);
@@ -314,57 +315,63 @@ export function AiConfig() {
         </p>
       )}
 
-      <div className="space-y-6">
-        {/* Unified AI Readiness Matrix */}
-        <Card className="border-primary/25 bg-primary/5">
-          <CardHeader className="pb-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                <Sparkles className="h-4 w-4 text-primary" />
-                One API Key Powers All MetaApp CRM AI Features
-              </CardTitle>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                  keyReady
-                    ? 'bg-emerald-500/15 text-emerald-400'
-                    : 'bg-amber-500/15 text-amber-400'
-                }`}
-              >
-                <CheckCircle2 className="h-3 w-3" />
-                {keyReady ? 'API Key Connected Across CRM' : 'Add API Key Below'}
-              </span>
+      <div className="space-y-5">
+        {/* Compact Unified AI Status + Touch Segmented Sub-Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-3 backdrop-blur-sm">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-flex h-2.5 w-2.5 rounded-full ${
+                keyReady ? 'bg-emerald-500 shadow-xs shadow-emerald-500/50' : 'bg-amber-500'
+              }`}
+            />
+            <div>
+              <p className="text-xs font-semibold text-foreground">
+                {keyReady
+                  ? 'One API Key Active Across All CRM AI Modules'
+                  : 'Connect an API Key to Unlock All CRM AI Features'}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Powers Templates, Meta Ads &amp; Trends, Inbox Copilot, Analytics Q&amp;A, Campaign Agent, and Sales AI.
+              </p>
             </div>
-            <CardDescription className="text-xs">
-              Save any OpenAI, Gemini, Claude, OpenRouter, Groq, or Perplexity key below — it automatically unlocks all internal AI tools even before enabling Customer Auto-Reply.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              { name: 'Template Generator & Scorer', detail: 'Meta v27 templates + AI audit' },
-              { name: 'Meta Ads Library & Trends AI', detail: 'Competitor angles & keywords' },
-              { name: 'Inbox AI Copilot & Translate', detail: 'Drafts, summaries & 1-click translate' },
-              { name: 'Analytics Natural-Language Q&A', detail: 'Ask metrics & ROI questions' },
-              { name: 'AI Campaign Agent', detail: 'A/B template & audience planner' },
-              { name: 'AI Sales Agents & Voice AI', detail: '24/7 lead qualification' },
-            ].map((feat) => (
-              <div
-                key={feat.name}
-                className="flex items-start gap-2 rounded-lg border border-border/70 bg-card/80 px-3 py-2 text-xs"
-              >
-                <span
-                  className={`mt-1 size-2 shrink-0 rounded-full ${
-                    keyReady ? 'bg-emerald-400' : 'bg-muted-foreground/40'
-                  }`}
-                />
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-foreground">{feat.name}</p>
-                  <p className="truncate text-[11px] text-muted-foreground">{feat.detail}</p>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              keyReady
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            <CheckCircle2 className="h-3 w-3" />
+            {keyReady ? 'Ready Everywhere' : 'Setup Required'}
+          </span>
+        </div>
 
+        <div className="no-scrollbar flex w-full gap-1.5 overflow-x-auto rounded-2xl bg-muted/85 p-1.5 ring-1 ring-border/60 backdrop-blur-md">
+          {(
+            [
+              ['engine', '1. Provider & Key'],
+              ['pool', '2. Multi-Model Pool'],
+              ['behaviour', '3. Behaviour & Handoff'],
+              ['knowledge', '4. Knowledge Base'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSetupSection(id)}
+              className={`min-h-10 flex-1 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-150 active:scale-[0.98] sm:text-sm ${
+                setupSection === id
+                  ? 'bg-card text-primary shadow-sm ring-1 ring-border/70'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {setupSection === 'engine' && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -617,7 +624,9 @@ export function AiConfig() {
             </div>
           </CardContent>
         </Card>
+        )}
 
+        {setupSection === 'behaviour' && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t('behaviour')}</CardTitle>
@@ -722,9 +731,11 @@ export function AiConfig() {
             </div>
           </CardContent>
         </Card>
+        )}
 
-        <MultiModelPoolCard canEdit={canEdit} />
+        {setupSection === 'pool' && <MultiModelPoolCard canEdit={canEdit} />}
 
+        {setupSection === 'knowledge' && (
         <AiKnowledgeCard
           accountId={accountId}
           canEdit={canEdit}
@@ -734,7 +745,9 @@ export function AiConfig() {
               : hasStoredEmbeddingsKey
           }
         />
+        )}
 
+        {(setupSection === 'engine' || setupSection === 'behaviour') && (
         <div className="flex items-center justify-between">
           {configured ? (
             <Button
@@ -766,6 +779,7 @@ export function AiConfig() {
             </Button>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

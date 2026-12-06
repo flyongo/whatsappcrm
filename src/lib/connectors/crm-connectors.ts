@@ -323,6 +323,7 @@ export async function testCrmConnectorConnection(
       case 'fireworks':
       case 'moonshot':
       case 'coarena':
+      case 'alibaba_qwen':
       default: {
         const hasKey =
           Object.values(secrets).some((v) => typeof v === 'string' && v.trim().length > 0) ||

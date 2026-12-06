@@ -319,6 +319,22 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     ],
   },
   {
+    id: 'alibaba_qwen',
+    label: 'Alibaba Qwen (DashScope)',
+    provider: 'openai_compatible',
+    connectorProvider: 'alibaba_qwen',
+    defaultModel: 'qwen3-max',
+    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    keyPlaceholder: 'sk-...',
+    badge: 'Multilingual & Coding',
+    models: [
+      { id: 'qwen3-max', label: 'Qwen 3 Max', tier: 'flagship', description: 'Flagship Alibaba Qwen 3 model' },
+      { id: 'qwen-plus', label: 'Qwen Plus', tier: 'recommended', description: 'Balanced multilingual & reasoning' },
+      { id: 'qwen3-coder-plus', label: 'Qwen 3 Coder Plus', tier: 'fast', description: 'High-speed coding & agents' },
+      { id: 'qwen-vl-max', label: 'Qwen VL Max', tier: 'flagship', description: 'Vision-language multimodal model' },
+    ],
+  },
+  {
     id: 'ollama',
     label: 'Ollama / Local GPU / vLLM',
     provider: 'openai_compatible',
