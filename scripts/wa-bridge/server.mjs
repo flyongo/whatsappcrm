@@ -11,6 +11,7 @@ import makeWASocket, {
 
 const PORT = Number(process.env.PORT || 3101);
 const SECRET = process.env.WA_BRIDGE_SECRET || '';
+const BRIDGE_VERSION = '2.1.0';
 const AUTH_DIR = path.resolve(process.cwd(), 'wa-bridge-auth');
 
 let sock = null;
@@ -19,14 +20,20 @@ let latestQrDataUrl = null;
 let lastError = null;
 let reconnectAttempts = 0;
 let manualLogout = false;
+let pendingCredsSave = Promise.resolve();
 let cachedGroups = null;
 let cachedGroupsAt = 0;
 const contactStore = new Map(); // phone -> { phone, name }
 
 function jidToPhone(jid) {
   if (!jid || typeof jid !== 'string') return '';
+  if (jid.endsWith('@lid')) return '';
   const base = jid.split('@')[0].split(':')[0];
   return base.replace(/\D/g, '');
+}
+
+function extractPhone(item) {
+  return jidToPhone(item?.phoneNumber) || jidToPhone(item?.jid) || jidToPhone(item?.id);
 }
 
 function sendJson(res, code, body) {
@@ -46,6 +53,24 @@ function clearAuthDir() {
   }
 }
 
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 64_000) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        resolve({});
+      }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
 async function startSocket({ isReconnect = false } = {}) {
   if (
     !isReconnect &&
@@ -63,6 +88,7 @@ async function startSocket({ isReconnect = false } = {}) {
   status = 'connecting';
   latestQrDataUrl = null;
 
+  await pendingCredsSave.catch(() => {});
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion();
 
@@ -80,11 +106,13 @@ async function startSocket({ isReconnect = false } = {}) {
     keepAliveIntervalMs: 30_000,
   });
 
-  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('creds.update', () => {
+    pendingCredsSave = pendingCredsSave.then(() => saveCreds()).catch(() => {});
+  });
 
   sock.ev.on('contacts.upsert', (contacts) => {
     for (const c of contacts) {
-      const phone = jidToPhone(c.id);
+      const phone = extractPhone(c);
       if (phone.length >= 7) {
         contactStore.set(phone, {
           phone,
@@ -96,7 +124,7 @@ async function startSocket({ isReconnect = false } = {}) {
 
   sock.ev.on('contacts.update', (updates) => {
     for (const c of updates) {
-      const phone = jidToPhone(c.id);
+      const phone = extractPhone(c);
       if (phone.length >= 7 && (c.name || c.notify)) {
         const prev = contactStore.get(phone);
         contactStore.set(phone, {
@@ -109,7 +137,7 @@ async function startSocket({ isReconnect = false } = {}) {
 
   sock.ev.on('messaging-history.set', ({ contacts }) => {
     for (const c of contacts || []) {
-      const phone = jidToPhone(c.id);
+      const phone = extractPhone(c);
       if (phone.length >= 7) {
         contactStore.set(phone, {
           phone,
@@ -134,7 +162,8 @@ async function startSocket({ isReconnect = false } = {}) {
       console.log('[wa-bridge] Connected (read-only safe mode) as', sock?.user?.id);
     } else if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
-      const reasonMsg = lastDisconnect?.error?.message || `Connection closed (${code || 'unknown'})`;
+      const reasonMsg =
+        lastDisconnect?.error?.message || `Connection closed (${code || 'unknown'})`;
       sock = null;
       latestQrDataUrl = null;
 
@@ -157,25 +186,23 @@ async function startSocket({ isReconnect = false } = {}) {
         return;
       }
 
-      // WhatsApp Multi-Device ALWAYS closes with 515 (restartRequired) right after
-      // scanning the QR code on the phone. We MUST immediately reconnect with saved creds!
-      const shouldReconnect =
-        code === DisconnectReason.restartRequired ||
-        code === 515 ||
-        reconnectAttempts < 5;
-
-      if (shouldReconnect && reconnectAttempts < 6) {
+      // WhatsApp Multi-Device closes with 515 (restartRequired) right after QR scan.
+      // Wait for creds.json flush, then reconnect immediately with saved creds.
+      const isRestart =
+        code === DisconnectReason.restartRequired || code === 515;
+      if ((isRestart || reconnectAttempts < 5) && reconnectAttempts < 6) {
         reconnectAttempts += 1;
         status = 'connecting';
         console.log(
           `[wa-bridge] Reconnecting after code=${code} (attempt ${reconnectAttempts})...`,
         );
+        await pendingCredsSave.catch(() => {});
         setTimeout(() => {
           void startSocket({ isReconnect: true }).catch((err) => {
             status = 'disconnected';
             lastError = err instanceof Error ? err.message : 'Reconnect failed';
           });
-        }, code === 515 || code === DisconnectReason.restartRequired ? 400 : 1500);
+        }, isRestart ? 500 : 1500);
         return;
       }
 
@@ -208,6 +235,7 @@ const server = http.createServer(async (req, res) => {
     if (url === '/health' || url === '/qr') {
       sendJson(res, 200, {
         ok: true,
+        bridgeVersion: BRIDGE_VERSION,
         status,
         qrDataUrl: latestQrDataUrl,
         me: sock?.user ? { id: sock.user.id, name: sock.user.name } : null,
@@ -220,17 +248,43 @@ const server = http.createServer(async (req, res) => {
 
     if (url === '/connect' && req.method === 'POST') {
       await startSocket();
-      // Wait briefly for the first QR code or open event so the UI shows it immediately
       const deadline = Date.now() + 3500;
       while (!latestQrDataUrl && status === 'connecting' && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 200));
       }
       sendJson(res, 200, {
         ok: true,
+        bridgeVersion: BRIDGE_VERSION,
         status,
         qrDataUrl: latestQrDataUrl,
         me: sock?.user ? { id: sock.user.id, name: sock.user.name } : null,
         error: lastError,
+      });
+      return;
+    }
+
+    if (url === '/pair-code' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const digits = String(body.phone || '').replace(/\D/g, '');
+      if (digits.length < 10) {
+        sendJson(res, 400, { error: 'Enter full phone number with country code (e.g. 919876543210)' });
+        return;
+      }
+      await startSocket();
+      const deadline = Date.now() + 4000;
+      while (!sock && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      if (!sock) {
+        sendJson(res, 500, { error: 'Socket not ready yet. Try again.' });
+        return;
+      }
+      const code = await sock.requestPairingCode(digits);
+      sendJson(res, 200, {
+        ok: true,
+        bridgeVersion: BRIDGE_VERSION,
+        pairingCode: code,
+        status,
       });
       return;
     }
@@ -248,7 +302,6 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: 'WhatsApp is not connected yet. Scan QR first.' });
         return;
       }
-      // Cache groups for 60s to avoid hammering WhatsApp servers
       if (cachedGroups && Date.now() - cachedGroupsAt < 60_000) {
         sendJson(res, 200, { ok: true, groups: cachedGroups, cached: true });
         return;
@@ -260,7 +313,7 @@ const server = http.createServer(async (req, res) => {
         size: g.participants?.length || 0,
         participants: (g.participants || [])
           .map((p) => {
-            const phone = jidToPhone(p.id);
+            const phone = extractPhone(p);
             const cached = contactStore.get(phone);
             return {
               phone,
@@ -304,5 +357,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`[flyongo-wa-bridge] Read-only Safe-Sync Bridge listening on http://localhost:${PORT}`);
+  console.log(
+    `[flyongo-wa-bridge v${BRIDGE_VERSION}] Read-only Safe-Sync Bridge (Baileys 7) listening on http://localhost:${PORT}`,
+  );
 });

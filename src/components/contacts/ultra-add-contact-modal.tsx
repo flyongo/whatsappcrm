@@ -118,6 +118,7 @@ export function UltraAddContactModal({
   );
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
+  const [bridgeVersion, setBridgeVersion] = useState<string | null>(null);
   const [bridgeGroups, setBridgeGroups] = useState<WaBridgeGroup[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupSearch, setGroupSearch] = useState('');
@@ -222,6 +223,7 @@ export function UltraAddContactModal({
       const res = await callBridge('health');
       setBridgeOnline(true);
       setBridgeError(res.error ?? null);
+      setBridgeVersion(res.bridgeVersion ?? null);
       if (res.status) setBridgeStatus(res.status);
       if (res.me) setBridgeMe(res.me);
       if (res.status === 'qr_ready') {
@@ -871,6 +873,15 @@ export function UltraAddContactModal({
                     </Button>
                   )}
                 </div>
+              </div>
+            )}
+
+            {bridgeOnline === true && bridgeVersion !== '2.1.0' && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                <strong>Older bridge detected on port 3101.</strong> Close your
+                running bridge terminal and run <code>npm run wa-bridge</code> (or{' '}
+                <code>start-bridge.bat</code>) to upgrade to Baileys 7.1.1 &amp; fix{' '}
+                <code>515 restart required</code>.
               </div>
             )}
 
