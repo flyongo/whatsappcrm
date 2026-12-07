@@ -156,6 +156,7 @@ export function UltraAddContactModal({
   const [showPlacesGuide, setShowPlacesGuide] = useState(false);
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [leadSearching, setLeadSearching] = useState(false);
+  const [leadError, setLeadError] = useState<string | null>(null);
 
   // WhatsApp availability verification state
   const [onlyWhatsAppNumbers, setOnlyWhatsAppNumbers] = useState(true);
@@ -510,6 +511,7 @@ export function UltraAddContactModal({
       window.localStorage.setItem('flyongo_places_api_key', placesApiKey.trim());
     }
     setLeadSearching(true);
+    setLeadError(null);
     try {
       const res = await fetch('/api/contacts/lead-discovery', {
         method: 'POST',
@@ -555,7 +557,9 @@ export function UltraAddContactModal({
       }
       toast.success(`Found ${leads.length} business leads with phone numbers`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Lead search failed');
+      const msg = err instanceof Error ? err.message : 'Lead search failed';
+      setLeadError(msg);
+      toast.error(msg);
     } finally {
       setLeadSearching(false);
     }
@@ -1734,23 +1738,66 @@ export function UltraAddContactModal({
                       {showPlacesGuide && (
                         <ol className="list-decimal list-inside space-y-1 text-[11px] text-muted-foreground pt-1">
                           <li>
-                            Enable <strong>Places API (New)</strong> in{' '}
+                            Enable <strong>Places API (New)</strong> (<code>places.googleapis.com</code>) in{' '}
                             <a
-                              href="https://console.cloud.google.com/apis/library/places-backend.googleapis.com"
+                              href="https://console.cloud.google.com/apis/library/places.googleapis.com"
                               target="_blank"
                               rel="noreferrer"
                               className="text-primary underline"
                             >
                               Google Cloud Console
-                            </a>
-                            .
+                            </a>{' '}
+                            and ensure Billing is linked ($200/mo free credit).
                           </li>
                           <li>
-                            Create an <strong>API Key</strong> under Credentials and
-                            paste it above (Google gives \$200/mo free credit).
+                            Create an <strong>API Key</strong> under{' '}
+                            <a
+                              href="https://console.cloud.google.com/apis/credentials"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-primary underline"
+                            >
+                              Credentials
+                            </a>{' '}
+                            (set Application restriction to <em>None</em> or IP-unrestricted
+                            for Vercel server calls) and paste it above.
                           </li>
                         </ol>
                       )}
+                    </div>
+                  )}
+
+                  {leadError && (
+                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs">
+                      <p className="font-medium text-amber-800 dark:text-amber-300">
+                        {leadError}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {leadSource === 'google_places' && (
+                          <a
+                            href="https://console.cloud.google.com/apis/library/places.googleapis.com"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                              <ExternalLink className="mr-1 h-3 w-3" />
+                              Enable Places API (New)
+                            </Button>
+                          </a>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 text-[11px]"
+                          onClick={() => {
+                            setLeadSource('openstreetmap');
+                            setLeadError(null);
+                          }}
+                        >
+                          Switch to Free OpenStreetMap
+                        </Button>
+                      </div>
                     </div>
                   )}
 

@@ -121,8 +121,82 @@ export async function POST(request: Request) {
 
         if (!res.ok) {
           if (page === 0) {
+            // Auto-fallback to Google Places API (Legacy) if the user enabled places-backend.googleapis.com instead of places.googleapis.com
+            const legacySearchRes = await fetch(
+              `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(query)}&key=${encodeURIComponent(apiKey)}`,
+            )
+            const legacySearch = (await legacySearchRes.json().catch(() => ({}))) as {
+              status?: string
+              error_message?: string
+              results?: Array<{
+                place_id?: string
+                name?: string
+                formatted_address?: string
+                rating?: number
+              }>
+            }
+
+            if (legacySearch.status === 'OK' && Array.isArray(legacySearch.results)) {
+              const topPlaces = legacySearch.results.slice(0, 20)
+              const detailResults = await Promise.all(
+                topPlaces.map(async (item) => {
+                  if (!item.place_id) return null
+                  const dRes = await fetch(
+                    `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(item.place_id)}&fields=name,formatted_phone_number,international_phone_number,formatted_address,website,rating,url&key=${encodeURIComponent(apiKey)}`,
+                  )
+                  const dJson = (await dRes.json().catch(() => ({}))) as {
+                    result?: {
+                      name?: string
+                      formatted_phone_number?: string
+                      international_phone_number?: string
+                      formatted_address?: string
+                      website?: string
+                      rating?: number
+                      url?: string
+                    }
+                  }
+                  return dJson.result ?? null
+                }),
+              )
+
+              for (const p of detailResults) {
+                if (!p) continue
+                const phone = normalizeLeadPhone(
+                  p.international_phone_number || p.formatted_phone_number || '',
+                  defaultCC,
+                )
+                if (!phone || seen.has(phone)) continue
+                seen.add(phone)
+                const bizName = p.name?.trim() || phone
+                leads.push({
+                  name: bizName,
+                  phone,
+                  email: '',
+                  company: bizName,
+                  address: p.formatted_address,
+                  website: p.website,
+                  rating: p.rating,
+                  mapsUrl: p.url,
+                  source: 'google_places',
+                })
+              }
+              return NextResponse.json({
+                leads,
+                totalPlaces: topPlaces.length,
+                apiMode: 'places_legacy_fallback',
+              })
+            }
+
+            const rawErr =
+              json.error?.message ||
+              legacySearch.error_message ||
+              `Google Places API error (${res.status})`
             return NextResponse.json(
-              { error: json.error?.message || `Google Places API error (${res.status})` },
+              {
+                error: /permission denied|not enabled|requests_denied|denied/i.test(rawErr)
+                  ? 'Google Cloud blocked this key: Enable "Places API (New)" (places.googleapis.com) + Billing on your Google Cloud project, or use OpenStreetMap (Free).'
+                  : rawErr,
+              },
               { status: 400 },
             )
           }
