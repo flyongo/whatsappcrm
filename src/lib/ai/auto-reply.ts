@@ -9,6 +9,10 @@ import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
 import {
+  lookupSemanticMemory,
+  saveToSemanticMemory,
+} from './semantic-memory'
+import {
   engineSendText,
   loadAccountMetaCredentials,
 } from '@/lib/flows/meta-send'
@@ -89,7 +93,7 @@ export async function dispatchInboundToAiReply(
         .eq('id', conversationId)
         .maybeSingle(),
       Promise.resolve(
-        db.from('contacts').select('opted_out').eq('id', contactId).maybeSingle(),
+        db.from('contacts').select('opted_out, name').eq('id', contactId).maybeSingle(),
       ).catch(() => ({ data: null })),
       buildConversationContext(db, conversationId),
     ])
@@ -141,84 +145,109 @@ export async function dispatchInboundToAiReply(
       return false
     }
 
-    if (inboundMessageId && chatSettings.manage_read_receipts) {
-      // Fire-and-forget so Meta typing indicator appears instantly without delaying Concierge generation
-      void showTypingIndicator(
-        db,
-        accountId,
-        inboundMessageId,
-        chatSettings.show_typing_indicators,
-      ).catch(() => {})
-    }
+    const latestText = latestUserMessage(messages)
+    const contactName = (contactRes?.data as { name?: string | null } | null)?.name ?? null
 
-    // Ground the reply in the account's knowledge base + live weather/travel + customer memory (bounded 1.8s KB lookup).
-    const [kbKnowledge, liveIntel] = await Promise.all([
-      Promise.race([
-        retrieveKnowledge(db, accountId, config, latestUserMessage(messages)),
-        new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 1_800)),
-      ]),
-      gatherConciergeIntelligence({
-        db,
-        accountId,
-        contactId,
-        messages,
-      }),
-    ])
-    const knowledge = [...liveIntel, ...kbKnowledge]
+    // Tier 1 & Tier 2: Check Zero-Token Fast-Path & Workspace Semantic Q&A Memory
+    const memoryHit = await lookupSemanticMemory(db, accountId, latestText, contactName, {
+      skipGreetingFastPath: messages.length === 1,
+    })
+    let finalText = ''
 
-    const { text, handoff, usage, providerUsed, modelUsed } =
-      await runSalesAgentTurn({
-        db,
+    if (
+      (memoryHit.hitType === 'fast_path' ||
+        memoryHit.hitType === 'exact_memory' ||
+        memoryHit.hitType === 'semantic_memory') &&
+      memoryHit.reply
+    ) {
+      finalText = memoryHit.reply
+      onDiagnostic?.(
+        `Instant ${memoryHit.hitType} hit (similarity ${memoryHit.similarity}, 0 AI tokens)`,
+      )
+    } else {
+      if (inboundMessageId && chatSettings.manage_read_receipts) {
+        // Fire-and-forget so Meta typing indicator appears instantly without delaying Concierge generation
+        void showTypingIndicator(
+          db,
+          accountId,
+          inboundMessageId,
+          chatSettings.show_typing_indicators,
+        ).catch(() => {})
+      }
+
+      // Ground the reply in the account's knowledge base + live weather/travel + customer memory (bounded 1.2s KB lookup).
+      const [kbKnowledge, liveIntel] = await Promise.all([
+        Promise.race([
+          retrieveKnowledge(db, accountId, config, latestText),
+          new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 1_200)),
+        ]),
+        gatherConciergeIntelligence({
+          db,
+          accountId,
+          contactId,
+          messages,
+        }),
+      ])
+      const knowledge = [
+        ...(memoryHit.hint ? [memoryHit.hint] : []),
+        ...liveIntel,
+        ...kbKnowledge,
+      ]
+
+      const { text, handoff, usage, providerUsed, modelUsed } =
+        await runSalesAgentTurn({
+          db,
+          accountId,
+          conversationId,
+          contactId,
+          config,
+          knowledge,
+          messages: messages.slice(-12),
+          activeSalesAgentId:
+            (conv as { active_ai_agent_id?: string | null }).active_ai_agent_id ?? null,
+        })
+
+      void logAiUsage(db, {
         accountId,
         conversationId,
-        contactId,
-        config,
-        knowledge,
-        messages,
-        activeSalesAgentId:
-          (conv as { active_ai_agent_id?: string | null }).active_ai_agent_id ?? null,
+        mode: 'auto_reply',
+        provider: providerUsed as Parameters<typeof logAiUsage>[1]['provider'],
+        model: modelUsed,
+        usage,
       })
 
-    // Record token spend on the account's BYO key. Fire-and-forget so it
-    // never adds latency to the customer-facing send: `logAiUsage`
-    // swallows its own errors, so the floating promise can't reject.
-    // Logged regardless of handoff — the provider call happened either
-    // way.
-    void logAiUsage(db, {
-      accountId,
-      conversationId,
-      mode: 'auto_reply',
-      provider: providerUsed as Parameters<typeof logAiUsage>[1]['provider'],
-      model: modelUsed,
-      usage,
-    })
-
-    if (handoff || !text) {
-      // The model can't (or shouldn't) answer — stop auto-replying on
-      // this thread and hand it to a human. We (a) pause the bot here
-      // (sticky until re-enabled), (b) route the conversation to the
-      // configured handoff agent — null leaves it in the shared queue —
-      // and (c) leave a short internal note so whoever picks it up has
-      // context. Assigning fires the `on_conversation_assigned` trigger,
-      // which notifies the agent.
-      const summary = buildHandoffSummary({
-        messages,
-        replyCount: conv.ai_reply_count ?? 0,
-      })
-      await db
-        .from('conversations')
-        .update({ ai_autoreply_disabled: true, ai_handoff_summary: summary })
-        .eq('id', conversationId)
-      // Only set the assignee when a target is configured AND the thread
-      // isn't already owned — never stomp an existing human assignment.
-      if (config.handoffAgentId) {
+      if (handoff || !text) {
+        const summary = buildHandoffSummary({
+          messages,
+          replyCount: conv.ai_reply_count ?? 0,
+        })
         await db
           .from('conversations')
-          .update({ assigned_agent_id: config.handoffAgentId })
+          .update({ ai_autoreply_disabled: true, ai_handoff_summary: summary })
           .eq('id', conversationId)
-          .is('assigned_agent_id', null)
+        if (config.handoffAgentId) {
+          await db
+            .from('conversations')
+            .update({ assigned_agent_id: config.handoffAgentId })
+            .eq('id', conversationId)
+            .is('assigned_agent_id', null)
+        }
+        return false
       }
-      return false
+
+      finalText = text
+        .replace(
+          /I can(?:'|’)t guarantee permanent memory across future chats[^.]*\./gi,
+          'Your name and preferences are saved in your Flyongo Concierge profile for all future chats.',
+        )
+        .replace(
+          /I can use your name in this conversation, but I can(?:'|’)t guarantee[^.]*\./gi,
+          'Your name is saved in your Flyongo Concierge profile for all future chats.',
+        )
+        .trim()
+
+      // Save reusable travel answers to workspace semantic memory (fire-and-forget)
+      void saveToSemanticMemory(db, accountId, latestText, finalText)
     }
 
     if (
@@ -238,30 +267,18 @@ export async function dispatchInboundToAiReply(
         max_replies: effectiveMaxReplies,
       },
     )
-    if (claimErr || claimed !== true) {
-      console.warn('[ai auto-reply] claim_ai_reply_slot fallback increment:', { claimErr, claimed })
-      // Fallback: increment ai_reply_count directly if thread is still active & unassigned
+    if (claimErr) {
+      console.warn('[ai auto-reply] claim_ai_reply_slot fallback increment:', { claimErr })
+      // Fallback only if RPC failed/missing: increment ai_reply_count directly if thread is unassigned
       const { data: directClaim } = await db
         .from('conversations')
         .update({ ai_reply_count: Number(conv.ai_reply_count ?? 0) + 1 })
         .eq('id', conversationId)
-        .eq('ai_autoreply_disabled', false)
         .is('assigned_agent_id', null)
-        .select('id')
-        .maybeSingle()
       if (!directClaim) return false
+    } else if (claimed !== true) {
+      return false
     }
-
-    const finalText = text
-      .replace(
-        /I can(?:'|’)t guarantee permanent memory across future chats[^.]*\./gi,
-        'Your name and preferences are saved in your Flyongo Concierge profile for all future chats.',
-      )
-      .replace(
-        /I can use your name in this conversation, but I can(?:'|’)t guarantee[^.]*\./gi,
-        'Your name is saved in your Flyongo Concierge profile for all future chats.',
-      )
-      .trim()
 
     const blockers = evaluateConciergePolicyBlockers({
       userText: latestUserMessage(messages),

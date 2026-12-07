@@ -7,6 +7,10 @@ import { gatherConciergeIntelligence } from '@/lib/ai/live-travel-intel'
 import { generateBestEnsembleReply } from '@/lib/ai/ensemble'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
+import {
+  lookupSemanticMemory,
+  saveToSemanticMemory,
+} from '@/lib/ai/semantic-memory'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 
 const MAX_COPILOT_TURNS = 30
@@ -63,6 +67,24 @@ export async function POST(request: Request) {
       )
     }
 
+    const latestPrompt = latestUserMessage(messages)
+    const memoryHit = await lookupSemanticMemory(supabase, accountId, latestPrompt)
+    if (
+      (memoryHit.hitType === 'fast_path' ||
+        memoryHit.hitType === 'exact_memory' ||
+        memoryHit.hitType === 'semantic_memory') &&
+      memoryHit.reply
+    ) {
+      return NextResponse.json({
+        reply: memoryHit.reply,
+        winner: { provider: 'flyongo-memory', model: memoryHit.hitType },
+        candidatesCount: 1,
+        cacheHit: true,
+        similarity: memoryHit.similarity,
+        latencyMs: Math.round(performance.now() - started),
+      })
+    }
+
     const [pool, kbKnowledge, liveIntel, unreadRes, bookingsRes] = await Promise.all([
       loadActiveAiPool(supabase, accountId).catch(() => []),
       Promise.race([
@@ -98,7 +120,12 @@ export async function POST(request: Request) {
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'draft',
-      knowledge: [crmSnapshot, ...liveIntel, ...kbKnowledge],
+      knowledge: [
+        crmSnapshot,
+        ...(memoryHit.hint ? [memoryHit.hint] : []),
+        ...liveIntel,
+        ...kbKnowledge,
+      ],
     })
 
     const { text, winner, candidates } = await generateBestEnsembleReply({
@@ -106,13 +133,16 @@ export async function POST(request: Request) {
       accountId,
       fallbackConfig: config,
       systemPrompt,
-      messages,
+      messages: messages.slice(-12),
     })
+
+    void saveToSemanticMemory(supabase, accountId, latestPrompt, text)
 
     return NextResponse.json({
       reply: text,
       winner,
       candidatesCount: candidates.length,
+      cacheHit: false,
       latencyMs: Math.round(performance.now() - started),
       snapshot: {
         unreadCount: unreadRes.count ?? 0,
