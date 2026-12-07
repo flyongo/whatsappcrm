@@ -81,7 +81,7 @@ export async function fetchGoogleContactsViaOAuth(
     throw new Error('Google OAuth client unavailable')
   }
 
-  const includeOther = options?.includeOtherContacts !== false
+  const includeOther = options?.includeOtherContacts === true
   const scope = includeOther
     ? 'https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly'
     : 'https://www.googleapis.com/auth/contacts.readonly'
@@ -92,6 +92,14 @@ export async function fetchGoogleContactsViaOAuth(
       scope,
       callback: (resp) => {
         if (resp.error || !resp.access_token) {
+          if (resp.error === 'access_denied') {
+            reject(
+              new Error(
+                'Error 403 (access_denied): Add your Gmail under Google Cloud Console → Audience → Test users, or upload a Google .csv / .vcf export below.',
+              ),
+            )
+            return
+          }
           reject(
             new Error(
               resp.error_description || resp.error || 'Google sign-in cancelled',

@@ -140,6 +140,8 @@ export function UltraAddContactModal({
   );
   const [showGoogleGuide, setShowGoogleGuide] = useState(false);
   const [googleSyncing, setGoogleSyncing] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [includeOtherContacts, setIncludeOtherContacts] = useState(false);
 
   // Default country code for 10-digit local numbers
   const [defaultCountryCode, setDefaultCountryCode] = useState('91');
@@ -455,10 +457,11 @@ export function UltraAddContactModal({
       window.localStorage.setItem('flyongo_google_client_id', cleanId);
     }
     setGoogleSyncing(true);
+    setGoogleError(null);
     try {
       const rows = await fetchGoogleContactsViaOAuth(cleanId, {
         defaultCountryCode,
-        includeOtherContacts: true,
+        includeOtherContacts,
       });
       setParsed({
         format: 'vcf',
@@ -472,7 +475,9 @@ export function UltraAddContactModal({
       }
       toast.success(`Synced ${rows.length} contacts from Google`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Google sync failed');
+      const msg = err instanceof Error ? err.message : 'Google sync failed';
+      setGoogleError(msg);
+      toast.error(msg);
     } finally {
       setGoogleSyncing(false);
     }
@@ -1293,10 +1298,45 @@ export function UltraAddContactModal({
                 </Button>
               </div>
 
+              <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeOtherContacts}
+                  onChange={(e) => setIncludeOtherContacts(e.target.checked)}
+                />
+                Also include Gmail &ldquo;Other Contacts&rdquo; (people you emailed)
+              </label>
+
+              {googleError && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs">
+                  <p className="font-semibold text-amber-800 dark:text-amber-300">
+                    {googleError}
+                  </p>
+                  {googleError.includes('403') && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href="https://console.cloud.google.com/auth/audience"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                          <ExternalLink className="mr-1 h-3 w-3" />
+                          Open Audience → Add Test User
+                        </Button>
+                      </a>
+                      <span className="text-[11px] text-muted-foreground">
+                        Add your Gmail under <strong>Test users</strong> (works
+                        immediately with zero Google app review).
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {showGoogleGuide && (
                 <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-2.5 text-xs">
                   <p className="font-semibold text-foreground">
-                    Free 2-Minute Google Client ID Setup:
+                    Free 2-Minute Google Client ID Setup (Zero Verification Needed for Your Team):
                   </p>
                   <ol className="list-decimal list-inside space-y-1.5 text-muted-foreground">
                     <li>
@@ -1308,6 +1348,18 @@ export function UltraAddContactModal({
                         className="inline-flex items-center gap-0.5 text-primary underline"
                       >
                         Open People API <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </li>
+                    <li>
+                      Add your Gmail(s) under <strong>Audience → Test users</strong> (fixes{' '}
+                      <code>Error 403: access_denied</code> for up to 100 team emails):{' '}
+                      <a
+                        href="https://console.cloud.google.com/auth/audience"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 text-primary underline"
+                      >
+                        Open Audience / Test Users <ExternalLink className="h-3 w-3" />
                       </a>
                     </li>
                     <li>
