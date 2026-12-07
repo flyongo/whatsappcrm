@@ -525,6 +525,37 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Enter a valid public https:// website URL' }, { status: 400 })
       }
       if (/google\.[^/]+\/maps/i.test(safeUrl.toString())) {
+        // Parse query from https://www.google.com/maps/search/doctor+in+Darbhanga+Bihar/@...
+        const match = safeUrl.pathname.match(/\/maps\/search\/([^/@]+)/i)
+        const rawQuery = match ? decodeURIComponent(match[1]).replace(/\+/g, ' ').trim() : ''
+        if (rawQuery) {
+          const { results: ddgResults } = await runLiveWebSearch(
+            supabase,
+            accountId,
+            `${rawQuery} contact number phone whatsapp`,
+          ).catch(() => ({ results: [] }))
+          const leads: DiscoveredLead[] = []
+          const seen = new Set<string>()
+          const phoneRe = /(\+?\d[\d\s\-()]{7,16}\d)/g
+          for (const item of ddgResults) {
+            for (const m of `${item.title}\n${item.snippet}`.matchAll(phoneRe)) {
+              const phone = normalizeLeadPhone(m[1], defaultCC)
+              if (!phone || seen.has(phone)) continue
+              seen.add(phone)
+              leads.push({
+                name: item.title.slice(0, 60) || phone,
+                phone,
+                email: '',
+                company: item.title.slice(0, 60) || '',
+                website: item.url,
+                source: 'web_search',
+              })
+            }
+          }
+          if (leads.length > 0) {
+            return NextResponse.json({ leads })
+          }
+        }
         return NextResponse.json(
           {
             error:
