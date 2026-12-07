@@ -456,21 +456,21 @@ export default function PipelinesPage() {
         <>
           <PipelineAnalytics stages={stages} deals={deals} />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <div className="relative w-full sm:w-60">
                 <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                 <Input
                   value={dealSearch}
                   onChange={(e) => setDealSearch(e.target.value)}
                   placeholder="Search deals, contacts, phones..."
-                  className="h-8 w-60 pl-8 text-xs"
+                  className="h-9 w-full pl-8 text-base sm:h-8 sm:w-60 sm:text-xs"
                 />
               </div>
               <select
                 aria-label="Sort deals"
                 value={dealSort}
                 onChange={(e) => setDealSort(e.target.value as "newest" | "value_desc" | "close_asc")}
-                className="h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground"
+                className="h-9 rounded-md border border-border bg-card px-2 text-base text-foreground sm:h-8 sm:text-xs"
               >
                 <option value="newest">Sort: Newest</option>
                 <option value="value_desc">Sort: Highest Value</option>

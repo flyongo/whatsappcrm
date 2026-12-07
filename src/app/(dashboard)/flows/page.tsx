@@ -227,7 +227,7 @@ export default function FlowsPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -265,7 +265,7 @@ export default function FlowsPage() {
                 value={flowSearch}
                 onChange={(e) => setFlowSearch(e.target.value)}
                 placeholder="Search flows..."
-                className="h-8 pl-8 text-xs"
+                className="h-9 pl-8 text-base sm:h-8 sm:text-xs"
               />
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -482,7 +482,7 @@ function FlowCard({
         )}
       </div>
 
-      <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
         <Button variant="outline" size="sm" onClick={onToggleStatus}>
           {flow.status === "active" ? "Pause" : "Activate"}
         </Button>

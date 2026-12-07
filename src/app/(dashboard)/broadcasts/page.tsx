@@ -366,7 +366,7 @@ export default function BroadcastsPage() {
             aria-label="Filter by broadcast status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground"
+            className="h-9 rounded-md border border-border bg-card px-2 text-base text-foreground sm:h-8 sm:text-xs"
           >
             <option value="all">All Statuses</option>
             <option value="draft">Draft</option>
@@ -375,13 +375,13 @@ export default function BroadcastsPage() {
             <option value="sent">Sent</option>
             <option value="failed">Failed</option>
           </select>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
+          <div className="relative w-full sm:w-52">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground sm:top-2" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by campaign name..."
-              className="h-8 w-52 pl-8 text-xs"
+              className="h-9 w-full pl-8 text-base sm:h-8 sm:w-52 sm:text-xs"
             />
           </div>
           <Button

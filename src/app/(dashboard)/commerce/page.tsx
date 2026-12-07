@@ -413,7 +413,7 @@ export default function CommercePage() {
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 placeholder="Search SKU, product, category..."
-                className="h-8 pl-8 text-xs"
+                className="h-9 pl-8 text-base sm:h-8 sm:text-xs"
               />
             </div>
             <div className="flex items-center gap-1.5">
@@ -528,14 +528,14 @@ export default function CommercePage() {
                 ),
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-muted-foreground" />
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <div className="relative w-full sm:w-52">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground sm:top-2" />
                 <Input
                   value={orderSearch}
                   onChange={(e) => setOrderSearch(e.target.value)}
                   placeholder="Search order #, name, phone..."
-                  className="h-7 w-52 pl-8 text-xs"
+                  className="h-9 w-full pl-8 text-base sm:h-7 sm:w-52 sm:text-xs"
                 />
               </div>
               <Button variant="outline" size="sm" onClick={exportOrdersCsv}>
@@ -799,7 +799,7 @@ export default function CommercePage() {
                 <option value="upi">Bank UPI Link</option>
               </select>
             </div>
-            <div className="flex items-center gap-6 md:col-span-2">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6 md:col-span-2">
               <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"

@@ -182,9 +182,9 @@ export default function AnalyticsPage() {
             Daily chats, AI &amp; agent responsiveness, campaign clicks, CTWA attribution &amp; INR ROI.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 rounded-md border border-input bg-background px-3 text-base sm:text-sm"
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
           >
@@ -282,7 +282,7 @@ export default function AnalyticsPage() {
                   const sum = row.customerMessages + row.botMessages + row.agentMessages;
                   return (
                     <div key={row.date} className="space-y-1">
-                      <div className="flex justify-between text-xs">
+                      <div className="flex flex-wrap justify-between gap-1 text-xs">
                         <span className="text-muted-foreground">{row.date}</span>
                         <span className="font-medium text-foreground">
                           {sum} total ({row.customerMessages} user · {row.botMessages} AI · {row.agentMessages} agent)

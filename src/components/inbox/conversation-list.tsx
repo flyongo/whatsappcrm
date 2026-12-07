@@ -351,7 +351,7 @@ export function ConversationList({
             aria-label="Channel filter"
             value={channelFilter}
             onChange={(e) => setChannelFilter(e.target.value as typeof channelFilter)}
-            className="h-7 rounded-md border border-border bg-muted px-1.5 text-[11px] text-foreground"
+            className="h-8 rounded-md border border-border bg-muted px-1.5 text-base text-foreground md:h-7 md:text-[11px]"
           >
             <option value="all">All Channels</option>
             <option value="whatsapp">WhatsApp</option>
@@ -366,7 +366,7 @@ export function ConversationList({
             aria-label="Reply status filter"
             value={replyFilter}
             onChange={(e) => setReplyFilter(e.target.value as typeof replyFilter)}
-            className="h-7 rounded-md border border-border bg-muted px-1.5 text-[11px] text-foreground"
+            className="h-8 rounded-md border border-border bg-muted px-1.5 text-base text-foreground md:h-7 md:text-[11px]"
           >
             <option value="all">All Replies</option>
             <option value="unreplied">Unreplied</option>
@@ -558,7 +558,7 @@ export function ConversationList({
                       )
                     }
                     aria-label={`Select ${conv.contact?.name || conv.id}`}
-                    className="ml-2.5 h-3.5 w-3.5 shrink-0 rounded border-border"
+                    className="ml-2.5 h-5 w-5 shrink-0 rounded border-border md:h-3.5 md:w-3.5"
                   />
                 )}
                 <div className="min-w-0 flex-1">

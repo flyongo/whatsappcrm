@@ -116,14 +116,16 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           aria-label="Agent availability"
           value={availability}
           onChange={(e) => void updateAvailability(e.target.value as "online" | "away" | "offline")}
-          className="h-8 max-w-[6.25rem] rounded-md border border-border bg-muted/60 px-1.5 text-xs font-medium text-foreground sm:max-w-none sm:px-2"
+          className="h-8 max-w-[5.25rem] rounded-md border border-border bg-muted/60 px-1.5 text-base font-medium text-foreground sm:max-w-none sm:px-2 sm:text-xs"
         >
           <option value="online">🟢 Online</option>
           <option value="away">🟡 Away</option>
           <option value="offline">⚫ Offline</option>
         </select>
         <AiAssistantDrawer />
-        <ModeToggle />
+        <div className="hidden sm:block">
+          <ModeToggle />
+        </div>
 
         <DropdownMenu>
         <DropdownMenuTrigger

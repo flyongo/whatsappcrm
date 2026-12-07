@@ -413,7 +413,7 @@ export default function ContactsPage() {
             {totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canEditSettings && (
             <Button
               variant="outline"
@@ -595,7 +595,7 @@ export default function ContactsPage() {
               setStageFilter(e.target.value);
               setPage(0);
             }}
-            className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground"
+            className="h-9 rounded-md border border-border bg-card px-2.5 text-base text-foreground sm:text-xs"
           >
             <option value="all">All Stages</option>
             <option value="new">New</option>
@@ -613,7 +613,7 @@ export default function ContactsPage() {
               setOptOutFilter(e.target.value as 'all' | 'active' | 'opted_out');
               setPage(0);
             }}
-            className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground"
+            className="h-9 rounded-md border border-border bg-card px-2.5 text-base text-foreground sm:text-xs"
           >
             <option value="all">All Opt-In Status</option>
             <option value="active">Active (Opted-In)</option>
@@ -627,7 +627,7 @@ export default function ContactsPage() {
               setSortBy(e.target.value as 'created_desc' | 'name_asc' | 'score_desc');
               setPage(0);
             }}
-            className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground"
+            className="h-9 rounded-md border border-border bg-card px-2.5 text-base text-foreground sm:text-xs"
           >
             <option value="created_desc">Sort: Newest</option>
             <option value="name_asc">Sort: Name A–Z</option>
@@ -677,7 +677,7 @@ export default function ContactsPage() {
           <p className="text-sm text-foreground">
             {t('selectedCount', { count: selected.size })}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="ghost"
               size="sm"

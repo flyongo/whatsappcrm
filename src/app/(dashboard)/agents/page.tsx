@@ -80,7 +80,7 @@ export default function AgentsPage() {
             {engineStatus.configured ? (
               <Badge
                 variant="outline"
-                className="gap-1.5 border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-400"
+                className="max-w-full whitespace-normal sm:whitespace-nowrap gap-1.5 border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-400"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 AI Ready Everywhere ({engineStatus.provider} · {engineStatus.model})

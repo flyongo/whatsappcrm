@@ -1493,7 +1493,7 @@ export function TravelDesk() {
                   </div>
 
                   {canWrite && (
-                    <div className="flex items-center justify-between border-t border-border pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                       <div className="flex items-center gap-2">
                         <Switch
                           checked={pkg.is_active}
@@ -1571,7 +1571,7 @@ export function TravelDesk() {
             </Badge>
           </div>
           <Card className="border-border bg-card p-4">
-            <div className="grid gap-3 sm:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <div>
                 <label className="mb-1 block text-xs text-muted-foreground">
                   {t('originLabel')}
@@ -1656,7 +1656,7 @@ export function TravelDesk() {
                           | 'first',
                       )
                     }
-                    className="rounded-md border border-border bg-muted px-2 py-1 text-xs"
+                    className="rounded-md border border-border bg-muted px-2 py-1 text-base sm:text-xs"
                   >
                     <option value="economy">Economy</option>
                     <option value="premium_economy">Premium Economy</option>
@@ -1676,7 +1676,7 @@ export function TravelDesk() {
                         e.target.value as 'rule_default' | PlatformFeeMode,
                       )
                     }
-                    className="rounded-md border border-border bg-muted px-2 py-1 text-xs"
+                    className="rounded-md border border-border bg-muted px-2 py-1 text-base sm:text-xs"
                   >
                     <option value="rule_default">Rule Default</option>
                     <option value="full">Full Platform Fee (100%)</option>
@@ -2718,7 +2718,7 @@ export function TravelDesk() {
 
       {/* Fare Rule Modal */}
       <Dialog open={ruleModalOpen} onOpenChange={setRuleModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editingRuleId ? t('editFareRuleTitle') : t('newFareRuleTitle')}
@@ -3053,7 +3053,7 @@ export function TravelDesk() {
           setFlightDetailModal((prev) => ({ ...prev, open }))
         }
       >
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{flightDetailModal.title}</DialogTitle>
             <DialogDescription>
