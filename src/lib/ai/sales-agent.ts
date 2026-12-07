@@ -307,7 +307,11 @@ async function executeAgentAction(
     }
     const lines = res.offers.slice(0, 5).map((o, i) => {
       const dep = o.departure_at.slice(11, 16) || o.departure_at
-      return `${i + 1}. ${o.airline} ${o.flight_number} | Dep ${dep} | Stops: ${o.stops} | Quoted Fare: ${o.currency} ${Math.round(o.total_price)}`
+      const fb = o.fare_breakdown
+      const feeNote = fb
+        ? ` (${fb.route_scope} · Base ${o.currency} ${Math.round(fb.base_fare)} + Platform Fee ${o.currency} ${Math.round(fb.platform_fee_total)})`
+        : ''
+      return `${i + 1}. ${o.airline} ${o.flight_number} | Dep ${dep} | Stops: ${o.stops} | Quoted Fare: ${o.currency} ${Math.round(o.total_price)}${feeNote}`
     })
     return {
       observation: `Live Flight Offers (${action.origin}->${action.destination}, ${action.departure_date}):\n${lines.join('\n')}`,
@@ -349,8 +353,12 @@ async function executeAgentAction(
         needsSecondTurn: true,
       }
     }
+    const bd = neg.outcome.breakdown
+    const breakdownText = bd
+      ? ` [Nett ${neg.outcome.bestNetOffer.currency} ${Math.round(bd.base_fare)} + Flyongo Service Fee ${neg.outcome.bestNetOffer.currency} ${Math.round(bd.flyongo_service_fee)} + Platform/Convenience Fee ${neg.outcome.bestNetOffer.currency} ${Math.round(bd.platform_fee_total)} (${bd.platform_fee_mode})]`
+      : ''
     return {
-      observation: `Best Negotiated Net Offer: ${neg.outcome.bestNetOffer.currency} ${Math.round(neg.outcome.negotiatedPrice)} (Saved ${neg.outcome.bestNetOffer.currency} ${Math.round(neg.outcome.savings)} vs quoted fare via ${neg.outcome.supplierConnectorName || neg.outcome.supplierProvider}).`,
+      observation: `Best Negotiated Net Offer: ${neg.outcome.bestNetOffer.currency} ${Math.round(neg.outcome.negotiatedPrice)} (Saved ${neg.outcome.bestNetOffer.currency} ${Math.round(neg.outcome.savings)} vs quoted fare via ${neg.outcome.supplierConnectorName || neg.outcome.supplierProvider})${breakdownText}.`,
       qualData,
       leadScore: Math.max(leadScore, 75),
       needsSecondTurn: true,

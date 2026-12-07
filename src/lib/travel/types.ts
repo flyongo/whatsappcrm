@@ -5,10 +5,40 @@ export type PaymentGatewayProvider = 'razorpay' | 'stripe' | 'bank_upi' | 'custo
 export type TravelConnectorProvider = FlightApiProvider | PaymentGatewayProvider
 
 export type FareTier = 'regular' | 'net' | 'both'
+export type RouteScope = 'all' | 'domestic' | 'international'
+export type PlatformFeeMode = 'full' | 'percentage' | 'custom_amount' | 'waive'
 export type NegotiationMode =
   | 'lowest_net_across_apis'
   | 'travelogy_net_only'
   | 'discount_from_quote'
+
+export interface PassengerBreakdown {
+  adults: number
+  children: number
+  infants: number
+}
+
+export interface PlatformFeeOverride {
+  mode: PlatformFeeMode
+  percent?: number
+  custom_adult?: number
+  custom_child?: number
+  custom_infant?: number
+}
+
+export interface FareBreakdown {
+  route_scope: 'domestic' | 'international'
+  passengers: PassengerBreakdown
+  base_fare: number
+  flyongo_service_fee: number
+  platform_fee_mode: PlatformFeeMode
+  platform_fee_percent: number
+  platform_fee_adult_unit: number
+  platform_fee_child_unit: number
+  platform_fee_infant_unit: number
+  platform_fee_total: number
+  final_total: number
+}
 
 export interface TravelConnectorSecrets {
   api_key?: string
@@ -62,6 +92,9 @@ export interface FlightSearchInput {
   departure_date: string
   return_date?: string
   passengers?: number
+  adults?: number
+  children?: number
+  infants?: number
   cabin_class?: 'economy' | 'premium_economy' | 'business' | 'first'
   currency?: string
   connector_id?: string
@@ -88,6 +121,7 @@ export interface FlightOfferSummary {
   currency: string
   cabin_class: string
   fare_tier?: FareTier
+  fare_breakdown?: FareBreakdown
   raw_offer?: Record<string, unknown>
 }
 
@@ -99,6 +133,7 @@ export interface TravelFareRule {
   is_active: boolean
   priority: number
   route_pattern: string
+  route_scope?: RouteScope
   airline_codes: string[]
   quoted_markup_percent: number
   quoted_markup_fixed: number
@@ -106,6 +141,17 @@ export interface TravelFareRule {
   negotiated_markup_fixed: number
   min_profit_floor: number
   negotiation_mode: NegotiationMode
+  domestic_adult_platform_fee?: number
+  domestic_child_platform_fee?: number
+  domestic_infant_platform_fee?: number
+  international_adult_platform_fee?: number
+  international_child_platform_fee?: number
+  international_infant_platform_fee?: number
+  platform_fee_mode?: PlatformFeeMode
+  platform_fee_percent?: number
+  custom_adult_platform_fee?: number
+  custom_child_platform_fee?: number
+  custom_infant_platform_fee?: number
   created_at: string
   updated_at: string
 }

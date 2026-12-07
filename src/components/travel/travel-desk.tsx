@@ -50,6 +50,9 @@ import type {
   BookingStatus,
   FlightOfferSummary,
   NegotiationMode,
+  PlatformFeeMode,
+  PlatformFeeOverride,
+  RouteScope,
   TourPackage,
   TravelBooking,
   TravelFareRule,
@@ -143,13 +146,26 @@ export function TravelDesk() {
   const [rName, setRName] = useState('');
   const [rPriority, setRPriority] = useState('10');
   const [rRoutePattern, setRRoutePattern] = useState('*-*');
+  const [rRouteScope, setRRouteScope] = useState<RouteScope>('all');
   const [rAirlines, setRAirlines] = useState('');
-  const [rQuotedPct, setRQuotedPct] = useState('8');
+  const [rQuotedPct, setRQuotedPct] = useState('0');
   const [rQuotedFixed, setRQuotedFixed] = useState('0');
   const [rNegPct, setRNegPct] = useState('3');
   const [rNegFixed, setRNegFixed] = useState('0');
   const [rMinFloor, setRMinFloor] = useState('250');
   const [rMode, setRMode] = useState<NegotiationMode>('lowest_net_across_apis');
+  const [rDomAdult, setRDomAdult] = useState('599');
+  const [rDomChild, setRDomChild] = useState('599');
+  const [rDomInfant, setRDomInfant] = useState('199');
+  const [rIntlAdult, setRIntlAdult] = useState('799');
+  const [rIntlChild, setRIntlChild] = useState('799');
+  const [rIntlInfant, setRIntlInfant] = useState('799');
+  const [rPlatformFeeMode, setRPlatformFeeMode] =
+    useState<PlatformFeeMode>('full');
+  const [rPlatformFeePercent, setRPlatformFeePercent] = useState('100');
+  const [rCustomAdult, setRCustomAdult] = useState('299');
+  const [rCustomChild, setRCustomChild] = useState('299');
+  const [rCustomInfant, setRCustomInfant] = useState('99');
   const [rActive, setRActive] = useState(true);
   const [savingRule, setSavingRule] = useState(false);
 
@@ -186,10 +202,19 @@ export function TravelDesk() {
   const [fOrigin, setFOrigin] = useState('DEL');
   const [fDestination, setFDestination] = useState('BOM');
   const [fDate, setFDate] = useState('');
-  const [fPassengers, setFPassengers] = useState('1');
+  const [fAdults, setFAdults] = useState('1');
+  const [fChildren, setFChildren] = useState('0');
+  const [fInfants, setFInfants] = useState('0');
   const [fCabin, setFCabin] = useState<
     'economy' | 'premium_economy' | 'business' | 'first'
   >('economy');
+  const [fNegFeeOption, setFNegFeeOption] = useState<
+    'rule_default' | PlatformFeeMode
+  >('rule_default');
+  const [fNegFeePercent, setFNegFeePercent] = useState('50');
+  const [fNegCustomAdult, setFNegCustomAdult] = useState('299');
+  const [fNegCustomChild, setFNegCustomChild] = useState('299');
+  const [fNegCustomInfant, setFNegCustomInfant] = useState('99');
   const [searchingFlights, setSearchingFlights] = useState(false);
   const [flightOffers, setFlightOffers] = useState<FlightOfferSummary[]>([]);
   const [negotiatingOfferId, setNegotiatingOfferId] = useState<string | null>(
@@ -368,7 +393,11 @@ export function TravelDesk() {
     setBDepartureDate(
       offer?.departure_at ? offer.departure_at.slice(0, 10) : '',
     );
-    setBPassengers(offer ? fPassengers : '1');
+    const totalSearchPax =
+      Math.max(1, Number(fAdults) || 1) +
+      Math.max(0, Number(fChildren) || 0) +
+      Math.max(0, Number(fInfants) || 0);
+    setBPassengers(offer ? String(totalSearchPax) : '1');
     setBTourId(tours[0]?.id ?? '');
     setBTravelDate('');
     setBAmount(
@@ -680,13 +709,25 @@ export function TravelDesk() {
     setRName('');
     setRPriority('10');
     setRRoutePattern('*-*');
+    setRRouteScope('all');
     setRAirlines('');
-    setRQuotedPct('8');
+    setRQuotedPct('0');
     setRQuotedFixed('0');
     setRNegPct('3');
     setRNegFixed('0');
     setRMinFloor('250');
     setRMode('lowest_net_across_apis');
+    setRDomAdult('599');
+    setRDomChild('599');
+    setRDomInfant('199');
+    setRIntlAdult('799');
+    setRIntlChild('799');
+    setRIntlInfant('799');
+    setRPlatformFeeMode('full');
+    setRPlatformFeePercent('100');
+    setRCustomAdult('299');
+    setRCustomChild('299');
+    setRCustomInfant('99');
     setRActive(true);
     setRuleModalOpen(true);
   };
@@ -696,6 +737,7 @@ export function TravelDesk() {
     setRName(r.name);
     setRPriority(String(r.priority));
     setRRoutePattern(r.route_pattern);
+    setRRouteScope(r.route_scope ?? 'all');
     setRAirlines((r.airline_codes ?? []).join(', '));
     setRQuotedPct(String(r.quoted_markup_percent));
     setRQuotedFixed(String(r.quoted_markup_fixed));
@@ -703,6 +745,17 @@ export function TravelDesk() {
     setRNegFixed(String(r.negotiated_markup_fixed));
     setRMinFloor(String(r.min_profit_floor));
     setRMode(r.negotiation_mode);
+    setRDomAdult(String(r.domestic_adult_platform_fee ?? 599));
+    setRDomChild(String(r.domestic_child_platform_fee ?? 599));
+    setRDomInfant(String(r.domestic_infant_platform_fee ?? 199));
+    setRIntlAdult(String(r.international_adult_platform_fee ?? 799));
+    setRIntlChild(String(r.international_child_platform_fee ?? 799));
+    setRIntlInfant(String(r.international_infant_platform_fee ?? 799));
+    setRPlatformFeeMode(r.platform_fee_mode ?? 'full');
+    setRPlatformFeePercent(String(r.platform_fee_percent ?? 100));
+    setRCustomAdult(String(r.custom_adult_platform_fee ?? 299));
+    setRCustomChild(String(r.custom_child_platform_fee ?? 299));
+    setRCustomInfant(String(r.custom_infant_platform_fee ?? 99));
     setRActive(r.is_active);
     setRuleModalOpen(true);
   };
@@ -718,6 +771,7 @@ export function TravelDesk() {
         name: rName.trim(),
         priority: Number(rPriority) || 100,
         route_pattern: rRoutePattern.trim().toUpperCase() || '*-*',
+        route_scope: rRouteScope,
         airline_codes: rAirlines
           .split(',')
           .map((c) => c.trim().toUpperCase())
@@ -728,6 +782,17 @@ export function TravelDesk() {
         negotiated_markup_fixed: Number(rNegFixed) || 0,
         min_profit_floor: Number(rMinFloor) || 0,
         negotiation_mode: rMode,
+        domestic_adult_platform_fee: Number(rDomAdult) || 0,
+        domestic_child_platform_fee: Number(rDomChild) || 0,
+        domestic_infant_platform_fee: Number(rDomInfant) || 0,
+        international_adult_platform_fee: Number(rIntlAdult) || 0,
+        international_child_platform_fee: Number(rIntlChild) || 0,
+        international_infant_platform_fee: Number(rIntlInfant) || 0,
+        platform_fee_mode: rPlatformFeeMode,
+        platform_fee_percent: Number(rPlatformFeePercent) || 0,
+        custom_adult_platform_fee: Number(rCustomAdult) || 0,
+        custom_child_platform_fee: Number(rCustomChild) || 0,
+        custom_infant_platform_fee: Number(rCustomInfant) || 0,
         is_active: rActive,
       };
       const res = await fetch(
@@ -784,6 +849,9 @@ export function TravelDesk() {
       toast.error(t('flightSearchFieldsRequired'));
       return;
     }
+    const adults = Math.max(1, Number(fAdults) || 1);
+    const children = Math.max(0, Number(fChildren) || 0);
+    const infants = Math.max(0, Number(fInfants) || 0);
     setSearchingFlights(true);
     setFlightOffers([]);
     setNegotiatedByOfferId({});
@@ -795,7 +863,10 @@ export function TravelDesk() {
           origin: fOrigin.trim(),
           destination: fDestination.trim(),
           departure_date: fDate,
-          passengers: Math.max(1, Number(fPassengers) || 1),
+          adults,
+          children,
+          infants,
+          passengers: adults + children + infants,
           cabin_class: fCabin,
         }),
       });
@@ -820,6 +891,31 @@ export function TravelDesk() {
       toast.error(t('flightSearchFieldsRequired'));
       return;
     }
+    const adults = Math.max(1, Number(fAdults) || 1);
+    const children = Math.max(0, Number(fChildren) || 0);
+    const infants = Math.max(0, Number(fInfants) || 0);
+    const platform_fee_override: PlatformFeeOverride | undefined =
+      fNegFeeOption === 'rule_default'
+        ? undefined
+        : {
+            mode: fNegFeeOption,
+            percent:
+              fNegFeeOption === 'percentage'
+                ? Math.max(0, Number(fNegFeePercent) || 0)
+                : undefined,
+            custom_adult:
+              fNegFeeOption === 'custom_amount'
+                ? Math.max(0, Number(fNegCustomAdult) || 0)
+                : undefined,
+            custom_child:
+              fNegFeeOption === 'custom_amount'
+                ? Math.max(0, Number(fNegCustomChild) || 0)
+                : undefined,
+            custom_infant:
+              fNegFeeOption === 'custom_amount'
+                ? Math.max(0, Number(fNegCustomInfant) || 0)
+                : undefined,
+          };
     setNegotiatingOfferId(offer.id);
     try {
       const res = await fetch('/api/travel/flights/negotiate', {
@@ -828,9 +924,13 @@ export function TravelDesk() {
         body: JSON.stringify({
           quoted_offer: offer,
           departure_date: fDate,
-          passengers: Math.max(1, Number(fPassengers) || 1),
+          adults,
+          children,
+          infants,
+          passengers: adults + children + infants,
           cabin_class: fCabin,
           currency: offer.currency,
+          platform_fee_override,
         }),
       });
       const data = (await res.json()) as {
@@ -1342,7 +1442,7 @@ export function TravelDesk() {
       ) : tab === 'flights' ? (
         <div className="space-y-4">
           <Card className="border-border bg-card p-4">
-            <div className="grid gap-3 sm:grid-cols-5">
+            <div className="grid gap-3 sm:grid-cols-6">
               <div>
                 <label className="mb-1 block text-xs text-muted-foreground">
                   {t('originLabel')}
@@ -1375,59 +1475,153 @@ export function TravelDesk() {
               </div>
               <div>
                 <label className="mb-1 block text-xs text-muted-foreground">
-                  {t('passengersLabel')}
+                  Adults (12y+)
                 </label>
                 <Input
                   type="number"
                   min={1}
                   max={9}
-                  value={fPassengers}
-                  onChange={(e) => setFPassengers(e.target.value)}
+                  value={fAdults}
+                  onChange={(e) => setFAdults(e.target.value)}
                 />
               </div>
-              <div className="flex items-end">
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={searchingFlights}
-                  onClick={() => void handleSearchFlights()}
-                >
-                  {searchingFlights ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Search className="mr-2 h-4 w-4" />
-                  )}
-                  {t('searchFlightsButton')}
-                </Button>
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  Children (2–11y)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={8}
+                  value={fChildren}
+                  onChange={(e) => setFChildren(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  Infants (&lt;2y)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={4}
+                  value={fInfants}
+                  onChange={(e) => setFInfants(e.target.value)}
+                />
               </div>
             </div>
-            <div className="mt-3 flex items-center gap-3">
-              <label className="text-xs text-muted-foreground">
-                {t('cabinLabel')}:
-              </label>
-              <select
-                value={fCabin}
-                onChange={(e) =>
-                  setFCabin(
-                    e.target.value as
-                      | 'economy'
-                      | 'premium_economy'
-                      | 'business'
-                      | 'first',
-                  )
-                }
-                className="rounded-md border border-border bg-muted px-2 py-1 text-xs"
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs text-muted-foreground">
+                    {t('cabinLabel')}:
+                  </label>
+                  <select
+                    value={fCabin}
+                    onChange={(e) =>
+                      setFCabin(
+                        e.target.value as
+                          | 'economy'
+                          | 'premium_economy'
+                          | 'business'
+                          | 'first',
+                      )
+                    }
+                    className="rounded-md border border-border bg-muted px-2 py-1 text-xs"
+                  >
+                    <option value="economy">Economy</option>
+                    <option value="premium_economy">Premium Economy</option>
+                    <option value="business">Business</option>
+                    <option value="first">First</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-xs text-muted-foreground">
+                    Layer 2 Platform Fee:
+                  </label>
+                  <select
+                    value={fNegFeeOption}
+                    onChange={(e) =>
+                      setFNegFeeOption(
+                        e.target.value as 'rule_default' | PlatformFeeMode,
+                      )
+                    }
+                    className="rounded-md border border-border bg-muted px-2 py-1 text-xs"
+                  >
+                    <option value="rule_default">Rule Default</option>
+                    <option value="full">Full Platform Fee (100%)</option>
+                    <option value="percentage">% of Platform Fee</option>
+                    <option value="custom_amount">
+                      Custom per Adult / Child / Infant
+                    </option>
+                    <option value="waive">Waive Platform Fee (0)</option>
+                  </select>
+                  {fNegFeeOption === 'percentage' && (
+                    <div className="flex items-center gap-1">
+                      <Input
+                        type="number"
+                        min={0}
+                        max={200}
+                        value={fNegFeePercent}
+                        onChange={(e) => setFNegFeePercent(e.target.value)}
+                        className="h-7 w-16 text-xs"
+                      />
+                      <span className="text-xs text-muted-foreground">%</span>
+                    </div>
+                  )}
+                  {fNegFeeOption === 'custom_amount' && (
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <Input
+                        type="number"
+                        min={0}
+                        value={fNegCustomAdult}
+                        onChange={(e) => setFNegCustomAdult(e.target.value)}
+                        className="h-7 w-16 text-xs"
+                        placeholder="Adult"
+                        title="Custom Adult Fee"
+                      />
+                      <Input
+                        type="number"
+                        min={0}
+                        value={fNegCustomChild}
+                        onChange={(e) => setFNegCustomChild(e.target.value)}
+                        className="h-7 w-16 text-xs"
+                        placeholder="Child"
+                        title="Custom Child Fee"
+                      />
+                      <Input
+                        type="number"
+                        min={0}
+                        value={fNegCustomInfant}
+                        onChange={(e) => setFNegCustomInfant(e.target.value)}
+                        className="h-7 w-16 text-xs"
+                        placeholder="Infant"
+                        title="Custom Infant Fee"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {flightSearchMeta?.connector_name && (
+                  <span className="text-xs text-muted-foreground">
+                    {t('usingConnector', { name: flightSearchMeta.connector_name })}
+                  </span>
+                )}
+              </div>
+
+              <Button
+                type="button"
+                disabled={searchingFlights}
+                onClick={() => void handleSearchFlights()}
               >
-                <option value="economy">Economy</option>
-                <option value="premium_economy">Premium Economy</option>
-                <option value="business">Business</option>
-                <option value="first">First</option>
-              </select>
-              {flightSearchMeta?.connector_name && (
-                <span className="text-xs text-muted-foreground">
-                  {t('usingConnector', { name: flightSearchMeta.connector_name })}
-                </span>
-              )}
+                {searchingFlights ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Search className="mr-2 h-4 w-4" />
+                )}
+                {t('searchFlightsButton')}
+              </Button>
             </div>
           </Card>
 
@@ -1465,16 +1659,35 @@ export function TravelDesk() {
                         ({offer.arrival_at})
                         {offer.duration ? ` · ${offer.duration}` : ''}
                       </p>
+                      {offer.fare_breakdown && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Layer 1 ({offer.fare_breakdown.route_scope}): Base{' '}
+                          {offer.currency}{' '}
+                          {offer.fare_breakdown.base_fare.toLocaleString()} +
+                          Platform Fee {offer.currency}{' '}
+                          {offer.fare_breakdown.platform_fee_total.toLocaleString()}{' '}
+                          ({offer.fare_breakdown.passengers.adults}A
+                          {offer.fare_breakdown.passengers.children > 0
+                            ? `/${offer.fare_breakdown.passengers.children}C`
+                            : ''}
+                          {offer.fare_breakdown.passengers.infants > 0
+                            ? `/${offer.fare_breakdown.passengers.infants}I`
+                            : ''}
+                          )
+                        </p>
+                      )}
                       {neg && (
-                        <div className="mt-1 inline-flex flex-wrap items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300">
+                        <div className="mt-1 inline-flex flex-wrap items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">
                           <BadgePercent className="h-3.5 w-3.5" />
                           <span>
-                            {t('negotiatedOfferSummary', {
-                              currency: offer.currency,
-                              price: neg.negotiatedPrice.toLocaleString(),
-                              net: neg.netCost.toLocaleString(),
-                              supplier: neg.supplierProvider,
-                            })}
+                            {neg.breakdown
+                              ? `Layer 2 (${neg.supplierProvider}): Nett ${offer.currency} ${neg.breakdown.base_fare.toLocaleString()} + Flyongo Service ${offer.currency} ${neg.breakdown.flyongo_service_fee.toLocaleString()} + Platform/Conv. ${offer.currency} ${neg.breakdown.platform_fee_total.toLocaleString()} (${neg.breakdown.platform_fee_mode}) = ${offer.currency} ${neg.negotiatedPrice.toLocaleString()} · Saved ${offer.currency} ${neg.savings.toLocaleString()}`
+                              : t('negotiatedOfferSummary', {
+                                  currency: offer.currency,
+                                  price: neg.negotiatedPrice.toLocaleString(),
+                                  net: neg.netCost.toLocaleString(),
+                                  supplier: neg.supplierProvider,
+                                })}
                           </span>
                         </div>
                       )}
@@ -1571,8 +1784,17 @@ export function TravelDesk() {
                       <Badge variant="outline" className="text-[11px]">
                         P{r.priority}
                       </Badge>
+                      <Badge variant="outline" className="text-[11px] capitalize">
+                        {r.route_scope ?? 'all'}
+                      </Badge>
                       <Badge variant="outline" className="text-[11px]">
                         {r.negotiation_mode}
+                      </Badge>
+                      <Badge variant="secondary" className="text-[11px]">
+                        Fee: {r.platform_fee_mode ?? 'full'}
+                        {r.platform_fee_mode === 'percentage'
+                          ? ` (${r.platform_fee_percent ?? 100}%)`
+                          : ''}
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -1583,6 +1805,7 @@ export function TravelDesk() {
                         nFixed: r.negotiated_markup_fixed,
                         floor: r.min_profit_floor,
                       })}
+                      {` · Dom ₹${r.domestic_adult_platform_fee ?? 599}/A ₹${r.domestic_child_platform_fee ?? 599}/C ₹${r.domestic_infant_platform_fee ?? 199}/I · Intl ₹${r.international_adult_platform_fee ?? 799}`}
                       {r.airline_codes?.length
                         ? ` · Airlines: ${r.airline_codes.join(', ')}`
                         : ''}
@@ -2243,7 +2466,7 @@ export function TravelDesk() {
 
       {/* Fare Rule Modal */}
       <Dialog open={ruleModalOpen} onOpenChange={setRuleModalOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editingRuleId ? t('editFareRuleTitle') : t('newFareRuleTitle')}
@@ -2251,7 +2474,7 @@ export function TravelDesk() {
             <DialogDescription>{t('fareRuleModalDescription')}</DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 py-2">
+          <div className="space-y-4 py-2">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs text-muted-foreground">
@@ -2275,7 +2498,21 @@ export function TravelDesk() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  Route Scope
+                </label>
+                <select
+                  value={rRouteScope}
+                  onChange={(e) => setRRouteScope(e.target.value as RouteScope)}
+                  className="w-full rounded-md border border-border bg-muted px-2 py-2 text-sm"
+                >
+                  <option value="all">All Routes</option>
+                  <option value="domestic">Domestic (India)</option>
+                  <option value="international">International</option>
+                </select>
+              </div>
               <div>
                 <label className="mb-1 block text-xs text-muted-foreground">
                   {t('routePatternLabel')}
@@ -2298,62 +2535,221 @@ export function TravelDesk() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="mb-1 block text-xs text-muted-foreground">
-                  {t('quotedMarkupPctLabel')}
-                </label>
-                <Input
-                  type="number"
-                  step="0.5"
-                  value={rQuotedPct}
-                  onChange={(e) => setRQuotedPct(e.target.value)}
-                />
+            <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2.5">
+              <p className="text-xs font-semibold text-foreground">
+                Layer 1: Airline Regular Fare + Fixed Platform Fees
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Dom Adult Fee
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={rDomAdult}
+                    onChange={(e) => setRDomAdult(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Dom Child (2–11y)
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={rDomChild}
+                    onChange={(e) => setRDomChild(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Dom Infant (&lt;2y)
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={rDomInfant}
+                    onChange={(e) => setRDomInfant(e.target.value)}
+                  />
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-muted-foreground">
-                  {t('quotedMarkupFixedLabel')}
-                </label>
-                <Input
-                  type="number"
-                  value={rQuotedFixed}
-                  onChange={(e) => setRQuotedFixed(e.target.value)}
-                />
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Intl Adult Fee
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={rIntlAdult}
+                    onChange={(e) => setRIntlAdult(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Intl Child (2–11y)
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={rIntlChild}
+                    onChange={(e) => setRIntlChild(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Intl Infant (&lt;2y)
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={rIntlInfant}
+                    onChange={(e) => setRIntlInfant(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    {t('quotedMarkupPctLabel')}
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.5"
+                    value={rQuotedPct}
+                    onChange={(e) => setRQuotedPct(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    {t('quotedMarkupFixedLabel')}
+                  </label>
+                  <Input
+                    type="number"
+                    value={rQuotedFixed}
+                    onChange={(e) => setRQuotedFixed(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs text-muted-foreground">
-                  {t('negMarkupPctLabel')}
-                </label>
-                <Input
-                  type="number"
-                  step="0.5"
-                  value={rNegPct}
-                  onChange={(e) => setRNegPct(e.target.value)}
-                />
+            <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2.5">
+              <p className="text-xs font-semibold text-foreground">
+                Layer 2: Nett Fare + Flyongo Service Fee + Platform/Convenience Fee
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Flyongo Service Fee (%)
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.5"
+                    value={rNegPct}
+                    onChange={(e) => setRNegPct(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Flyongo Service Fee (Fixed)
+                  </label>
+                  <Input
+                    type="number"
+                    value={rNegFixed}
+                    onChange={(e) => setRNegFixed(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    {t('minProfitFloorLabel')}
+                  </label>
+                  <Input
+                    type="number"
+                    value={rMinFloor}
+                    onChange={(e) => setRMinFloor(e.target.value)}
+                  />
+                </div>
               </div>
+
               <div>
-                <label className="mb-1 block text-xs text-muted-foreground">
-                  {t('negMarkupFixedLabel')}
+                <label className="mb-1 block text-[11px] text-muted-foreground">
+                  Platform / Convenience Fee Collection Option
                 </label>
-                <Input
-                  type="number"
-                  value={rNegFixed}
-                  onChange={(e) => setRNegFixed(e.target.value)}
-                />
+                <select
+                  value={rPlatformFeeMode}
+                  onChange={(e) =>
+                    setRPlatformFeeMode(e.target.value as PlatformFeeMode)
+                  }
+                  className="w-full rounded-md border border-border bg-muted px-2 py-2 text-sm"
+                >
+                  <option value="full">
+                    Take Full Fixed Platform Fee (100%)
+                  </option>
+                  <option value="percentage">
+                    Take Percentage (%) of Fixed Platform Fee
+                  </option>
+                  <option value="custom_amount">
+                    Take Custom Amount per Adult / Child / Infant
+                  </option>
+                  <option value="waive">
+                    Waive Platform Fee (0 — Flyongo Service Fee only)
+                  </option>
+                </select>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-muted-foreground">
-                  {t('minProfitFloorLabel')}
-                </label>
-                <Input
-                  type="number"
-                  value={rMinFloor}
-                  onChange={(e) => setRMinFloor(e.target.value)}
-                />
-              </div>
+
+              {rPlatformFeeMode === 'percentage' && (
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">
+                    Percentage of Fixed Platform Fee (%)
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={200}
+                    value={rPlatformFeePercent}
+                    onChange={(e) => setRPlatformFeePercent(e.target.value)}
+                  />
+                </div>
+              )}
+
+              {rPlatformFeeMode === 'custom_amount' && (
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      Custom Adult Fee
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={rCustomAdult}
+                      onChange={(e) => setRCustomAdult(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      Custom Child Fee
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={rCustomChild}
+                      onChange={(e) => setRCustomChild(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      Custom Infant Fee
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={rCustomInfant}
+                      onChange={(e) => setRCustomInfant(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>

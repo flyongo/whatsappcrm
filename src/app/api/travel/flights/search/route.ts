@@ -11,6 +11,9 @@ export async function POST(request: Request) {
       departure_date?: string
       return_date?: string
       passengers?: number
+      adults?: number
+      children?: number
+      infants?: number
       cabin_class?: 'economy' | 'premium_economy' | 'business' | 'first'
       currency?: string
       connector_id?: string
@@ -29,6 +32,9 @@ export async function POST(request: Request) {
       departure_date: body.departure_date,
       return_date: body.return_date,
       passengers: body.passengers,
+      adults: body.adults,
+      children: body.children,
+      infants: body.infants,
       cabin_class: body.cabin_class,
       currency: body.currency,
       connector_id: body.connector_id,

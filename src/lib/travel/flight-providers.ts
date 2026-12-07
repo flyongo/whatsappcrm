@@ -7,8 +7,9 @@ import {
 } from './connectors'
 import {
   computeNegotiatedFare,
-  computeQuotedFare,
+  computeQuotedFareBreakdown,
   loadAccountFareRules,
+  normalizePassengerBreakdown,
   selectMatchingFareRule,
   type NegotiatedFareOutcome,
 } from './fare-rules'
@@ -16,8 +17,8 @@ import type {
   FareTier,
   FlightOfferSummary,
   FlightSearchInput,
+  PlatformFeeOverride,
   TravelConnector,
-  TravelFareRule,
 } from './types'
 
 export function normalizeIataCode(raw: string): string {
@@ -139,7 +140,8 @@ export async function searchFlights(
   const returnDate = input.return_date
     ? normalizeTravelDate(input.return_date) ?? undefined
     : undefined
-  const passengers = Math.max(1, Math.min(9, input.passengers ?? 1))
+  const pax = normalizePassengerBreakdown(input)
+  const passengers = Math.max(1, Math.min(9, pax.adults + pax.children + pax.infants))
   const currency = (
     input.currency ||
     (typeof primaryConnector.config?.currency === 'string' &&
@@ -182,10 +184,13 @@ export async function searchFlights(
         )
         const published = rawOffer.published_price ?? rawOffer.base_price
         const net = rawOffer.net_price ?? rawOffer.base_price
-        const quotedPrice = computeQuotedFare({
+        const breakdown = computeQuotedFareBreakdown({
           basePublishedPrice: published,
           rule,
           connectorConfig: conn.config,
+          origin: rawOffer.origin,
+          destination: rawOffer.destination,
+          pax,
         })
         allOffers.push({
           ...rawOffer,
@@ -194,7 +199,8 @@ export async function searchFlights(
           fare_tier: connTier,
           published_price: published,
           net_price: net,
-          total_price: fareMode === 'net' ? net : quotedPrice,
+          total_price: fareMode === 'net' ? net : breakdown.final_total,
+          fare_breakdown: fareMode === 'net' ? undefined : breakdown,
         })
       }
     } else {
@@ -221,8 +227,12 @@ export async function negotiateBestNetFare(
     departure_date: string
     return_date?: string
     passengers?: number
+    adults?: number
+    children?: number
+    infants?: number
     cabin_class?: 'economy' | 'premium_economy' | 'business' | 'first'
     currency?: string
+    platform_fee_override?: PlatformFeeOverride
   },
 ): Promise<{
   outcome: NegotiatedFareOutcome | null
@@ -238,7 +248,12 @@ export async function negotiateBestNetFare(
     input.quotedOffer.airline_code,
   )
 
-  const passengers = Math.max(1, Math.min(9, input.passengers ?? 1))
+  const pax = normalizePassengerBreakdown(
+    input.adults !== undefined || input.children !== undefined || input.infants !== undefined
+      ? input
+      : input.quotedOffer.fare_breakdown?.passengers ?? { passengers: input.passengers },
+  )
+  const passengers = Math.max(1, Math.min(9, pax.adults + pax.children + pax.infants))
   const cabinClass =
     input.cabin_class ||
     (input.quotedOffer.cabin_class as
@@ -283,6 +298,9 @@ export async function negotiateBestNetFare(
     quotedOffer: input.quotedOffer,
     netOffers,
     rule: matchingRule,
+    pax,
+    includePlatformFee: true,
+    platformFeeOverride: input.platform_fee_override,
   })
 
   return {

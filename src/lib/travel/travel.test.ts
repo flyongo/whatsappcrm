@@ -20,6 +20,8 @@ import {
 import {
   computeNegotiatedFare,
   computeQuotedFare,
+  computeQuotedFareBreakdown,
+  detectRouteScope,
   matchesRoutePattern,
   selectMatchingFareRule,
 } from './fare-rules'
@@ -414,5 +416,139 @@ describe('fare rules, Travelogy net negotiation & bank UPI link', () => {
     expect(link.payment_link_url).toContain('am=14626.00')
     expect(link.bank_instructions).toContain('HDFC0000123')
     expect(link.bank_instructions).toContain('50200012345678')
+  })
+
+  it('computes Layer 1 Domestic & International platform fees per Adult, Child, and Infant (<2y)', () => {
+    expect(detectRouteScope('DEL', 'BOM')).toBe('domestic')
+    expect(detectRouteScope('HDO', 'GOX')).toBe('domestic')
+    expect(detectRouteScope('DEL', 'DXB')).toBe('international')
+
+    const pax = { adults: 2, children: 1, infants: 1 }
+
+    // Domestic: 2*599 + 1*599 + 1*199 = 1996
+    const domBreakdown = computeQuotedFareBreakdown({
+      basePublishedPrice: 12000,
+      rule: null,
+      origin: 'DEL',
+      destination: 'BOM',
+      pax,
+    })
+    expect(domBreakdown.route_scope).toBe('domestic')
+    expect(domBreakdown.platform_fee_total).toBe(1996)
+    expect(domBreakdown.final_total).toBe(13996)
+
+    // International: 2*799 + 1*799 + 1*799 = 3196
+    const intlBreakdown = computeQuotedFareBreakdown({
+      basePublishedPrice: 45000,
+      rule: null,
+      origin: 'DEL',
+      destination: 'DXB',
+      pax,
+    })
+    expect(intlBreakdown.route_scope).toBe('international')
+    expect(intlBreakdown.platform_fee_total).toBe(3196)
+    expect(intlBreakdown.final_total).toBe(48196)
+  })
+
+  it('computes Layer 2 Nett Fare + Flyongo Service Fee + flexible Platform/Convenience Fee options', () => {
+    const pax = { adults: 2, children: 1, infants: 1 }
+    const quotedOffer: FlightOfferSummary = {
+      id: 'q-dom',
+      provider: 'amadeus',
+      airline: 'IndiGo',
+      airline_code: '6E',
+      flight_number: '6E2131',
+      origin: 'DEL',
+      destination: 'BOM',
+      departure_at: '2026-12-20T09:00:00',
+      arrival_at: '2026-12-20T11:15:00',
+      stops: 0,
+      base_price: 12000,
+      total_price: 13996,
+      currency: 'INR',
+      cabin_class: 'economy',
+    }
+    const netOffer: FlightOfferSummary = {
+      ...quotedOffer,
+      id: 'n-dom',
+      provider: 'travelogy',
+      connector_name: 'Travelogy Net',
+      base_price: 11000,
+      net_price: 11000,
+      total_price: 11000,
+    }
+    const baseRule: TravelFareRule = {
+      id: 'r-dom',
+      account_id: 'a1',
+      created_by: 'u1',
+      name: 'Domestic Two-Layer',
+      is_active: true,
+      priority: 1,
+      route_pattern: '*-*',
+      route_scope: 'domestic',
+      airline_codes: [],
+      quoted_markup_percent: 0,
+      quoted_markup_fixed: 0,
+      negotiated_markup_percent: 2, // 2% of 11000 = 220
+      negotiated_markup_fixed: 100, // + 100 = 320 Flyongo service fee
+      min_profit_floor: 200,
+      negotiation_mode: 'lowest_net_across_apis',
+      platform_fee_mode: 'full',
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+    }
+
+    // 1. Full platform fee: 11000 + 320 + 1996 = 13316
+    const fullOutcome = computeNegotiatedFare({
+      quotedOffer,
+      netOffers: [netOffer],
+      rule: baseRule,
+      pax,
+      includePlatformFee: true,
+    })
+    expect(fullOutcome?.breakdown?.flyongo_service_fee).toBe(320)
+    expect(fullOutcome?.breakdown?.platform_fee_total).toBe(1996)
+    expect(fullOutcome?.negotiatedPrice).toBe(13316)
+
+    // 2. 50% of fixed platform fee: 11000 + 320 + 998 = 12318
+    const pctOutcome = computeNegotiatedFare({
+      quotedOffer,
+      netOffers: [netOffer],
+      rule: baseRule,
+      pax,
+      includePlatformFee: true,
+      platformFeeOverride: { mode: 'percentage', percent: 50 },
+    })
+    expect(pctOutcome?.breakdown?.platform_fee_total).toBe(998)
+    expect(pctOutcome?.negotiatedPrice).toBe(12318)
+
+    // 3. Custom per-pax platform fee: 2*200 + 1*150 + 1*50 = 600 => 11920
+    const customOutcome = computeNegotiatedFare({
+      quotedOffer,
+      netOffers: [netOffer],
+      rule: baseRule,
+      pax,
+      includePlatformFee: true,
+      platformFeeOverride: {
+        mode: 'custom_amount',
+        custom_adult: 200,
+        custom_child: 150,
+        custom_infant: 50,
+      },
+    })
+    expect(customOutcome?.breakdown?.platform_fee_total).toBe(600)
+    expect(customOutcome?.negotiatedPrice).toBe(11920)
+
+    // 4. Waive platform fee: 11000 + 320 + 0 = 11320
+    const waiveOutcome = computeNegotiatedFare({
+      quotedOffer,
+      netOffers: [netOffer],
+      rule: baseRule,
+      pax,
+      includePlatformFee: true,
+      platformFeeOverride: { mode: 'waive' },
+    })
+    expect(waiveOutcome?.breakdown?.platform_fee_total).toBe(0)
+    expect(waiveOutcome?.negotiatedPrice).toBe(11320)
   })
 })

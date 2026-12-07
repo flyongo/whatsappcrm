@@ -44,6 +44,42 @@ export async function PATCH(
     if (typeof body.negotiation_mode === 'string') {
       patch.negotiation_mode = body.negotiation_mode
     }
+    if (typeof body.route_scope === 'string') {
+      patch.route_scope = body.route_scope
+    }
+    if (body.domestic_adult_platform_fee !== undefined) {
+      patch.domestic_adult_platform_fee = Math.max(0, Number(body.domestic_adult_platform_fee) || 0)
+    }
+    if (body.domestic_child_platform_fee !== undefined) {
+      patch.domestic_child_platform_fee = Math.max(0, Number(body.domestic_child_platform_fee) || 0)
+    }
+    if (body.domestic_infant_platform_fee !== undefined) {
+      patch.domestic_infant_platform_fee = Math.max(0, Number(body.domestic_infant_platform_fee) || 0)
+    }
+    if (body.international_adult_platform_fee !== undefined) {
+      patch.international_adult_platform_fee = Math.max(0, Number(body.international_adult_platform_fee) || 0)
+    }
+    if (body.international_child_platform_fee !== undefined) {
+      patch.international_child_platform_fee = Math.max(0, Number(body.international_child_platform_fee) || 0)
+    }
+    if (body.international_infant_platform_fee !== undefined) {
+      patch.international_infant_platform_fee = Math.max(0, Number(body.international_infant_platform_fee) || 0)
+    }
+    if (typeof body.platform_fee_mode === 'string') {
+      patch.platform_fee_mode = body.platform_fee_mode
+    }
+    if (body.platform_fee_percent !== undefined) {
+      patch.platform_fee_percent = Math.max(0, Number(body.platform_fee_percent) || 0)
+    }
+    if (body.custom_adult_platform_fee !== undefined) {
+      patch.custom_adult_platform_fee = Math.max(0, Number(body.custom_adult_platform_fee) || 0)
+    }
+    if (body.custom_child_platform_fee !== undefined) {
+      patch.custom_child_platform_fee = Math.max(0, Number(body.custom_child_platform_fee) || 0)
+    }
+    if (body.custom_infant_platform_fee !== undefined) {
+      patch.custom_infant_platform_fee = Math.max(0, Number(body.custom_infant_platform_fee) || 0)
+    }
 
     const { data, error } = await supabase
       .from('travel_fare_rules')
