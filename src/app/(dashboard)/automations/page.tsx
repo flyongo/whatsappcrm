@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/dialog"
 import { AUTOMATION_TEMPLATES, type TemplateSlug } from "@/lib/automations/templates"
 import { triggerMeta, formatRelative, isKnownTrigger } from "@/lib/automations/trigger-meta"
+import { PerisclawStudio } from "@/components/automations/perisclaw-studio"
 import { cn } from "@/lib/utils"
 
 const TEMPLATE_ORDER: TemplateSlug[] = [
@@ -193,6 +194,8 @@ export default function AutomationsPage() {
           {t("create")}
         </GatedButton>
       </div>
+
+      <PerisclawStudio canWrite={canCreate} onAutomationCreated={load} />
 
       {showTemplates && (
         <section>
