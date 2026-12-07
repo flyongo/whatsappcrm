@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Upload,
@@ -116,6 +117,7 @@ export function UltraAddContactModal({
     null,
   );
   const [bridgeBusy, setBridgeBusy] = useState(false);
+  const [bridgeError, setBridgeError] = useState<string | null>(null);
   const [bridgeGroups, setBridgeGroups] = useState<WaBridgeGroup[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupSearch, setGroupSearch] = useState('');
@@ -219,6 +221,7 @@ export function UltraAddContactModal({
     try {
       const res = await callBridge('health');
       setBridgeOnline(true);
+      setBridgeError(res.error ?? null);
       if (res.status) setBridgeStatus(res.status);
       if (res.me) setBridgeMe(res.me);
       if (res.status === 'qr_ready') {
@@ -264,6 +267,7 @@ export function UltraAddContactModal({
       try {
         const res = await callBridge('qr');
         setBridgeOnline(true);
+        setBridgeError(res.error ?? null);
         if (res.status) setBridgeStatus(res.status);
         setQrDataUrl(res.qrDataUrl ?? null);
         setBridgeMe(res.me ?? null);
@@ -277,9 +281,11 @@ export function UltraAddContactModal({
 
   const handleGenerateWaQr = async () => {
     setBridgeBusy(true);
+    setBridgeError(null);
     try {
       const res = await callBridge('connect');
       setBridgeOnline(true);
+      setBridgeError(res.error ?? null);
       setBridgeStatus(res.status || 'connecting');
       setQrDataUrl(res.qrDataUrl ?? null);
       setBridgeMe(res.me ?? null);
@@ -684,9 +690,11 @@ export function UltraAddContactModal({
                     ? `WhatsApp Linked (${bridgeMe?.name || bridgeMe?.id || 'Active'})`
                     : bridgeStatus === 'qr_ready'
                       ? 'QR Code Ready — Waiting for Scan'
-                      : bridgeOnline
-                        ? 'Bridge Online — Ready to Generate QR'
-                        : 'Bridge Offline (Local or VPS Needed)'}
+                      : bridgeStatus === 'connecting'
+                        ? 'Completing WhatsApp Login…'
+                        : bridgeOnline
+                          ? 'Bridge Online — Ready to Generate QR'
+                          : 'Bridge Offline (Local or VPS Needed)'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -865,6 +873,35 @@ export function UltraAddContactModal({
                 </div>
               </div>
             )}
+
+            {bridgeError && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+                <span>{bridgeError}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-[11px]"
+                  disabled={bridgeBusy}
+                  onClick={async () => {
+                    await handleDisconnectWa();
+                    await handleGenerateWaQr();
+                  }}
+                >
+                  Reset &amp; New QR
+                </Button>
+              </div>
+            )}
+
+            <div className="flex items-start gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-[11px] text-muted-foreground">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500 mt-0.5" />
+              <span>
+                <strong className="text-foreground">Read-Only Safe-Sync Mode:</strong>{' '}
+                Never sends outbound messages, keeps your phone offline/quiet, and
+                caches group lists. Always use official{' '}
+                <strong>Meta WhatsApp Cloud API</strong> in Settings for broadcasts.
+              </span>
+            </div>
 
             {bridgeOnline !== false && bridgeStatus !== 'connected' && !qrDataUrl && (
               <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center space-y-3">
