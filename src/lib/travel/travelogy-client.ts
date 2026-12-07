@@ -121,6 +121,11 @@ export function buildTravelogyAirSearchPayload(args: {
   pax: PassengerBreakdown
   cabinClass: string
   airlineFilter?: string
+  inventoryType?: number
+  sourceType?: number
+  srCitizen?: boolean
+  studentFare?: boolean
+  defenceFare?: boolean
 }): Record<string, unknown> {
   const isDomestic =
     detectRouteScope(args.origin, args.destination) === 'domestic'
@@ -150,11 +155,11 @@ export function buildTravelogyAirSearchPayload(args: {
     Child_Count: String(args.pax.children),
     Infant_Count: String(args.pax.infants),
     Class_Of_Travel: mapCabinToTravelogyClass(args.cabinClass),
-    InventoryType: 0,
-    Source_Type: 0,
-    SrCitizen_Search: false,
-    StudentFare_Search: false,
-    DefenceFare_Search: false,
+    InventoryType: args.inventoryType ?? 0,
+    Source_Type: args.sourceType ?? 0,
+    SrCitizen_Search: Boolean(args.srCitizen),
+    StudentFare_Search: Boolean(args.studentFare),
+    DefenceFare_Search: Boolean(args.defenceFare),
     Filtered_Airline: [{ Airline_Code: args.airlineFilter ?? '' }],
   }
 }
@@ -407,4 +412,78 @@ export async function postTravelogyOperation(args: {
     )
   }
   return json
+}
+
+export type TravelogyDetailAction = 'fare_rule' | 'reprice' | 'ssr' | 'seatmap'
+
+export async function fetchTravelogyFlightDetails(args: {
+  connector: TravelConnector
+  secrets: TravelConnectorSecrets
+  action: TravelogyDetailAction
+  searchKey: string
+  flightKey: string
+  fareId?: string
+}): Promise<Record<string, unknown>> {
+  const { connector, secrets, action, searchKey, flightKey, fareId } = args
+
+  if (action === 'fare_rule') {
+    return postTravelogyOperation({
+      connector,
+      secrets,
+      endpointConfigKey: 'fare_rule_url',
+      defaultOperation: TRAVELOGY_OPERATIONS.fareRule,
+      body: {
+        Search_Key: searchKey,
+        Flight_Key: flightKey,
+        ...(fareId ? { Fare_Id: fareId } : {}),
+      },
+    })
+  }
+
+  if (action === 'reprice') {
+    return postTravelogyOperation({
+      connector,
+      secrets,
+      endpointConfigKey: 'reprice_url',
+      defaultOperation: TRAVELOGY_OPERATIONS.reprice,
+      body: {
+        Search_Key: searchKey,
+        AirRepriceRequests: [
+          {
+            Flight_Key: flightKey,
+            ...(fareId ? { Fare_Id: fareId } : {}),
+          },
+        ],
+      },
+    })
+  }
+
+  if (action === 'ssr') {
+    return postTravelogyOperation({
+      connector,
+      secrets,
+      endpointConfigKey: 'ssr_url',
+      defaultOperation: TRAVELOGY_OPERATIONS.ssr,
+      body: {
+        Search_Key: searchKey,
+        AirSSRRequestDetails: [
+          {
+            Flight_Key: flightKey,
+            ...(fareId ? { Fare_Id: fareId } : {}),
+          },
+        ],
+      },
+    })
+  }
+
+  return postTravelogyOperation({
+    connector,
+    secrets,
+    endpointConfigKey: 'seatmap_url',
+    defaultOperation: TRAVELOGY_OPERATIONS.seatMap,
+    body: {
+      Search_Key: searchKey,
+      Flight_Keys: [flightKey],
+    },
+  })
 }

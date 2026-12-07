@@ -96,6 +96,17 @@ export function TravelConnectorsSettings() {
   const [travelogyReprintUrl, setTravelogyReprintUrl] = useState('');
   const [travelogySsrUrl, setTravelogySsrUrl] = useState('');
   const [travelogySeatMapUrl, setTravelogySeatMapUrl] = useState('');
+  const [travelogyInventoryType, setTravelogyInventoryType] = useState('0');
+  const [travelogySrCitizen, setTravelogySrCitizen] = useState(false);
+  const [travelogyStudentFare, setTravelogyStudentFare] = useState(false);
+  const [travelogyDefenceFare, setTravelogyDefenceFare] = useState(false);
+  const [travelogyAutoReprice, setTravelogyAutoReprice] = useState(true);
+
+  // Flight provider guardrails (Amadeus / Duffel / Custom REST)
+  const [maxOffers, setMaxOffers] = useState('8');
+  const [timeoutMs, setTimeoutMs] = useState('15000');
+  const [nonStopOnly, setNonStopOnly] = useState(false);
+  const [officeId, setOfficeId] = useState('');
 
   // Bank / UPI config
   const [upiId, setUpiId] = useState('');
@@ -163,6 +174,15 @@ export function TravelConnectorsSettings() {
     setTravelogyReprintUrl('');
     setTravelogySsrUrl('');
     setTravelogySeatMapUrl('');
+    setTravelogyInventoryType('0');
+    setTravelogySrCitizen(false);
+    setTravelogyStudentFare(false);
+    setTravelogyDefenceFare(false);
+    setTravelogyAutoReprice(true);
+    setMaxOffers('8');
+    setTimeoutMs('15000');
+    setNonStopOnly(false);
+    setOfficeId('');
     setUpiId('');
     setPayeeName('');
     setBankName('');
@@ -266,6 +286,25 @@ export function TravelConnectorsSettings() {
     setTravelogySeatMapUrl(
       typeof c.config?.seatmap_url === 'string' ? c.config.seatmap_url : '',
     );
+    setTravelogyInventoryType(
+      c.config?.inventory_type !== undefined
+        ? String(c.config.inventory_type)
+        : '0',
+    );
+    setTravelogySrCitizen(Boolean(c.config?.sr_citizen_search));
+    setTravelogyStudentFare(Boolean(c.config?.student_fare_search));
+    setTravelogyDefenceFare(Boolean(c.config?.defence_fare_search));
+    setTravelogyAutoReprice(c.config?.auto_reprice !== false);
+    setMaxOffers(
+      c.config?.max_offers !== undefined ? String(c.config.max_offers) : '8',
+    );
+    setTimeoutMs(
+      c.config?.timeout_ms !== undefined ? String(c.config.timeout_ms) : '15000',
+    );
+    setNonStopOnly(Boolean(c.config?.non_stop_only));
+    setOfficeId(
+      typeof c.config?.office_id === 'string' ? c.config.office_id : '',
+    );
     setUpiId(typeof c.config?.upi_id === 'string' ? c.config.upi_id : '');
     setPayeeName(
       typeof c.config?.payee_name === 'string' ? c.config.payee_name : '',
@@ -309,11 +348,20 @@ export function TravelConnectorsSettings() {
         config.fixed_markup_amount = Number(markupFixed) || 0;
         config.fare_tier = fareTier;
         config.priority = Number(priority) || 100;
+        config.max_offers = Math.max(1, Math.min(30, Number(maxOffers) || 8));
+        config.timeout_ms = Math.max(3000, Math.min(45000, Number(timeoutMs) || 15000));
+        if (nonStopOnly) config.non_stop_only = true;
+        if (officeId.trim()) config.office_id = officeId.trim().toUpperCase();
         if (provider === 'travelogy') {
           config.base_url = travelogyBaseUrl.trim();
           config.auth_mode = travelogyAuthMode;
           config.auth_endpoint = travelogyAuthEndpoint.trim();
           config.search_endpoint = travelogySearchEndpoint.trim();
+          config.inventory_type = Number(travelogyInventoryType) || 0;
+          config.sr_citizen_search = travelogySrCitizen;
+          config.student_fare_search = travelogyStudentFare;
+          config.defence_fare_search = travelogyDefenceFare;
+          config.auto_reprice = travelogyAutoReprice;
           if (travelogyIpAddress.trim())
             config.ip_address = travelogyIpAddress.trim();
           if (travelogyImeiNumber.trim())
@@ -603,6 +651,63 @@ export function TravelConnectorsSettings() {
                 </Button>
               )}
             </div>
+
+            <Card className="border-border bg-gradient-to-r from-sky-500/5 via-card to-emerald-500/5 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-foreground">
+                  Two-Layer Flight API &amp; 7-Stage Booking Flow
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <Badge variant="outline">
+                    Layer 1 Regular:{' '}
+                    {
+                      flightConnectors.filter(
+                        (c) =>
+                          c.is_active &&
+                          (c.config?.fare_tier === 'regular' ||
+                            c.config?.fare_tier === 'both' ||
+                            !c.config?.fare_tier),
+                      ).length
+                    }{' '}
+                    active
+                  </Badge>
+                  <Badge variant="outline" className="border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
+                    Layer 2 Nett:{' '}
+                    {
+                      flightConnectors.filter(
+                        (c) =>
+                          c.is_active &&
+                          (c.config?.fare_tier === 'net' ||
+                            c.config?.fare_tier === 'both' ||
+                            !c.config?.fare_tier),
+                      ).length
+                    }{' '}
+                    active
+                  </Badge>
+                </div>
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-7 text-[11px]">
+                {[
+                  ['1. Regular Search', 'Normal fare + Platform Fee (₹599/199 Dom, ₹799 Intl)'],
+                  ['2. Deal Fare Nett', 'Click "Negotiate for Flyongo Deal Fare" for all Nett APIs'],
+                  ['3. FareRule & Reprice', 'Live Air_FareRule + Air_Reprice fare lock'],
+                  ['4. SSR & SeatMap', 'Meals, baggage & free/paid seat map'],
+                  ['5. Quote & Pay', 'WhatsApp quote + Razorpay / Stripe / UPI proof'],
+                  ['6. Air_Ticketing', 'Issue PNR & e-ticket after verified payment'],
+                  ['7. Reprint & Alerts', 'Air_Reprint voucher + T-24h check-in alert'],
+                ].map(([title, desc]) => (
+                  <div
+                    key={title}
+                    className="rounded-md border border-border/70 bg-background/70 p-2"
+                  >
+                    <p className="font-semibold text-foreground">{title}</p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-muted-foreground">
+                      {desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </Card>
             {flightConnectors.length === 0 ? (
               <Card className="border-dashed border-border bg-card/50 p-5 text-sm text-muted-foreground">
                 {t('noFlightConnectors')}
@@ -651,7 +756,7 @@ export function TravelConnectorsSettings() {
       )}
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editingId ? t('modalEditTitle') : t('modalAddTitle')}
@@ -978,6 +1083,142 @@ export function TravelConnectorsSettings() {
                     />
                   </div>
                 </div>
+
+                <div className="border-t border-border/60 pt-2.5 space-y-2">
+                  <p className="text-[11px] font-semibold text-foreground">
+                    Search Modifiers &amp; Deal Guardrails
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                        InventoryType
+                      </label>
+                      <select
+                        value={travelogyInventoryType}
+                        onChange={(e) =>
+                          setTravelogyInventoryType(e.target.value)
+                        }
+                        className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-xs"
+                      >
+                        <option value="0">0 · All (GDS + LCC)</option>
+                        <option value="1">1 · GDS Only</option>
+                        <option value="2">2 · LCC Only</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                        Max Offers
+                      </label>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={maxOffers}
+                        onChange={(e) => setMaxOffers(e.target.value)}
+                        className="text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                        Timeout (ms)
+                      </label>
+                      <Input
+                        type="number"
+                        min={3000}
+                        max={45000}
+                        value={timeoutMs}
+                        onChange={(e) => setTimeoutMs(e.target.value)}
+                        className="text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-4 pt-1 text-xs text-muted-foreground">
+                    <label className="flex items-center gap-1.5">
+                      <Switch
+                        checked={travelogyAutoReprice}
+                        onCheckedChange={setTravelogyAutoReprice}
+                      />
+                      Auto-Reprice before Quote
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <Switch
+                        checked={travelogySrCitizen}
+                        onCheckedChange={setTravelogySrCitizen}
+                      />
+                      SrCitizen
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <Switch
+                        checked={travelogyStudentFare}
+                        onCheckedChange={setTravelogyStudentFare}
+                      />
+                      Student Fare
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <Switch
+                        checked={travelogyDefenceFare}
+                        onCheckedChange={setTravelogyDefenceFare}
+                      />
+                      Defence Fare
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {category === 'flight_api' && provider !== 'travelogy' && (
+              <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+                <p className="text-[11px] font-semibold text-foreground">
+                  Search Guardrails ({PROVIDER_LABELS[provider]})
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      Max Offers
+                    </label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={maxOffers}
+                      onChange={(e) => setMaxOffers(e.target.value)}
+                      className="text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      Timeout (ms)
+                    </label>
+                    <Input
+                      type="number"
+                      min={3000}
+                      max={45000}
+                      value={timeoutMs}
+                      onChange={(e) => setTimeoutMs(e.target.value)}
+                      className="text-xs"
+                    />
+                  </div>
+                  {provider === 'amadeus' && (
+                    <div>
+                      <label className="mb-1 block text-[11px] text-muted-foreground">
+                        Office ID / PCC (opt.)
+                      </label>
+                      <Input
+                        value={officeId}
+                        onChange={(e) => setOfficeId(e.target.value)}
+                        placeholder="DEL1A0980"
+                        className="text-xs"
+                      />
+                    </div>
+                  )}
+                </div>
+                <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+                  <Switch
+                    checked={nonStopOnly}
+                    onCheckedChange={setNonStopOnly}
+                  />
+                  Prefer Non-Stop Flights Only
+                </label>
               </div>
             )}
 

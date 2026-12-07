@@ -228,6 +228,13 @@ export function TravelDesk() {
     connector_name?: string | null;
     error?: string | null;
   } | null>(null);
+  const [flightDetailModal, setFlightDetailModal] = useState<{
+    open: boolean;
+    title: string;
+    loading: boolean;
+    data: Record<string, unknown> | null;
+    error?: string;
+  }>({ open: false, title: '', loading: false, data: null });
 
   const loadAll = useCallback(async () => {
     if (!accountId) return;
@@ -968,6 +975,64 @@ export function TravelDesk() {
     }
   };
 
+  const handleInspectFlightDetail = async (
+    offer: FlightOfferSummary,
+    action: 'fare_rule' | 'reprice' | 'ssr' | 'seatmap',
+  ) => {
+    const raw = (offer.raw_offer ?? {}) as Record<string, unknown>;
+    const searchKey = typeof raw.Search_Key === 'string' ? raw.Search_Key : '';
+    const flightKey = typeof raw.Flight_Key === 'string' ? raw.Flight_Key : '';
+    const fareId = typeof raw.Fare_Id === 'string' ? raw.Fare_Id : undefined;
+    if (!offer.connector_id || !searchKey || !flightKey) {
+      toast.error('Live Travelogy Search_Key / Flight_Key not available on this offer.');
+      return;
+    }
+    const labels: Record<typeof action, string> = {
+      fare_rule: `Live Fare Rules · ${offer.flight_number}`,
+      reprice: `Live Fare Reprice · ${offer.flight_number}`,
+      ssr: `Live SSR (Meals / Baggage) · ${offer.flight_number}`,
+      seatmap: `Live Seat Map · ${offer.flight_number}`,
+    };
+    setFlightDetailModal({
+      open: true,
+      title: labels[action],
+      loading: true,
+      data: null,
+    });
+    try {
+      const res = await fetch('/api/travel/flights/details', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          connector_id: offer.connector_id,
+          action,
+          search_key: searchKey,
+          flight_key: flightKey,
+          fare_id: fareId,
+        }),
+      });
+      const json = (await res.json()) as {
+        data?: Record<string, unknown>;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(json.error || 'Failed to fetch flight details');
+      setFlightDetailModal({
+        open: true,
+        title: labels[action],
+        loading: false,
+        data: json.data ?? null,
+      });
+    } catch (err) {
+      setFlightDetailModal({
+        open: true,
+        title: labels[action],
+        loading: false,
+        data: null,
+        error: err instanceof Error ? err.message : 'Request failed',
+      });
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1448,6 +1513,26 @@ export function TravelDesk() {
         </div>
       ) : tab === 'flights' ? (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+            <span className="font-semibold text-foreground mr-1">
+              Flight Flow:
+            </span>
+            <Badge variant="secondary" className="text-[10px]">
+              1. Regular Fare + Platform Fee
+            </Badge>
+            <span>→</span>
+            <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
+              2. Negotiate for Flyongo Deal Fare (All Nett APIs)
+            </Badge>
+            <span>→</span>
+            <Badge variant="outline" className="text-[10px]">
+              3. FareRule / Reprice / SSR / SeatMap
+            </Badge>
+            <span>→</span>
+            <Badge variant="outline" className="text-[10px]">
+              4. Book &amp; Collect Payment
+            </Badge>
+          </div>
           <Card className="border-border bg-card p-4">
             <div className="grid gap-3 sm:grid-cols-6">
               <div>
@@ -1783,11 +1868,77 @@ export function TravelDesk() {
                                     ` · Saves ${offer.currency} ${neg.savings.toLocaleString()}`}
                                 </p>
                               </div>
-                              <div className="flex items-center gap-2.5">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
                                   {offer.currency}{' '}
                                   {neg.negotiatedPrice.toLocaleString()}
                                 </span>
+                                {Boolean(
+                                  neg.bestNetOffer.connector_id &&
+                                    (neg.bestNetOffer.raw_offer as Record<string, unknown> | undefined)
+                                      ?.Search_Key &&
+                                    (neg.bestNetOffer.raw_offer as Record<string, unknown> | undefined)
+                                      ?.Flight_Key,
+                                ) && (
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 px-2 text-[11px]"
+                                      onClick={() =>
+                                        void handleInspectFlightDetail(
+                                          neg.bestNetOffer,
+                                          'fare_rule',
+                                        )
+                                      }
+                                    >
+                                      FareRule
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 px-2 text-[11px]"
+                                      onClick={() =>
+                                        void handleInspectFlightDetail(
+                                          neg.bestNetOffer,
+                                          'reprice',
+                                        )
+                                      }
+                                    >
+                                      Reprice
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 px-2 text-[11px]"
+                                      onClick={() =>
+                                        void handleInspectFlightDetail(
+                                          neg.bestNetOffer,
+                                          'ssr',
+                                        )
+                                      }
+                                    >
+                                      SSR
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 px-2 text-[11px]"
+                                      onClick={() =>
+                                        void handleInspectFlightDetail(
+                                          neg.bestNetOffer,
+                                          'seatmap',
+                                        )
+                                      }
+                                    >
+                                      Seats
+                                    </Button>
+                                  </div>
+                                )}
                                 {canWrite && (
                                   <Button
                                     type="button"
@@ -2853,6 +3004,48 @@ export function TravelDesk() {
             >
               {savingRule && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Live Travelogy Stage Inspector Modal */}
+      <Dialog
+        open={flightDetailModal.open}
+        onOpenChange={(open) =>
+          setFlightDetailModal((prev) => ({ ...prev, open }))
+        }
+      >
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{flightDetailModal.title}</DialogTitle>
+            <DialogDescription>
+              Live supplier response from Travelogy Client 2.0 Air API
+            </DialogDescription>
+          </DialogHeader>
+          {flightDetailModal.loading ? (
+            <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Fetching live supplier data...
+            </div>
+          ) : flightDetailModal.error ? (
+            <p className="rounded-md border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400">
+              {flightDetailModal.error}
+            </p>
+          ) : (
+            <pre className="max-h-96 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-[11px] leading-relaxed">
+              {JSON.stringify(flightDetailModal.data, null, 2)}
+            </pre>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                setFlightDetailModal((prev) => ({ ...prev, open: false }))
+              }
+            >
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>

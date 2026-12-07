@@ -706,6 +706,12 @@ async function searchTravelogy(
       returnDate: params.return_date,
       pax,
       cabinClass: params.cabin_class,
+      inventoryType:
+        typeof cfg.inventory_type === 'number' ? cfg.inventory_type : 0,
+      sourceType: typeof cfg.source_type === 'number' ? cfg.source_type : 0,
+      srCitizen: Boolean(cfg.sr_citizen_search),
+      studentFare: Boolean(cfg.student_fare_search),
+      defenceFare: Boolean(cfg.defence_fare_search),
     })
     const json = await postTravelogyOperation({
       connector,
