@@ -10,11 +10,12 @@ import { AiPlayground } from '@/components/agents/ai-playground';
 import { AiSalesAgents } from '@/components/agents/ai-sales-agents';
 import { AiUsageCard } from '@/components/agents/ai-usage';
 import { AiIntentsPanel, VoiceAiPanel } from '@/components/agents/ai-intents-and-voice';
+import { SelfLearningMemoryCard } from '@/components/agents/self-learning-memory-card';
 import { AiConfig } from '@/components/settings/ai-config';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 
-type Tab = 'playground' | 'sales' | 'intents' | 'voice' | 'setup' | 'usage';
+type Tab = 'playground' | 'sales' | 'memory' | 'intents' | 'voice' | 'setup' | 'usage';
 
 export default function AgentsPage() {
   const t = useTranslations('Agents');
@@ -118,6 +119,9 @@ export default function AgentsPage() {
             <TabsTrigger value="sales">
               <BriefcaseBusiness className="mr-1.5 h-4 w-4" /> {t('tabSalesAgents')}
             </TabsTrigger>
+            <TabsTrigger value="memory">
+              <Sparkles className="mr-1.5 h-4 w-4" /> Self-Learning
+            </TabsTrigger>
             <TabsTrigger value="intents">
               <BrainCircuit className="mr-1.5 h-4 w-4" /> AI Intent Matching
             </TabsTrigger>
@@ -140,6 +144,10 @@ export default function AgentsPage() {
 
           <TabsContent value="sales" className="mt-4">
             <AiSalesAgents />
+          </TabsContent>
+
+          <TabsContent value="memory" className="mt-4">
+            <SelfLearningMemoryCard />
           </TabsContent>
 
           <TabsContent value="intents" className="mt-4">

@@ -361,6 +361,57 @@ export async function saveToSemanticMemory(
   await persistAccountMemory(db, accountId, trimmed)
 }
 
+/**
+ * Batch-saves multiple Q&A pairs into workspace memory with a single DB write.
+ */
+export async function saveBatchToSemanticMemory(
+  db: SupabaseClient,
+  accountId: string,
+  pairs: Array<{ question: string; answer: string }>,
+): Promise<number> {
+  const entries = await ensureAccountMemoryLoaded(db, accountId)
+  const now = Date.now()
+  let addedOrUpdated = 0
+
+  for (const pair of pairs) {
+    if (!isReusableTravelQuery(pair.question, pair.answer)) continue
+    const tokens = extractSignificantTokens(pair.question)
+    if (tokens.length < 2) continue
+
+    const normalizedQ = pair.question.trim().toLowerCase()
+    const idx = entries.findIndex(
+      (e) => e.question.trim().toLowerCase() === normalizedQ,
+    )
+    if (idx !== -1) {
+      entries[idx] = {
+        ...entries[idx],
+        answer: pair.answer.trim(),
+        tokens,
+        lastHitAt: now,
+      }
+    } else {
+      entries.push({
+        question: pair.question.trim(),
+        answer: pair.answer.trim(),
+        tokens,
+        hits: 0,
+        savedTokensEstimate: 0,
+        createdAt: now,
+        lastHitAt: now,
+      })
+    }
+    addedOrUpdated += 1
+  }
+
+  if (addedOrUpdated > 0) {
+    const trimmed = entries.slice(-MAX_ENTRIES_PER_ACCOUNT)
+    hotCache.set(accountId, { entries: trimmed, loadedFromDbAt: now })
+    await persistAccountMemory(db, accountId, trimmed)
+  }
+
+  return addedOrUpdated
+}
+
 export async function getSemanticMemoryStats(
   db: SupabaseClient,
   accountId: string,

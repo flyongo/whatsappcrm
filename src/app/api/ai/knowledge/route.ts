@@ -7,6 +7,8 @@ import {
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument, type IngestResult } from '@/lib/ai/knowledge'
+import { distillDocumentIntoMemory } from '@/lib/ai/self-learning'
+import { QA_MEMORY_DOC_TITLE } from '@/lib/ai/semantic-memory'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
 
@@ -24,6 +26,7 @@ export async function GET() {
       .from('ai_knowledge_documents')
       .select('id, title, updated_at')
       .eq('account_id', accountId)
+      .neq('title', QA_MEMORY_DOC_TITLE)
       .order('updated_at', { ascending: false })
     if (error) {
       console.error('[ai/knowledge GET] error:', error)
@@ -112,15 +115,22 @@ export async function POST(request: Request) {
       })
     }
 
+    const distilledFaqs = await distillDocumentIntoMemory(
+      supabase,
+      accountId,
+      title,
+      content,
+    ).catch(() => 0)
+
     if (corrupt) {
       return NextResponse.json({
         success: true,
         id: doc.id,
-        warning:
-          t('ai.knowledge.savedKeywordOnly'),
+        distilledFaqs,
+        warning: t('ai.knowledge.savedKeywordOnly'),
       })
     }
-    return NextResponse.json({ success: true, id: doc.id })
+    return NextResponse.json({ success: true, id: doc.id, distilledFaqs })
   } catch (err) {
     return toErrorResponse(err)
   }

@@ -12,6 +12,7 @@ import {
   SendMessageError,
 } from '@/lib/whatsapp/send-message'
 import { isUniqueViolation } from '@/lib/contacts/dedupe'
+import { learnFromHumanAgentReply } from '@/lib/ai/self-learning'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -171,6 +172,16 @@ export async function POST(request: Request) {
         replyToMessageId: reply_to_message_id,
         senderId: userId,
       })
+
+      // Agent-in-the-Loop (AITL): learn verified human replies into FlyOnGo Semantic Memory
+      if (message_type === 'text' && typeof content_text === 'string') {
+        void learnFromHumanAgentReply(
+          supabase,
+          accountId,
+          conversationId,
+          content_text,
+        )
+      }
 
       return NextResponse.json({
         success: true,
