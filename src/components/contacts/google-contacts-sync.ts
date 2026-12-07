@@ -10,12 +10,24 @@ declare global {
           initTokenClient: (config: {
             client_id: string
             scope: string
-            callback: (resp: { access_token?: string; error?: string }) => void
+            callback: (resp: { access_token?: string; error?: string; error_description?: string }) => void
           }) => { requestAccessToken: () => void }
         }
       }
     }
   }
+}
+
+interface PeopleConnection {
+  names?: Array<{ displayName?: string }>
+  phoneNumbers?: Array<{ value?: string; canonicalForm?: string }>
+  emailAddresses?: Array<{ value?: string }>
+  organizations?: Array<{ name?: string }>
+}
+
+interface PeopleConnectionsResponse {
+  connections?: PeopleConnection[]
+  nextPageToken?: string
 }
 
 function loadGisScript(): Promise<void> {
@@ -61,7 +73,11 @@ export async function fetchGoogleContactsViaOAuth(
       scope: 'https://www.googleapis.com/auth/contacts.readonly',
       callback: (resp) => {
         if (resp.error || !resp.access_token) {
-          reject(new Error(resp.error || 'Google sign-in cancelled'))
+          reject(
+            new Error(
+              resp.error_description || resp.error || 'Google sign-in cancelled',
+            ),
+          )
           return
         }
         resolve(resp.access_token)
@@ -70,34 +86,103 @@ export async function fetchGoogleContactsViaOAuth(
     client.requestAccessToken()
   })
 
-  const res = await fetch(
-    'https://people.googleapis.com/v1/people/me/connections?personFields=names,phoneNumbers,emailAddresses,organizations&pageSize=1000',
-    {
+  const rows: ParsedContactRow[] = []
+  const seen = new Set<string>()
+  let pageToken: string | undefined
+  let pageCount = 0
+
+  do {
+    const url = new URL(
+      'https://people.googleapis.com/v1/people/me/connections',
+    )
+    url.searchParams.set(
+      'personFields',
+      'names,phoneNumbers,emailAddresses,organizations',
+    )
+    url.searchParams.set('pageSize', '1000')
+    if (pageToken) url.searchParams.set('pageToken', pageToken)
+
+    const res = await fetch(url.toString(), {
       headers: { Authorization: `Bearer ${accessToken}` },
-    },
-  )
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '')
-    throw new Error(`Google Contacts API error (${res.status}): ${errText.slice(0, 140)}`)
+    })
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '')
+      if (res.status === 403 && /People API/i.test(errText)) {
+        throw new Error(
+          'Google People API is not enabled on this Cloud project. Open Google Cloud Console → APIs & Services → Enable "Google People API".',
+        )
+      }
+      throw new Error(
+        `Google Contacts API error (${res.status}): ${errText.slice(0, 140)}`,
+      )
+    }
+
+    const data = (await res.json()) as PeopleConnectionsResponse
+    for (const person of data.connections ?? []) {
+      const rawPhone =
+        person.phoneNumbers?.[0]?.canonicalForm ||
+        person.phoneNumbers?.[0]?.value ||
+        ''
+      const parsed = parseContactPhoneInput(rawPhone)
+      if (!parsed) continue
+      const key = normalizeKey(parsed)
+      if (seen.has(key)) continue
+      seen.add(key)
+
+      rows.push({
+        name: person.names?.[0]?.displayName?.trim() || parsed,
+        phone: parsed,
+        email: person.emailAddresses?.[0]?.value?.trim() || '',
+        company: person.organizations?.[0]?.name?.trim() || '',
+        tagNames: ['Google-Contacts'],
+      })
+    }
+
+    pageToken = data.nextPageToken
+    pageCount += 1
+  } while (pageToken && pageCount < 5)
+
+  return rows
+}
+
+export function isDeviceContactPickerSupported(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const nav = navigator as Navigator & {
+    contacts?: { select?: unknown }
+  }
+  return typeof nav.contacts?.select === 'function'
+}
+
+export async function pickDeviceContacts(): Promise<ParsedContactRow[]> {
+  const nav = navigator as Navigator & {
+    contacts?: {
+      select: (
+        props: Array<'name' | 'tel' | 'email'>,
+        opts?: { multiple?: boolean },
+      ) => Promise<
+        Array<{
+          name?: string[]
+          tel?: string[]
+          email?: string[]
+        }>
+      >
+    }
   }
 
-  const data = (await res.json()) as {
-    connections?: Array<{
-      names?: Array<{ displayName?: string }>
-      phoneNumbers?: Array<{ value?: string; canonicalForm?: string }>
-      emailAddresses?: Array<{ value?: string }>
-      organizations?: Array<{ name?: string }>
-    }>
+  if (typeof nav.contacts?.select !== 'function') {
+    throw new Error(
+      'Direct phone contact picker is only supported in Chrome on Android. Use .vcf export on iPhone or desktop.',
+    )
   }
+
+  const picked = await nav.contacts.select(['name', 'tel', 'email'], {
+    multiple: true,
+  })
 
   const rows: ParsedContactRow[] = []
   const seen = new Set<string>()
-
-  for (const person of data.connections ?? []) {
-    const rawPhone =
-      person.phoneNumbers?.[0]?.canonicalForm ||
-      person.phoneNumbers?.[0]?.value ||
-      ''
+  for (const item of picked) {
+    const rawPhone = item.tel?.[0] ?? ''
     const parsed = parseContactPhoneInput(rawPhone)
     if (!parsed) continue
     const key = normalizeKey(parsed)
@@ -105,13 +190,12 @@ export async function fetchGoogleContactsViaOAuth(
     seen.add(key)
 
     rows.push({
-      name: person.names?.[0]?.displayName?.trim() || parsed,
+      name: item.name?.[0]?.trim() || parsed,
       phone: parsed,
-      email: person.emailAddresses?.[0]?.value?.trim() || '',
-      company: person.organizations?.[0]?.name?.trim() || '',
-      tagNames: ['Google-Contacts'],
+      email: item.email?.[0]?.trim() || '',
+      company: '',
+      tagNames: ['Phone-Contacts'],
     })
   }
-
   return rows
 }

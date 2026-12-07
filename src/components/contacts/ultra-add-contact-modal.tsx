@@ -1,14 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   ExternalLink,
   FileText,
+  HelpCircle,
   Loader2,
+  LogOut,
   QrCode,
   RefreshCw,
+  Search,
+  Settings2,
   Smartphone,
   Sparkles,
   Upload,
@@ -27,7 +35,11 @@ import {
   resolveImportTagIds,
 } from '@/lib/contacts/resolve-import-tags';
 import { parseContactPhoneInput } from '@/lib/whatsapp/phone-utils';
-import { fetchGoogleContactsViaOAuth } from './google-contacts-sync';
+import {
+  fetchGoogleContactsViaOAuth,
+  isDeviceContactPickerSupported,
+  pickDeviceContacts,
+} from './google-contacts-sync';
 import type { ContactList } from '@/types';
 import {
   Dialog,
@@ -41,7 +53,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 
-type UltraTab = 'wa_qr' | 'google' | 'group' | 'vcf';
+export type UltraTab = 'wa_qr' | 'google' | 'group' | 'vcf';
 
 interface WaBridgeGroup {
   id: string;
@@ -54,17 +66,33 @@ interface UltraAddContactModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onImported: () => void;
+  initialTab?: UltraTab;
 }
+
+const SOURCE_TABS: Array<{
+  id: UltraTab;
+  label: string;
+  sub: string;
+  icon: typeof QrCode;
+}> = [
+  { id: 'wa_qr', label: 'WhatsApp QR', sub: 'Personal & Groups', icon: QrCode },
+  { id: 'google', label: 'Google Contacts', sub: '1-Click OAuth', icon: Users },
+  { id: 'group', label: 'Group / Bulk', sub: 'Export .txt / Paste', icon: FileText },
+  { id: 'vcf', label: 'Phone & vCard', sub: 'Picker / .vcf', icon: Smartphone },
+];
+
+const BRIDGE_CMD = 'cd scripts/wa-bridge && npm install && npm start';
 
 export function UltraAddContactModal({
   open,
   onOpenChange,
   onImported,
+  initialTab = 'wa_qr',
 }: UltraAddContactModalProps) {
   const supabase = createClient();
   const { accountId } = useAuth();
 
-  const [tab, setTab] = useState<UltraTab>('wa_qr');
+  const [tab, setTab] = useState<UltraTab>(initialTab);
   const [rawText, setRawText] = useState('');
   const [defaultTag, setDefaultTag] = useState('');
   const [lists, setLists] = useState<ContactList[]>([]);
@@ -72,10 +100,14 @@ export function UltraAddContactModal({
   const [newListName, setNewListName] = useState('');
   const [parsed, setParsed] = useState<SmartParseResult | null>(null);
   const [importing, setImporting] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // WhatsApp Linked-Devices QR Bridge state
   const [bridgeUrl, setBridgeUrl] = useState('http://localhost:3101');
   const [bridgeSecret, setBridgeSecret] = useState('');
+  const [showBridgeConfig, setShowBridgeConfig] = useState(false);
+  const [bridgeOnline, setBridgeOnline] = useState<boolean | null>(null);
   const [bridgeStatus, setBridgeStatus] = useState<
     'disconnected' | 'connecting' | 'qr_ready' | 'connected'
   >('disconnected');
@@ -86,26 +118,50 @@ export function UltraAddContactModal({
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [bridgeGroups, setBridgeGroups] = useState<WaBridgeGroup[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [groupSearch, setGroupSearch] = useState('');
 
   // Google Contacts OAuth state
   const [googleClientId, setGoogleClientId] = useState(
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '',
   );
+  const [showGoogleGuide, setShowGoogleGuide] = useState(false);
   const [googleSyncing, setGoogleSyncing] = useState(false);
+
+  const pickerSupported = useMemo(() => isDeviceContactPickerSupported(), []);
 
   useEffect(() => {
     if (!open) return;
-    const savedUrl =
-      typeof window !== 'undefined'
-        ? window.localStorage.getItem('flyongo_wa_bridge_url')
-        : null;
-    if (savedUrl) setBridgeUrl(savedUrl);
+    setTab(initialTab);
+
+    if (typeof window !== 'undefined') {
+      const savedUrl = window.localStorage.getItem('flyongo_wa_bridge_url');
+      if (savedUrl) setBridgeUrl(savedUrl);
+
+      const savedGoogleId = window.localStorage.getItem('flyongo_google_client_id');
+      if (savedGoogleId && !process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) {
+        setGoogleClientId(savedGoogleId);
+      }
+      if (!savedGoogleId && !process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) {
+        setShowGoogleGuide(true);
+      }
+    }
 
     fetch('/api/contacts/lists', { cache: 'no-store' })
       .then((r) => r.json())
       .then((j) => setLists(j.lists ?? []))
       .catch(() => {});
-  }, [open]);
+  }, [open, initialTab]);
+
+  const copyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      toast.success('Copied to clipboard');
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      toast.error('Copy failed');
+    }
+  };
 
   const callBridge = useCallback(
     async (
@@ -149,6 +205,26 @@ export function UltraAddContactModal({
     [bridgeUrl, bridgeSecret],
   );
 
+  const checkBridgeHealth = useCallback(async () => {
+    try {
+      const res = await callBridge('health');
+      setBridgeOnline(true);
+      if (res.status) setBridgeStatus(res.status);
+      if (res.me) setBridgeMe(res.me);
+      if (res.status === 'qr_ready') {
+        const qrRes = await callBridge('qr');
+        setQrDataUrl(qrRes.qrDataUrl ?? null);
+      }
+    } catch {
+      setBridgeOnline(false);
+    }
+  }, [callBridge]);
+
+  useEffect(() => {
+    if (!open || tab !== 'wa_qr') return;
+    void checkBridgeHealth();
+  }, [open, tab, checkBridgeHealth]);
+
   // Poll QR / connection status while waiting for scan
   useEffect(() => {
     if (!open || tab !== 'wa_qr') return;
@@ -157,6 +233,7 @@ export function UltraAddContactModal({
     const timer = window.setInterval(async () => {
       try {
         const res = await callBridge('qr');
+        setBridgeOnline(true);
         if (res.status) setBridgeStatus(res.status);
         setQrDataUrl(res.qrDataUrl ?? null);
         setBridgeMe(res.me ?? null);
@@ -172,16 +249,35 @@ export function UltraAddContactModal({
     setBridgeBusy(true);
     try {
       const res = await callBridge('connect');
+      setBridgeOnline(true);
       setBridgeStatus(res.status || 'connecting');
       setQrDataUrl(res.qrDataUrl ?? null);
       setBridgeMe(res.me ?? null);
-      toast.success('WhatsApp Bridge started — scan QR with WhatsApp → Linked Devices');
+      toast.success('WhatsApp QR ready — scan with WhatsApp → Linked Devices');
     } catch (err) {
+      setBridgeOnline(false);
       toast.error(
         err instanceof Error
           ? err.message
           : 'Could not reach WhatsApp Bridge. Start scripts/wa-bridge first.',
       );
+    } finally {
+      setBridgeBusy(false);
+    }
+  };
+
+  const handleDisconnectWa = async () => {
+    setBridgeBusy(true);
+    try {
+      await callBridge('logout');
+      setBridgeStatus('disconnected');
+      setQrDataUrl(null);
+      setBridgeMe(null);
+      setBridgeGroups([]);
+      setSelectedGroupIds([]);
+      toast.success('WhatsApp session disconnected');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Disconnect failed');
     } finally {
       setBridgeBusy(false);
     }
@@ -236,6 +332,12 @@ export function UltraAddContactModal({
     }
   };
 
+  const filteredGroups = useMemo(() => {
+    const q = groupSearch.trim().toLowerCase();
+    if (!q) return bridgeGroups;
+    return bridgeGroups.filter((g) => g.subject.toLowerCase().includes(q));
+  }, [bridgeGroups, groupSearch]);
+
   const handleLoadSelectedGroups = () => {
     const chosen = bridgeGroups.filter((g) => selectedGroupIds.includes(g.id));
     if (chosen.length === 0) {
@@ -272,15 +374,20 @@ export function UltraAddContactModal({
   };
 
   const handleGoogleSync = async () => {
-    if (!googleClientId.trim()) {
+    const cleanId = googleClientId.trim();
+    if (!cleanId) {
+      setShowGoogleGuide(true);
       toast.error(
-        'Enter your Google OAuth Client ID (or set NEXT_PUBLIC_GOOGLE_CLIENT_ID), or use Google Contacts .vcf/.csv export below.',
+        'Paste your Google OAuth Client ID first (see the 2-minute setup guide below), or upload a .vcf export.',
       );
       return;
     }
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('flyongo_google_client_id', cleanId);
+    }
     setGoogleSyncing(true);
     try {
-      const rows = await fetchGoogleContactsViaOAuth(googleClientId);
+      const rows = await fetchGoogleContactsViaOAuth(cleanId);
       setParsed({
         format: 'vcf',
         rows,
@@ -296,6 +403,25 @@ export function UltraAddContactModal({
       toast.error(err instanceof Error ? err.message : 'Google sync failed');
     } finally {
       setGoogleSyncing(false);
+    }
+  };
+
+  const handleDevicePicker = async () => {
+    try {
+      const rows = await pickDeviceContacts();
+      if (rows.length === 0) {
+        toast.error('No contacts with phone numbers were selected');
+        return;
+      }
+      setParsed({
+        format: 'vcf',
+        rows,
+        duplicateCount: 0,
+        invalidCount: 0,
+      });
+      toast.success(`Selected ${rows.length} contacts from phone`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Phone picker failed');
     }
   };
 
@@ -454,125 +580,216 @@ export function UltraAddContactModal({
     }
   };
 
+  const currentOrigin =
+    typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <DialogTitle className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
               <Sparkles className="h-4 w-4" />
             </span>
-            Ultra-Advanced Contact, Google &amp; WhatsApp Group Sync
+            <span>Contact &amp; Group Sync Hub</span>
           </DialogTitle>
           <DialogDescription>
-            Pair a personal WhatsApp via Linked Devices QR, sync Google Contacts,
-            or import vCard (.vcf) &amp; WhatsApp Group exports into any Contact
-            List.
+            Connect WhatsApp via QR, sync Google Contacts, or drop a vCard / group
+            export — clean, guided, and saved straight to any Contact List.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap gap-1.5 border-b border-border pb-2">
-          <Button
-            type="button"
-            size="sm"
-            variant={tab === 'wa_qr' ? 'default' : 'outline'}
-            onClick={() => setTab('wa_qr')}
-          >
-            <QrCode className="mr-1.5 h-3.5 w-3.5" />
-            WhatsApp QR Sync
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={tab === 'google' ? 'default' : 'outline'}
-            onClick={() => setTab('google')}
-          >
-            <Users className="mr-1.5 h-3.5 w-3.5" />
-            Google Contacts
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={tab === 'group' ? 'default' : 'outline'}
-            onClick={() => setTab('group')}
-          >
-            <FileText className="mr-1.5 h-3.5 w-3.5" />
-            Group .txt / Paste
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={tab === 'vcf' ? 'default' : 'outline'}
-            onClick={() => setTab('vcf')}
-          >
-            <Smartphone className="mr-1.5 h-3.5 w-3.5" />
-            Phone vCard (.vcf)
-          </Button>
+        {/* Modern 4-Tile Source Switcher */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {SOURCE_TABS.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`group flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition-all duration-150 active:scale-[0.98] ${
+                  active
+                    ? 'border-primary bg-primary/10 shadow-sm ring-1 ring-primary/30'
+                    : 'border-border bg-card hover:bg-muted/50'
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
+                    active
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted text-muted-foreground group-hover:text-foreground'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
+                <span className="text-xs font-semibold text-foreground leading-tight">
+                  {item.label}
+                </span>
+                <span className="text-[10px] text-muted-foreground leading-tight">
+                  {item.sub}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
+        {/* TAB 1: WHATSAPP QR SYNC */}
         {tab === 'wa_qr' && (
-          <div className="space-y-3 py-1">
-            <div className="grid gap-2 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-[11px] text-muted-foreground">
-                  WhatsApp Bridge URL (local PC or VPS)
-                </label>
-                <Input
-                  value={bridgeUrl}
-                  onChange={(e) => setBridgeUrl(e.target.value)}
-                  placeholder="http://localhost:3101"
-                  className="h-9 text-base md:text-xs"
+          <div className="space-y-3 animate-in fade-in-50 duration-150">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${
+                    bridgeStatus === 'connected'
+                      ? 'bg-emerald-500'
+                      : bridgeOnline
+                        ? 'bg-sky-500'
+                        : 'bg-amber-500'
+                  }`}
                 />
+                <span className="text-xs font-medium text-foreground">
+                  {bridgeStatus === 'connected'
+                    ? `WhatsApp Linked (${bridgeMe?.name || bridgeMe?.id || 'Active'})`
+                    : bridgeStatus === 'qr_ready'
+                      ? 'QR Code Ready — Waiting for Scan'
+                      : bridgeOnline
+                        ? 'Bridge Online — Ready to Generate QR'
+                        : 'Bridge Offline (Local or VPS Needed)'}
+                </span>
               </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-muted-foreground">
-                  Bridge Secret (opt.)
-                </label>
-                <Input
-                  type="password"
-                  value={bridgeSecret}
-                  onChange={(e) => setBridgeSecret(e.target.value)}
-                  placeholder="WA_BRIDGE_SECRET"
-                  className="h-9 text-base md:text-xs"
-                />
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => void checkBridgeHealth()}
+                >
+                  <RefreshCw className="mr-1 h-3 w-3" />
+                  Refresh
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => setShowBridgeConfig((v) => !v)}
+                >
+                  <Settings2 className="mr-1 h-3 w-3" />
+                  Server URL
+                </Button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                disabled={bridgeBusy}
-                onClick={() => void handleGenerateWaQr()}
-              >
-                {bridgeBusy ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <QrCode className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                Generate WhatsApp Link QR
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  try {
-                    const res = await callBridge('qr');
-                    setBridgeStatus(res.status || 'disconnected');
-                    setQrDataUrl(res.qrDataUrl ?? null);
-                    setBridgeMe(res.me ?? null);
-                  } catch (err) {
-                    toast.error(
-                      err instanceof Error ? err.message : 'Bridge offline',
-                    );
-                  }
-                }}
-              >
-                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                Check Status ({bridgeStatus})
-              </Button>
-            </div>
+            {showBridgeConfig && (
+              <div className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                    Bridge URL (`http://localhost:3101` or hosted `https://...`)
+                  </label>
+                  <Input
+                    value={bridgeUrl}
+                    onChange={(e) => setBridgeUrl(e.target.value)}
+                    placeholder="http://localhost:3101"
+                    className="h-9 text-base md:text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                    Bridge Secret (optional)
+                  </label>
+                  <Input
+                    type="password"
+                    value={bridgeSecret}
+                    onChange={(e) => setBridgeSecret(e.target.value)}
+                    placeholder="WA_BRIDGE_SECRET"
+                    className="h-9 text-base md:text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            {bridgeOnline === false && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">
+                      Start the Companion WhatsApp Bridge (1-time command)
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Personal WhatsApp QR pairing runs via a lightweight Node.js
+                      session on your PC or VPS so your session stays connected.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2">
+                  <code className="text-[11px] font-mono text-foreground truncate">
+                    {BRIDGE_CMD}
+                  </code>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 px-2.5 text-[11px]"
+                    onClick={() => void copyText('bridge_cmd', BRIDGE_CMD)}
+                  >
+                    {copiedKey === 'bridge_cmd' ? (
+                      <Check className="mr-1 h-3 w-3 text-emerald-500" />
+                    ) : (
+                      <Copy className="mr-1 h-3 w-3" />
+                    )}
+                    Copy
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={bridgeBusy}
+                    onClick={() => void handleGenerateWaQr()}
+                  >
+                    {bridgeBusy ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <QrCode className="mr-1.5 h-3.5 w-3.5" />
+                    )}
+                    I Started It — Generate QR
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {bridgeOnline !== false && bridgeStatus !== 'connected' && !qrDataUrl && (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center space-y-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                  <QrCode className="h-5 w-5" />
+                </div>
+                <div className="space-y-1 max-w-sm">
+                  <p className="text-sm font-semibold text-foreground">
+                    Link Personal WhatsApp via QR
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Scan once from your phone to pull all saved WhatsApp contacts and
+                    group member numbers.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={bridgeBusy}
+                  onClick={() => void handleGenerateWaQr()}
+                >
+                  {bridgeBusy ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <QrCode className="mr-1.5 h-3.5 w-3.5" />
+                  )}
+                  Generate WhatsApp QR Code
+                </Button>
+              </div>
+            )}
 
             {qrDataUrl && bridgeStatus !== 'connected' && (
               <div className="flex flex-col sm:flex-row items-center gap-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
@@ -580,27 +797,28 @@ export function UltraAddContactModal({
                 <img
                   src={qrDataUrl}
                   alt="Scan with WhatsApp Linked Devices"
-                  className="h-44 w-44 rounded-lg border border-border bg-white p-1.5 shrink-0"
+                  className="h-44 w-44 rounded-xl border border-border bg-white p-2 shadow-sm shrink-0"
                 />
-                <div className="space-y-1.5 text-xs text-muted-foreground">
+                <div className="space-y-2 text-xs text-muted-foreground">
                   <p className="text-sm font-semibold text-foreground">
-                    Scan from WhatsApp → Settings → Linked Devices
+                    Scan from WhatsApp on your phone
                   </p>
-                  <p>
-                    Open WhatsApp on your phone, tap{' '}
-                    <strong>Linked Devices → Link a Device</strong>, and scan this
-                    QR code. Status refreshes automatically.
+                  <ol className="list-decimal list-inside space-y-1">
+                    <li>Open WhatsApp &rarr; tap <strong>Settings</strong> or <strong>⋮</strong></li>
+                    <li>Tap <strong>Linked Devices &rarr; Link a Device</strong></li>
+                    <li>Point your camera at this QR code</li>
+                  </ol>
+                  <p className="flex items-center gap-1.5 text-[11px] text-primary font-medium">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Auto-detecting scan…
                   </p>
                 </div>
               </div>
             )}
 
             {bridgeStatus === 'connected' && (
-              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                    Connected: {bridgeMe?.name || bridgeMe?.id || 'WhatsApp Linked'}
-                  </span>
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -608,7 +826,12 @@ export function UltraAddContactModal({
                       disabled={bridgeBusy}
                       onClick={() => void handleFetchWaContacts()}
                     >
-                      Fetch All Contacts
+                      {bridgeBusy ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Users className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      Sync All Contacts
                     </Button>
                     <Button
                       type="button"
@@ -617,21 +840,57 @@ export function UltraAddContactModal({
                       disabled={bridgeBusy}
                       onClick={() => void handleFetchWaGroups()}
                     >
-                      Fetch All Groups
+                      Load WhatsApp Groups
                     </Button>
                   </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs text-muted-foreground hover:text-destructive"
+                    disabled={bridgeBusy}
+                    onClick={() => void handleDisconnectWa()}
+                  >
+                    <LogOut className="mr-1 h-3.5 w-3.5" />
+                    Unlink
+                  </Button>
                 </div>
 
                 {bridgeGroups.length > 0 && (
-                  <div className="space-y-2 border-t border-emerald-500/20 pt-2">
-                    <p className="text-[11px] font-medium text-foreground">
-                      Select WhatsApp Group(s) to Import Members:
-                    </p>
-                    <div className="max-h-36 overflow-y-auto space-y-1 rounded border border-border bg-background p-2">
-                      {bridgeGroups.map((g) => (
+                  <div className="space-y-2 border-t border-emerald-500/20 pt-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="relative flex-1 min-w-[160px]">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                        <Input
+                          value={groupSearch}
+                          onChange={(e) => setGroupSearch(e.target.value)}
+                          placeholder="Search groups..."
+                          className="h-8 pl-8 text-base md:text-xs"
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-xs"
+                        onClick={() =>
+                          setSelectedGroupIds(
+                            selectedGroupIds.length === filteredGroups.length
+                              ? []
+                              : filteredGroups.map((g) => g.id),
+                          )
+                        }
+                      >
+                        {selectedGroupIds.length === filteredGroups.length
+                          ? 'Clear All'
+                          : 'Select All'}
+                      </Button>
+                    </div>
+                    <div className="max-h-40 overflow-y-auto space-y-1 rounded-lg border border-border bg-background p-2">
+                      {filteredGroups.map((g) => (
                         <label
                           key={g.id}
-                          className="flex items-center justify-between gap-2 text-xs cursor-pointer py-0.5"
+                          className="flex items-center justify-between gap-2 rounded px-1.5 py-1 text-xs cursor-pointer hover:bg-muted/50"
                         >
                           <span className="flex items-center gap-2 truncate">
                             <input
@@ -649,7 +908,7 @@ export function UltraAddContactModal({
                               {g.subject}
                             </span>
                           </span>
-                          <Badge variant="secondary" className="text-[10px]">
+                          <Badge variant="secondary" className="text-[10px] shrink-0">
                             {g.participants.length} members
                           </Badge>
                         </label>
@@ -660,38 +919,54 @@ export function UltraAddContactModal({
                       size="sm"
                       onClick={handleLoadSelectedGroups}
                     >
-                      Load Selected Group Members
+                      Load {selectedGroupIds.length || ''} Group Members
                     </Button>
                   </div>
                 )}
               </div>
             )}
-
-            <p className="text-[11px] text-muted-foreground">
-              Run the companion bridge once on your PC or VPS:{' '}
-              <code>cd scripts/wa-bridge &amp;&amp; npm install &amp;&amp; npm start</code>
-            </p>
           </div>
         )}
 
+        {/* TAB 2: GOOGLE CONTACTS */}
         {tab === 'google' && (
-          <div className="space-y-3 py-1">
-            <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
-              <p className="text-sm font-semibold text-foreground">
-                1-Click Sign in with Google &amp; Sync Contacts
-              </p>
+          <div className="space-y-3 animate-in fade-in-50 duration-150">
+            <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    1-Click Google Contacts Sync
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Sign in with Google to import up to 5,000 saved phone contacts
+                    directly.
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={
+                    googleClientId.trim()
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                      : 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                  }
+                >
+                  {googleClientId.trim() ? 'Client ID Saved' : 'Setup Needed'}
+                </Badge>
+              </div>
+
               <div className="space-y-1.5">
-                <label className="block text-[11px] text-muted-foreground">
+                <label className="block text-[11px] font-medium text-muted-foreground">
                   Google OAuth Web Client ID
                 </label>
                 <Input
                   value={googleClientId}
                   onChange={(e) => setGoogleClientId(e.target.value)}
-                  placeholder="xxxxx.apps.googleusercontent.com"
-                  className="h-9 text-base md:text-xs"
+                  placeholder="1234567890-abcdefg.apps.googleusercontent.com"
+                  className="h-9 text-base md:text-xs font-mono"
                 />
               </div>
-              <div className="flex flex-wrap gap-2">
+
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -701,31 +976,166 @@ export function UltraAddContactModal({
                   {googleSyncing && (
                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   )}
-                  Sign in with Google &amp; Fetch Contacts
+                  Sign in with Google &amp; Sync
                 </Button>
-                <a
-                  href="https://contacts.google.com"
-                  target="_blank"
-                  rel="noreferrer"
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowGoogleGuide((v) => !v)}
                 >
-                  <Button type="button" size="sm" variant="outline">
-                    <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                    Export .vcf from Google Contacts
+                  <HelpCircle className="mr-1.5 h-3.5 w-3.5" />
+                  How to get Client ID
+                  {showGoogleGuide ? (
+                    <ChevronUp className="ml-1 h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                  )}
+                </Button>
+              </div>
+
+              {showGoogleGuide && (
+                <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-2.5 text-xs">
+                  <p className="font-semibold text-foreground">
+                    Free 2-Minute Google Client ID Setup:
+                  </p>
+                  <ol className="list-decimal list-inside space-y-1.5 text-muted-foreground">
+                    <li>
+                      Enable <strong>Google People API</strong> in Google Cloud Console:{' '}
+                      <a
+                        href="https://console.cloud.google.com/apis/library/people.googleapis.com"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 text-primary underline"
+                      >
+                        Open People API <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </li>
+                    <li>
+                      Create an <strong>OAuth Client ID (Web application)</strong>:{' '}
+                      <a
+                        href="https://console.cloud.google.com/apis/credentials"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 text-primary underline"
+                      >
+                        Open Credentials <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </li>
+                    <li className="space-y-1">
+                      <span>
+                        Under <strong>Authorized JavaScript origins</strong>, add your
+                        CRM URL:
+                      </span>
+                      <div className="flex items-center gap-2 mt-1">
+                        <code className="rounded border border-border bg-background px-2 py-1 text-[11px] font-mono text-foreground">
+                          {currentOrigin}
+                        </code>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-[11px]"
+                          onClick={() => void copyText('origin', currentOrigin)}
+                        >
+                          {copiedKey === 'origin' ? (
+                            <Check className="mr-1 h-3 w-3 text-emerald-500" />
+                          ) : (
+                            <Copy className="mr-1 h-3 w-3" />
+                          )}
+                          Copy Origin
+                        </Button>
+                      </div>
+                    </li>
+                    <li>
+                      Copy the <code>*.apps.googleusercontent.com</code> Client ID and
+                      paste it above (saved automatically).
+                    </li>
+                  </ol>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
+                <span className="text-muted-foreground">
+                  Prefer zero setup? Export <strong>vCard (.vcf)</strong> from Google
+                  Contacts and drop it here.
+                </span>
+                <div className="flex items-center gap-2">
+                  <a
+                    href="https://contacts.google.com"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Button type="button" size="sm" variant="ghost" className="h-7 text-xs">
+                      <ExternalLink className="mr-1 h-3 w-3" />
+                      contacts.google.com
+                    </Button>
+                  </a>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    onClick={() => setTab('vcf')}
+                  >
+                    Upload .vcf Instead
                   </Button>
-                </a>
+                </div>
               </div>
             </div>
           </div>
         )}
 
+        {/* TAB 3 & 4: GROUP / BULK / VCARD / PHONE PICKER */}
         {(tab === 'vcf' || tab === 'group') && (
-          <div className="space-y-3 py-1">
-            <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-center space-y-2">
+          <div className="space-y-3 animate-in fade-in-50 duration-150">
+            {tab === 'vcf' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-3">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-foreground">
+                    Direct Phone Contact Picker (Android Chrome)
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {pickerSupported
+                      ? 'Tap to pick contacts directly from your phone address book — no API key needed.'
+                      : 'Available on Chrome for Android. On iPhone or desktop, export a .vcf file below.'}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={pickerSupported ? 'default' : 'outline'}
+                  onClick={() => void handleDevicePicker()}
+                >
+                  <Smartphone className="mr-1.5 h-3.5 w-3.5" />
+                  Pick from Phone
+                </Button>
+              </div>
+            )}
+
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) void handleFile(file);
+              }}
+              className={`rounded-xl border-2 border-dashed p-5 text-center space-y-2 transition-colors ${
+                dragActive
+                  ? 'border-primary bg-primary/10'
+                  : 'border-border bg-muted/20 hover:bg-muted/30'
+              }`}
+            >
               <Upload className="mx-auto h-6 w-6 text-primary" />
               <p className="text-xs font-medium text-foreground">
                 {tab === 'vcf'
-                  ? 'Upload Android / iPhone / Google Contacts (.vcf)'
-                  : 'Upload WhatsApp Group Chat Export (.txt) or paste numbers below'}
+                  ? 'Drag & drop Android / iPhone / Google Contacts (.vcf)'
+                  : 'Drag & drop WhatsApp Group Chat Export (.txt / .csv) or paste below'}
               </p>
               <input
                 type="file"
@@ -747,7 +1157,7 @@ export function UltraAddContactModal({
                   placeholder={
                     'Paste WhatsApp Group Export (.txt) OR lines like:\nRahul Sharma, +91 98765 43210\n+91 98111 22233'
                   }
-                  className="w-full rounded-md border border-border bg-background p-2.5 text-base md:text-xs font-mono"
+                  className="w-full rounded-lg border border-border bg-background p-2.5 text-base md:text-xs font-mono"
                 />
                 <div className="flex justify-end">
                   <Button
@@ -768,8 +1178,8 @@ export function UltraAddContactModal({
         {/* Shared Target List, Auto-Tag & Preview */}
         <div className="grid gap-3 sm:grid-cols-2 border-t border-border pt-3">
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">
-              Assign to Contact List
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              Save to Contact List
             </label>
             <select
               value={targetListId}
@@ -794,7 +1204,7 @@ export function UltraAddContactModal({
             )}
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">
               Auto-Tag Imported Contacts (optional)
             </label>
             <Input
@@ -807,17 +1217,28 @@ export function UltraAddContactModal({
         </div>
 
         {parsed && (
-          <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
+          <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="flex items-center gap-1.5 font-semibold text-foreground">
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                 Ready: {parsed.rows.length} unique contacts
               </span>
-              <Badge variant="outline" className="text-[10px]">
-                {parsed.format}
-              </Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-[10px]">
+                  {parsed.format}
+                </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => setParsed(null)}
+                >
+                  Clear
+                </Button>
+              </div>
             </div>
-            <div className="max-h-36 overflow-y-auto divide-y divide-border/60 rounded border border-border bg-background text-xs">
+            <div className="max-h-36 overflow-y-auto divide-y divide-border/60 rounded-lg border border-border bg-background text-xs">
               {parsed.rows.slice(0, 25).map((r, i) => (
                 <div
                   key={`${r.phone}-${i}`}

@@ -50,12 +50,15 @@ import {
   SlidersHorizontal,
   Filter,
   Sparkles,
+  QrCode,
+  FileText,
+  Smartphone,
   X,
 } from 'lucide-react';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
-import { UltraAddContactModal } from '@/components/contacts/ultra-add-contact-modal';
+import { UltraAddContactModal, type UltraTab } from '@/components/contacts/ultra-add-contact-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
 import { SegmentsAndListsPanel } from '@/components/contacts/segments-lists-panels';
 import { useCan } from '@/hooks/use-can';
@@ -99,6 +102,11 @@ export default function ContactsPage() {
   // Modals
   const [formOpen, setFormOpen] = useState(false);
   const [ultraAddOpen, setUltraAddOpen] = useState(false);
+  const [ultraAddTab, setUltraAddTab] = useState<UltraTab>('wa_qr');
+  const openUltraSync = (tab: UltraTab) => {
+    setUltraAddTab(tab);
+    setUltraAddOpen(true);
+  };
   const [editContact, setEditContact] = useState<Contact | null>(null);
   const [editContactTags, setEditContactTags] = useState<ContactTag[]>([]);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -509,6 +517,55 @@ export default function ContactsPage() {
         <SegmentsAndListsPanel selectedContactIds={Array.from(selected)} />
       ) : (
         <>
+      {/* 1-Click Quick Sync Bar */}
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/60 px-3 py-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mr-1">
+            Quick Sync:
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 rounded-lg text-xs border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/15"
+            onClick={() => openUltraSync('wa_qr')}
+          >
+            <QrCode className="mr-1.5 size-3.5 text-emerald-500" />
+            WhatsApp QR &amp; Groups
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 rounded-lg text-xs border-sky-500/30 bg-sky-500/5 hover:bg-sky-500/15"
+            onClick={() => openUltraSync('google')}
+          >
+            <Users className="mr-1.5 size-3.5 text-sky-500" />
+            Google Contacts
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 rounded-lg text-xs"
+            onClick={() => openUltraSync('group')}
+          >
+            <FileText className="mr-1.5 size-3.5 text-primary" />
+            Group .txt / Paste
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 rounded-lg text-xs"
+            onClick={() => openUltraSync('vcf')}
+          >
+            <Smartphone className="mr-1.5 size-3.5 text-primary" />
+            Phone / vCard (.vcf)
+          </Button>
+        </div>
+      )}
+
       {/* Search + tag filter */}
       <div className="space-y-2">
         <div className="flex flex-col sm:flex-row gap-2">
@@ -957,6 +1014,7 @@ export default function ContactsPage() {
       <UltraAddContactModal
         open={ultraAddOpen}
         onOpenChange={setUltraAddOpen}
+        initialTab={ultraAddTab}
         onImported={() => {
           fetchContacts();
           fetchTags();
