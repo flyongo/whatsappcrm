@@ -119,11 +119,27 @@ export async function POST(request: Request) {
             ? `${safeKw}|${firstWord}`
             : safeKw
         const overpassQuery = `[out:json][timeout:20];(nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["phone"];nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["contact:phone"];nwr(around:35000,${lat},${lon})["amenity"~"${kwPattern}",i]["phone"];);out center 60;`
-        const ovRes = await fetch('https://overpass-api.de/api/interpreter', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `data=${encodeURIComponent(overpassQuery)}`,
-        }).catch(() => null)
+        const overpassEndpoints = [
+          'https://overpass-api.de/api/interpreter',
+          'https://overpass.kumi.systems/api/interpreter',
+        ]
+        let ovRes: Response | null = null
+        for (const ep of overpassEndpoints) {
+          const attempt = await fetch(ep, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              Accept: 'application/json',
+              'User-Agent': 'FLYONGO-CRM-LeadFinder/2.0',
+            },
+            body: `data=${encodeURIComponent(overpassQuery)}`,
+            signal: AbortSignal.timeout(15_000),
+          }).catch(() => null)
+          if (attempt?.ok) {
+            ovRes = attempt
+            break
+          }
+        }
         if (ovRes?.ok) {
           const ovData = (await ovRes.json().catch(() => ({}))) as {
             elements?: Array<{ tags?: Record<string, string> }>
@@ -365,14 +381,30 @@ export async function POST(request: Request) {
         out center 80;
       `
 
-      const ovRes = await fetch('https://overpass-api.de/api/interpreter', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(overpassQuery)}`,
-      })
-      if (!ovRes.ok) {
+      const overpassEndpoints = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter',
+      ]
+      let ovRes: Response | null = null
+      for (const ep of overpassEndpoints) {
+        const attempt = await fetch(ep, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+            'User-Agent': 'FLYONGO-CRM-LeadFinder/2.0',
+          },
+          body: `data=${encodeURIComponent(overpassQuery)}`,
+          signal: AbortSignal.timeout(15_000),
+        }).catch(() => null)
+        if (attempt?.ok) {
+          ovRes = attempt
+          break
+        }
+      }
+      if (!ovRes || !ovRes.ok) {
         return NextResponse.json(
-          { error: `OpenStreetMap Overpass busy (${ovRes.status}). Try again in a few seconds.` },
+          { error: 'OpenStreetMap Overpass mirrors are busy. Try again in a few seconds or use AI Web & Directory Search.' },
           { status: 502 },
         )
       }
@@ -424,7 +456,45 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Enter a business keyword to search' }, { status: 400 })
       }
       const query = `${keyword} ${city} contact number phone whatsapp`.trim()
-      const { results: snippets, provider } = await runLiveWebSearch(supabase, accountId, query)
+      const { results: connectorSnippets, provider } = await runLiveWebSearch(
+        supabase,
+        accountId,
+        query,
+      ).catch(() => ({ results: [], provider: 'none' }))
+
+      // Also query DuckDuckGo HTML search for real local business listings & phone numbers
+      const htmlSnippets: Array<{ title: string; snippet: string; url: string }> = []
+      try {
+        const ddgRes = await fetch(
+          `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
+          {
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+              Accept: 'text/html',
+            },
+            signal: AbortSignal.timeout(10_000),
+          },
+        )
+        if (ddgRes.ok) {
+          const ddgHtml = await ddgRes.text()
+          const resultBlocks = ddgHtml.split(/class="result__body"/i).slice(1, 18)
+          for (const block of resultBlocks) {
+            const titleM = block.match(/class="result__a"[^>]*>([\s\S]*?)<\/a>/i)
+            const snipM = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i)
+            const strip = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+            htmlSnippets.push({
+              title: titleM ? strip(titleM[1]) : '',
+              snippet: snipM ? strip(snipM[1]) : strip(block).slice(0, 300),
+              url: 'https://duckduckgo.com',
+            })
+          }
+        }
+      } catch {
+        // ignore if DuckDuckGo HTML is unreachable
+      }
+
+      const snippets = [...connectorSnippets, ...htmlSnippets]
       const leads: DiscoveredLead[] = []
       const seen = new Set<string>()
       const phoneRe = /(\+?\d[\d\s\-()]{7,16}\d)/g
@@ -453,6 +523,15 @@ export async function POST(request: Request) {
       const safeUrl = isSafePublicHttpsUrl(body?.websiteUrl || '')
       if (!safeUrl) {
         return NextResponse.json({ error: 'Enter a valid public https:// website URL' }, { status: 400 })
+      }
+      if (/google\.[^/]+\/maps/i.test(safeUrl.toString())) {
+        return NextResponse.json(
+          {
+            error:
+              'Google Maps loads listings via JavaScript in your browser. Open Google Maps in Chrome and use the FLYONGO Lead Grabber Chrome Extension (scripts/flyongo-lead-extension), or copy & paste the results into Group / Bulk.',
+          },
+          { status: 400 },
+        )
       }
       const res = await fetch(safeUrl.toString(), {
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; FLYONGO-CRM/2.0)' },
