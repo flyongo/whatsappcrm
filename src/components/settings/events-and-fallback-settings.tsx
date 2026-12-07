@@ -9,9 +9,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { DEFAULT_FALLBACK_CHANNELS } from '@/lib/settings/workspace-settings'
+import { useCan } from '@/hooks/use-can'
 import type { CustomEventDefinition, WorkspaceFallbackChannels } from '@/types'
 
 export function EventsAndFallbackSettings() {
+  const canEditSettings = useCan('edit-settings')
   const [events, setEvents] = useState<CustomEventDefinition[]>([])
   const [logs, setLogs] = useState<Array<{ id: string; event_key: string; source: string; created_at: string }>>([])
   const [eventKey, setEventKey] = useState('')
@@ -233,7 +235,7 @@ export function EventsAndFallbackSettings() {
             )}
           </div>
 
-          <Button size="sm" onClick={saveFallback}>
+          <Button size="sm" disabled={!canEditSettings} onClick={saveFallback}>
             Save Fallback Channels
           </Button>
         </CardContent>

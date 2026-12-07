@@ -81,6 +81,7 @@ export default function BroadcastsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [kindTab, setKindTab] = useState<'all' | 'campaign_agent' | 'broadcast' | 'api' | 'scheduled'>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredBroadcasts = useMemo(() => {
@@ -89,6 +90,7 @@ export default function BroadcastsPage() {
       if (kindTab === 'broadcast' && b.campaign_kind && b.campaign_kind !== 'broadcast') return false;
       if (kindTab === 'api' && b.campaign_kind !== 'api') return false;
       if (kindTab === 'scheduled' && b.status !== 'scheduled' && b.campaign_kind !== 'scheduled') return false;
+      if (statusFilter !== 'all' && b.status !== statusFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
@@ -98,7 +100,7 @@ export default function BroadcastsPage() {
       }
       return true;
     });
-  }, [broadcasts, kindTab, searchQuery]);
+  }, [broadcasts, kindTab, statusFilter, searchQuery]);
 
   function downloadOverviewCsv() {
     const header = ['Name', 'Kind', 'Template', 'Status', 'Total', 'Sent', 'Delivered', 'Read', 'Replied', 'Failed', 'Clicks', 'Created At'];
@@ -360,6 +362,19 @@ export default function BroadcastsPage() {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter by broadcast status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground"
+          >
+            <option value="all">All Statuses</option>
+            <option value="draft">Draft</option>
+            <option value="scheduled">Scheduled</option>
+            <option value="sending">Sending</option>
+            <option value="sent">Sent</option>
+            <option value="failed">Failed</option>
+          </select>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
             <Input

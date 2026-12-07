@@ -89,6 +89,9 @@ export default function ContactsPage() {
   const [totalCount, setTotalCount] = useState(0);
   // Tag filter — contacts shown must have ANY of these tags (OR).
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [stageFilter, setStageFilter] = useState<string>('all');
+  const [optOutFilter, setOptOutFilter] = useState<'all' | 'active' | 'opted_out'>('all');
+  const [sortBy, setSortBy] = useState<'created_desc' | 'name_asc' | 'score_desc'>('created_desc');
   const [viewMode, setViewMode] = useState<'contacts' | 'segments_lists'>('contacts');
 
   // Modals
@@ -169,11 +172,27 @@ export default function ContactsPage() {
       count = rows.length > 0 ? Number(rows[0].total_count) : 0;
       countIsExact = rows.length > 0;
     } else {
+      const sortCol =
+        sortBy === 'name_asc'
+          ? 'name'
+          : sortBy === 'score_desc'
+            ? 'lead_score'
+            : 'created_at';
+      const sortAsc = sortBy === 'name_asc';
       let query = supabase
         .from('contacts')
         .select('*', { count: 'exact' })
-        .order('created_at', { ascending: false })
+        .order(sortCol, { ascending: sortAsc })
         .range(from, to);
+
+      if (stageFilter !== 'all') {
+        query = query.eq('lead_stage', stageFilter);
+      }
+      if (optOutFilter === 'opted_out') {
+        query = query.eq('opted_out', true);
+      } else if (optOutFilter === 'active') {
+        query = query.eq('opted_out', false);
+      }
 
       const searchFilter = contactSearchFilter(term, { includeEmail: true });
       if (searchFilter) query = query.or(searchFilter);
@@ -233,7 +252,23 @@ export default function ContactsPage() {
 
     setContacts(enriched);
     setLoading(false);
-  }, [supabase, page, search, selectedTagIds, tagsMap, t]);
+  }, [supabase, page, search, selectedTagIds, stageFilter, optOutFilter, sortBy, tagsMap, t]);
+
+  async function handleBulkOptOut(optedOut: boolean) {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    const { error } = await supabase
+      .from('contacts')
+      .update({ opted_out: optedOut })
+      .in('id', ids);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(optedOut ? 'Marked opted-out' : 'Marked opted-in');
+    setSelected(new Set());
+    void fetchContacts();
+  }
 
   // Load-once-on-mount-ish data fetches. Each setter inside runs
   // inside an async promise completion (Supabase await), not
@@ -539,6 +574,52 @@ export default function ContactsPage() {
               )}
             </PopoverContent>
           </Popover>
+
+          <select
+            aria-label="Filter by lead stage"
+            value={stageFilter}
+            onChange={(e) => {
+              setStageFilter(e.target.value);
+              setPage(0);
+            }}
+            className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground"
+          >
+            <option value="all">All Stages</option>
+            <option value="new">New</option>
+            <option value="qualified">Qualified</option>
+            <option value="proposal_sent">Proposal Sent</option>
+            <option value="negotiating">Negotiating</option>
+            <option value="won">Won</option>
+            <option value="lost">Lost</option>
+          </select>
+
+          <select
+            aria-label="Filter by opt-out"
+            value={optOutFilter}
+            onChange={(e) => {
+              setOptOutFilter(e.target.value as 'all' | 'active' | 'opted_out');
+              setPage(0);
+            }}
+            className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground"
+          >
+            <option value="all">All Opt-In Status</option>
+            <option value="active">Active (Opted-In)</option>
+            <option value="opted_out">Opted-Out (DND)</option>
+          </select>
+
+          <select
+            aria-label="Sort contacts"
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value as 'created_desc' | 'name_asc' | 'score_desc');
+              setPage(0);
+            }}
+            className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground"
+          >
+            <option value="created_desc">Sort: Newest</option>
+            <option value="name_asc">Sort: Name A–Z</option>
+            <option value="score_desc">Sort: Highest Lead Score</option>
+          </select>
         </div>
 
         {/* Active tag-filter chips */}
@@ -592,6 +673,24 @@ export default function ContactsPage() {
             >
               {t('clearSelection')}
             </Button>
+            {canEdit && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleBulkOptOut(true)}
+                >
+                  Mark Opted-Out
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleBulkOptOut(false)}
+                >
+                  Mark Opted-In
+                </Button>
+              </>
+            )}
             <GatedButton
               variant="destructive"
               size="sm"

@@ -17,6 +17,7 @@ import { getDateLocale } from "@/i18n/date-locale";
 import { useAuth } from "@/hooks/use-auth";
 import { maskPhoneNumber } from "@/lib/settings/workspace-settings";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -86,6 +87,48 @@ export function ConversationList({
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   const [channelFilter, setChannelFilter] = useState<"all" | "whatsapp" | "instagram" | "messenger" | "webchat" | "whatsapp_call" | "rcs" | "sms">("all");
   const [replyFilter, setReplyFilter] = useState<"all" | "unreplied" | "manual" | "bot" | "favorites">("all");
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selectedConvIds, setSelectedConvIds] = useState<string[]>([]);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (e.key === "/" && !isInput) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === "Escape" && document.activeElement === searchInputRef.current) {
+        setSearch("");
+        searchInputRef.current?.blur();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const handleBulkStatus = async (status: "open" | "closed") => {
+    if (selectedConvIds.length === 0) return;
+    setBulkUpdating(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("conversations")
+        .update({ status })
+        .in("id", selectedConvIds);
+      if (error) throw error;
+      setSelectedConvIds([]);
+      setBulkMode(false);
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
 
   // Keep the latest callback in a ref so the fetch effect below can
   // have a stable, empty-dep identity. Previously the fetch useCallback
@@ -248,15 +291,60 @@ export function ConversationList({
     <div className="flex h-full w-full flex-col border-r border-border bg-card md:w-72 lg:w-80">
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={handleSearchChange}
-            placeholder={t("searchPlaceholder")}
-            className="border-border bg-muted pl-9 text-base text-foreground placeholder-muted-foreground focus:border-primary/50 md:text-sm"
-          />
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={searchInputRef}
+              value={search}
+              onChange={handleSearchChange}
+              placeholder={`${t("searchPlaceholder")} (/)`}
+              className="border-border bg-muted pl-9 text-base text-foreground placeholder-muted-foreground focus:border-primary/50 md:text-sm"
+            />
+          </div>
+          <Button
+            type="button"
+            variant={bulkMode ? "default" : "outline"}
+            size="sm"
+            className="h-9 px-2.5 text-xs shrink-0"
+            onClick={() => {
+              setBulkMode((v) => !v);
+              setSelectedConvIds([]);
+            }}
+            title="Bulk select conversations"
+          >
+            Select
+          </Button>
         </div>
+
+        {bulkMode && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-[11px]">
+            <span className="font-medium text-foreground">
+              {selectedConvIds.length} selected
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-6 px-2 text-[11px]"
+                disabled={bulkUpdating || selectedConvIds.length === 0}
+                onClick={() => void handleBulkStatus("open")}
+              >
+                Reopen
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-6 px-2 text-[11px]"
+                disabled={bulkUpdating || selectedConvIds.length === 0}
+                onClick={() => void handleBulkStatus("closed")}
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-1">
           <select
@@ -457,13 +545,31 @@ export function ConversationList({
         ) : (
           <div className="flex flex-col">
             {filtered.map((conv) => (
-              <ConversationItem
-                key={conv.id}
-                conversation={conv}
-                isActive={conv.id === activeConversationId}
-                onSelect={handleSelect}
-                t={t}
-              />
+              <div key={conv.id} className="flex items-center">
+                {bulkMode && (
+                  <input
+                    type="checkbox"
+                    checked={selectedConvIds.includes(conv.id)}
+                    onChange={(e) =>
+                      setSelectedConvIds((prev) =>
+                        e.target.checked
+                          ? [...prev, conv.id]
+                          : prev.filter((id) => id !== conv.id),
+                      )
+                    }
+                    aria-label={`Select ${conv.contact?.name || conv.id}`}
+                    className="ml-2.5 h-3.5 w-3.5 shrink-0 rounded border-border"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <ConversationItem
+                    conversation={conv}
+                    isActive={conv.id === activeConversationId}
+                    onSelect={handleSelect}
+                    t={t}
+                  />
+                </div>
+              </div>
             ))}
           </div>
         )}

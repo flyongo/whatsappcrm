@@ -208,6 +208,30 @@ export function TagManager() {
                     )}
                     <button
                       type="button"
+                      onClick={async () => {
+                        const nextName = window.prompt('Rename tag:', tag.name);
+                        if (!nextName || !nextName.trim() || nextName.trim() === tag.name) return;
+                        const { error } = await supabase
+                          .from('tags')
+                          .update({ name: nextName.trim() })
+                          .eq('id', tag.id);
+                        if (error) {
+                          toast.error(error.message);
+                          return;
+                        }
+                        setTags((prev) =>
+                          prev.map((x) => (x.id === tag.id ? { ...x, name: nextName.trim() } : x)),
+                        );
+                        toast.success('Tag renamed');
+                      }}
+                      title="Rename tag"
+                      aria-label={`Rename ${tag.name}`}
+                      className="ml-0.5 rounded-full p-0.5 opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => confirmDelete(tag)}
                       aria-label={t('deleteAria', { name: tag.name })}
                       className="ml-0.5 rounded-full p-0.5 opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"

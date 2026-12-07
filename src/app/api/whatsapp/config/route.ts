@@ -263,7 +263,26 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const body = await request.json()
-    const { phone_number_id, waba_id, access_token, verify_token, pin } = body
+    const { phone_number_id, waba_id, verify_token, pin } = body
+    let access_token: string | undefined =
+      typeof body.access_token === 'string' && body.access_token.trim()
+        ? body.access_token.trim()
+        : undefined
+
+    if (!access_token) {
+      const { data: existingCfg } = await supabase
+        .from('whatsapp_config')
+        .select('access_token')
+        .eq('account_id', accountId)
+        .maybeSingle()
+      if (existingCfg?.access_token) {
+        try {
+          access_token = decrypt(existingCfg.access_token)
+        } catch {
+          access_token = undefined
+        }
+      }
+    }
 
     if (!access_token || !phone_number_id) {
       return NextResponse.json(

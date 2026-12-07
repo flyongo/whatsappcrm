@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { GitBranch, Plus, ChevronDown, Settings, Download } from "lucide-react";
+import { GitBranch, Plus, ChevronDown, Settings, Download, Search, LayoutGrid, List } from "lucide-react";
 import { toast } from "sonner";
 import { downloadCsv } from "@/lib/export/csv";
 import { useCan } from "@/hooks/use-can";
@@ -61,6 +61,9 @@ export default function PipelinesPage() {
   const [stages, setStages] = useState<PipelineStage[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dealSearch, setDealSearch] = useState("");
+  const [dealSort, setDealSort] = useState<"newest" | "value_desc" | "close_asc">("newest");
+  const [viewMode, setViewMode] = useState<"board" | "list">("board");
 
   // Dialog / sheet state
   const [newPipelineOpen, setNewPipelineOpen] = useState(false);
@@ -452,13 +455,148 @@ export default function PipelinesPage() {
       ) : (
         <>
           <PipelineAnalytics stages={stages} deals={deals} />
-          <PipelineBoard
-            stages={stages}
-            deals={deals}
-            onDealMoved={handleDealMoved}
-            onAddDeal={handleAddDeal}
-            onEditDeal={handleEditDeal}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  value={dealSearch}
+                  onChange={(e) => setDealSearch(e.target.value)}
+                  placeholder="Search deals, contacts, phones..."
+                  className="h-8 w-60 pl-8 text-xs"
+                />
+              </div>
+              <select
+                aria-label="Sort deals"
+                value={dealSort}
+                onChange={(e) => setDealSort(e.target.value as "newest" | "value_desc" | "close_asc")}
+                className="h-8 rounded-md border border-border bg-card px-2 text-xs text-foreground"
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="value_desc">Sort: Highest Value</option>
+                <option value="close_asc">Sort: Earliest Close</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === "board" ? "default" : "ghost"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setViewMode("board")}
+              >
+                <LayoutGrid className="mr-1 h-3.5 w-3.5" />
+                Board
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === "list" ? "default" : "ghost"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setViewMode("list")}
+              >
+                <List className="mr-1 h-3.5 w-3.5" />
+                List
+              </Button>
+            </div>
+          </div>
+
+          {(() => {
+            const q = dealSearch.trim().toLowerCase();
+            const visibleDeals = deals
+              .filter((d) => {
+                if (!q) return true;
+                return (
+                  d.title.toLowerCase().includes(q) ||
+                  (d.contact?.name ?? "").toLowerCase().includes(q) ||
+                  (d.contact?.phone ?? "").toLowerCase().includes(q)
+                );
+              })
+              .sort((a, b) => {
+                if (dealSort === "value_desc") {
+                  return Number(b.value ?? 0) - Number(a.value ?? 0);
+                }
+                if (dealSort === "close_asc") {
+                  const ad = a.expected_close_date ? new Date(a.expected_close_date).getTime() : Number.MAX_SAFE_INTEGER;
+                  const bd = b.expected_close_date ? new Date(b.expected_close_date).getTime() : Number.MAX_SAFE_INTEGER;
+                  return ad - bd;
+                }
+                return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+              });
+
+            if (viewMode === "list") {
+              const stageMap = new Map(stages.map((s) => [s.id, s]));
+              return (
+                <div className="overflow-x-auto rounded-lg border border-border bg-card">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2.5 font-medium">Deal</th>
+                        <th className="px-3 py-2.5 font-medium">Stage</th>
+                        <th className="px-3 py-2.5 font-medium">Value</th>
+                        <th className="px-3 py-2.5 font-medium">Contact</th>
+                        <th className="px-3 py-2.5 font-medium">Assignee</th>
+                        <th className="px-3 py-2.5 font-medium">Expected Close</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {visibleDeals.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">
+                            No deals match your search.
+                          </td>
+                        </tr>
+                      ) : (
+                        visibleDeals.map((d) => {
+                          const st = stageMap.get(d.stage_id);
+                          return (
+                            <tr
+                              key={d.id}
+                              onClick={() => handleEditDeal(d)}
+                              className="cursor-pointer hover:bg-muted/40"
+                            >
+                              <td className="px-3 py-2.5 font-medium text-foreground">{d.title}</td>
+                              <td className="px-3 py-2.5">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: st?.color || "#64748b" }}
+                                  />
+                                  {st?.name ?? "—"}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground">
+                                {(d.value ?? 0).toLocaleString()}
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground">
+                                {d.contact?.name || d.contact?.phone || "—"}
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground">
+                                {d.assignee?.full_name || "Unassigned"}
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground">
+                                {d.expected_close_date || "—"}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            }
+
+            return (
+              <PipelineBoard
+                stages={stages}
+                deals={visibleDeals}
+                onDealMoved={handleDealMoved}
+                onAddDeal={handleAddDeal}
+                onEditDeal={handleEditDeal}
+              />
+            );
+          })()}
         </>
       )}
 

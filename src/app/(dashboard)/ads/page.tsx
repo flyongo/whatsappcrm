@@ -747,6 +747,28 @@ function AdsManagerInner() {
                     <ExternalLink className="mr-1.5 size-3.5" /> Test Link
                   </Button>
                 </a>
+                <a
+                  href={`https://api.qrserver.com/v1/create-qr-code/?size=360x360&data=${encodeURIComponent(waDirectLink)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  download="flyongo-whatsapp-qr.png"
+                >
+                  <Button type="button" size="sm" variant="outline">
+                    <QrCode className="mr-1.5 size-3.5" /> Open / Download QR
+                  </Button>
+                </a>
+              </div>
+              <div className="flex items-center gap-3 rounded-lg border border-border bg-background p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(waDirectLink)}`}
+                  alt="WhatsApp QR Code"
+                  className="h-24 w-24 rounded border border-border bg-white p-1"
+                />
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <p className="font-medium text-foreground">Instant Print &amp; Flyer QR</p>
+                  <p>Scan with any phone camera to open your pre-filled WhatsApp chat immediately.</p>
+                </div>
               </div>
             </CardContent>
           </Card>

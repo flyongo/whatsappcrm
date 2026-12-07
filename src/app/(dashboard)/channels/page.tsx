@@ -1279,7 +1279,8 @@ export default function MetaChannelsPage() {
                     <th className="py-2 pr-3">Phone</th>
                     <th className="py-2 pr-3">Email</th>
                     <th className="py-2 pr-3">Form / Ad ID</th>
-                    <th className="py-2">Captured</th>
+                    <th className="py-2 pr-3">Captured</th>
+                    <th className="py-2 text-right">CRM</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -1291,7 +1292,36 @@ export default function MetaChannelsPage() {
                       <td className="py-2 pr-3 font-mono text-muted-foreground">
                         {l.form_id || '—'} / {l.ad_id || '—'}
                       </td>
-                      <td className="py-2 text-muted-foreground">{new Date(l.created_at).toLocaleString()}</td>
+                      <td className="py-2 pr-3 text-muted-foreground">{new Date(l.created_at).toLocaleString()}</td>
+                      <td className="py-2 text-right">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-[11px]"
+                          disabled={!l.phone}
+                          onClick={async () => {
+                            try {
+                              const res = await fetch('/api/contacts', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  name: l.full_name || l.phone,
+                                  phone: l.phone,
+                                  email: l.email || undefined,
+                                }),
+                              });
+                              const j = await res.json().catch(() => ({}));
+                              if (!res.ok) throw new Error(j.error || 'Failed to save contact');
+                              toast.success('Lead added to Contacts');
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : 'Failed to save contact');
+                            }
+                          }}
+                        >
+                          Add to Contacts
+                        </Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Calendar, CheckCircle2, Loader2, Plus, Trash2 } from 'lucide-react'
+import { Calendar, CheckCircle2, Download, Loader2, Plus, Search, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,11 @@ export default function TasksPage() {
   const [contacts, setContacts] = useState<Array<{ id: string; name: string | null; phone: string }>>([])
   const [scope, setScope] = useState<'all' | 'mine'>('all')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [priorityFilter, setPriorityFilter] = useState<'all' | CrmTask['priority']>('all')
+  const [overdueOnly, setOverdueOnly] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [sortBy, setSortBy] = useState<'newest' | 'due_asc' | 'priority'>('newest')
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
 
@@ -117,6 +122,81 @@ export default function TasksPage() {
     (t) => t.due_at && new Date(t.due_at).getTime() < nowMs && t.status !== 'completed' && t.status !== 'cancelled',
   ).length
 
+  const PRIORITY_RANK: Record<CrmTask['priority'], number> = {
+    urgent: 0,
+    high: 1,
+    medium: 2,
+    low: 3,
+  }
+
+  const visibleTasks = tasks
+    .filter((t) => {
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false
+      if (overdueOnly) {
+        const isOv =
+          t.due_at &&
+          new Date(t.due_at).getTime() < nowMs &&
+          t.status !== 'completed' &&
+          t.status !== 'cancelled'
+        if (!isOv) return false
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase()
+        const hit =
+          t.title.toLowerCase().includes(q) ||
+          (t.contact?.name ?? '').toLowerCase().includes(q) ||
+          (t.contact?.phone ?? '').toLowerCase().includes(q)
+        if (!hit) return false
+      }
+      return true
+    })
+    .sort((a, b) => {
+      if (sortBy === 'priority') {
+        return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+      }
+      if (sortBy === 'due_asc') {
+        const aDue = a.due_at ? new Date(a.due_at).getTime() : Number.MAX_SAFE_INTEGER
+        const bDue = b.due_at ? new Date(b.due_at).getTime() : Number.MAX_SAFE_INTEGER
+        return aDue - bDue
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    })
+
+  async function bulkComplete() {
+    if (selectedIds.length === 0) return
+    await Promise.all(selectedIds.map((id) => updateStatus(id, 'completed')))
+    setSelectedIds([])
+    toast.success('Selected tasks completed')
+  }
+
+  async function bulkDelete() {
+    if (selectedIds.length === 0) return
+    await Promise.all(selectedIds.map((id) => deleteTask(id)))
+    setSelectedIds([])
+  }
+
+  function exportTasksCsv() {
+    const header = 'Title,Status,Priority,DueAt,Contact,Assignee'
+    const rows = visibleTasks.map((t) => {
+      const assignee = members.find((m) => (m.user_id || m.id) === t.assigned_to)
+      return [
+        `"${t.title.replace(/"/g, '""')}"`,
+        t.status,
+        t.priority,
+        t.due_at ?? '',
+        `"${(t.contact?.name || t.contact?.phone || '').replace(/"/g, '""')}"`,
+        `"${(assignee?.full_name || assignee?.email || '').replace(/"/g, '""')}"`,
+      ].join(',')
+    })
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'flyongo-crm-tasks.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -126,9 +206,13 @@ export default function TasksPage() {
             Track My Tasks & Team Tasks with due dates, priorities, and linked WhatsApp contacts.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">{tasks.filter((t) => t.status === 'todo' || t.status === 'in_progress').length} Open</Badge>
           {overdueCount > 0 && <Badge variant="destructive">{overdueCount} Overdue</Badge>}
+          <Button type="button" size="sm" variant="outline" onClick={exportTasksCsv} disabled={visibleTasks.length === 0}>
+            <Download className="mr-1.5 size-3.5" />
+            Export CSV
+          </Button>
         </div>
       </div>
 
@@ -137,7 +221,7 @@ export default function TasksPage() {
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Quick Add Follow-up Task</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-2 md:grid-cols-6">
+        <CardContent className="grid gap-2 md:grid-cols-7">
           <Input
             className="md:col-span-2"
             placeholder="e.g. Call Rahul for passport copy & final PNR"
@@ -161,6 +245,21 @@ export default function TasksPage() {
           </select>
           <select
             className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+            value={assignedTo}
+            onChange={(e) => setAssignedTo(e.target.value)}
+          >
+            <option value="">Unassigned</option>
+            {members.map((m) => {
+              const uid = m.user_id || m.id
+              return (
+                <option key={uid} value={uid}>
+                  {m.full_name || m.email || uid.slice(0, 8)}
+                </option>
+              )
+            })}
+          </select>
+          <select
+            className="h-9 rounded-md border border-input bg-background px-2 text-xs"
             value={contactId}
             onChange={(e) => setContactId(e.target.value)}
           >
@@ -180,15 +279,31 @@ export default function TasksPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search tasks or contacts..."
+              className="h-8 w-52 pl-8 text-xs"
+            />
+          </div>
           <Button size="sm" variant={scope === 'all' ? 'default' : 'outline'} onClick={() => setScope('all')}>
             Team’s Tasks
           </Button>
           <Button size="sm" variant={scope === 'mine' ? 'default' : 'outline'} onClick={() => setScope('mine')}>
             My Tasks
           </Button>
+          <Button
+            size="sm"
+            variant={overdueOnly ? 'destructive' : 'outline'}
+            onClick={() => setOverdueOnly((v) => !v)}
+          >
+            Overdue Only
+          </Button>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {['all', 'todo', 'in_progress', 'completed'].map((st) => (
             <Button
               key={st}
@@ -200,27 +315,78 @@ export default function TasksPage() {
               {st.replace('_', ' ')}
             </Button>
           ))}
+          <select
+            className="h-7 rounded border border-input bg-background px-2 text-xs"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as 'all' | CrmTask['priority'])}
+          >
+            <option value="all">All Priorities</option>
+            <option value="urgent">Urgent</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <select
+            className="h-7 rounded border border-input bg-background px-2 text-xs"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'newest' | 'due_asc' | 'priority')}
+          >
+            <option value="newest">Sort: Newest</option>
+            <option value="due_asc">Sort: Due Soonest</option>
+            <option value="priority">Sort: Highest Priority</option>
+          </select>
         </div>
       </div>
+
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+          <span className="font-medium text-foreground">
+            {selectedIds.length} task{selectedIds.length > 1 ? 's' : ''} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setSelectedIds([])}>
+              Clear
+            </Button>
+            <Button size="sm" className="h-7 text-xs" onClick={() => void bulkComplete()}>
+              Complete Selected
+            </Button>
+            <Button size="sm" variant="destructive" className="h-7 text-xs" onClick={() => void bulkDelete()}>
+              Delete Selected
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Tasks List */}
       <Card>
         <CardContent className="divide-y divide-border pt-2">
           {loading ? (
             <p className="py-10 text-center text-xs text-muted-foreground">Loading tasks…</p>
-          ) : tasks.length === 0 ? (
+          ) : visibleTasks.length === 0 ? (
             <p className="py-10 text-center text-xs text-muted-foreground">No CRM tasks match your current filters.</p>
           ) : (
-            tasks.map((t) => {
+            visibleTasks.map((t) => {
               const isOverdue =
                 t.due_at &&
                 new Date(t.due_at).getTime() < nowMs &&
                 t.status !== 'completed' &&
                 t.status !== 'cancelled'
               const assignee = members.find((m) => (m.user_id || m.id) === t.assigned_to)
+              const checked = selectedIds.includes(t.id)
               return (
                 <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setSelectedIds((prev) =>
+                          e.target.checked ? [...prev, t.id] : prev.filter((x) => x !== t.id),
+                        )
+                      }
+                      aria-label={`Select ${t.title}`}
+                      className="mt-1.5 h-3.5 w-3.5 rounded border-border"
+                    />
                     <button
                       type="button"
                       onClick={() =>

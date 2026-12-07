@@ -6,6 +6,7 @@ import {
   Download,
   Package,
   Plus,
+  Search,
   Send,
   Settings2,
   ShoppingBag,
@@ -63,8 +64,11 @@ export default function CommercePage() {
   const [targetContactId, setTargetContactId] = useState('')
   const [sendingCatalog, setSendingCatalog] = useState(false)
 
-  // Order filters
+  // Order & catalog filters
+  const [catalogSearch, setCatalogSearch] = useState('')
+  const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'out_of_stock'>('all')
   const [orderStatusFilter, setOrderStatusFilter] = useState('all')
+  const [orderSearch, setOrderSearch] = useState('')
   const [testPincode, setTestPincode] = useState('110001')
 
   const loadAll = useCallback(async () => {
@@ -245,10 +249,32 @@ export default function CommercePage() {
     .filter((o) => o.order_status !== 'cancelled')
     .reduce((sum, o) => sum + Number(o.total_inr || 0), 0)
   const codCount = orders.filter((o) => o.payment_method === 'cod').length
-  const filteredOrders =
-    orderStatusFilter === 'all'
-      ? orders
-      : orders.filter((o) => o.order_status === orderStatusFilter)
+  const visibleProducts = products.filter((p) => {
+    if (stockFilter === 'in_stock' && !p.in_stock) return false
+    if (stockFilter === 'out_of_stock' && p.in_stock) return false
+    if (catalogSearch.trim()) {
+      const q = catalogSearch.trim().toLowerCase()
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.retailer_id.toLowerCase().includes(q) ||
+        (p.category ?? '').toLowerCase().includes(q) ||
+        (p.collection_name ?? '').toLowerCase().includes(q)
+      )
+    }
+    return true
+  })
+  const filteredOrders = orders.filter((o) => {
+    if (orderStatusFilter !== 'all' && o.order_status !== orderStatusFilter) return false
+    if (orderSearch.trim()) {
+      const q = orderSearch.trim().toLowerCase()
+      return (
+        o.order_number.toLowerCase().includes(q) ||
+        (o.shipping_name ?? o.contact?.name ?? '').toLowerCase().includes(q) ||
+        (o.shipping_phone ?? o.contact?.phone ?? '').toLowerCase().includes(q)
+      )
+    }
+    return true
+  })
 
   const pinCityHint = (() => {
     const clean = testPincode.replace(/\D/g, '')
@@ -380,11 +406,37 @@ export default function CommercePage() {
             </CardContent>
           </Card>
 
-          {products.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+              <Input
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                placeholder="Search SKU, product, category..."
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(['all', 'in_stock', 'out_of_stock'] as const).map((st) => (
+                <Button
+                  key={st}
+                  type="button"
+                  size="sm"
+                  variant={stockFilter === st ? 'default' : 'outline'}
+                  className="h-7 text-xs"
+                  onClick={() => setStockFilter(st)}
+                >
+                  {st === 'all' ? 'All Stock' : st === 'in_stock' ? 'In Stock' : 'Out of Stock'}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {visibleProducts.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center">
                 <Package className="mx-auto mb-2 size-8 text-muted-foreground" />
-                <p className="font-medium text-foreground">Your catalog is empty</p>
+                <p className="font-medium text-foreground">No matching products</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Add products manually or bulk import via CSV / Shopify / Meta Catalog.
                 </p>
@@ -392,7 +444,7 @@ export default function CommercePage() {
             </Card>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {products.map((p) => {
+              {visibleProducts.map((p) => {
                 const checked = selectedSkus.includes(p.retailer_id)
                 return (
                   <Card key={p.id} className={checked ? 'border-primary ring-1 ring-primary' : ''}>
@@ -476,10 +528,21 @@ export default function CommercePage() {
                 ),
               )}
             </div>
-            <Button variant="outline" size="sm" onClick={exportOrdersCsv}>
-              <Download className="mr-1.5 size-4" />
-              Export Orders CSV
-            </Button>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-muted-foreground" />
+                <Input
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Search order #, name, phone..."
+                  className="h-7 w-52 pl-8 text-xs"
+                />
+              </div>
+              <Button variant="outline" size="sm" onClick={exportOrdersCsv}>
+                <Download className="mr-1.5 size-4" />
+                Export Orders CSV
+              </Button>
+            </div>
           </div>
 
           <Card>

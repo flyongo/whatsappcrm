@@ -1179,6 +1179,8 @@ export function TravelDesk() {
                 ['awaiting_payment', t('filterAwaitingPayment')],
                 ['inquiry_quoted', t('filterInquiries')],
                 ['ticketed', t('filterTicketed')],
+                ['cancelled', 'Cancelled'],
+                ['refunded', 'Refunded'],
               ].map(([key, label]) => (
                 <button
                   key={key}
@@ -1351,6 +1353,21 @@ export function TravelDesk() {
                         {t('quoteButton')}
                       </Button>
 
+                      {(() => {
+                        const convId =
+                          b.conversation_id ||
+                          (b.contact_id ? conversationsByContact[b.contact_id] : undefined);
+                        if (!convId) return null;
+                        return (
+                          <a
+                            href={`/inbox?c=${encodeURIComponent(convId)}`}
+                            className="inline-flex h-8 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+                          >
+                            Open Chat
+                          </a>
+                        );
+                      })()}
+
                       {b.payment_status !== 'paid' &&
                         Number(b.total_amount) > 0 && (
                           <Button
@@ -1489,6 +1506,22 @@ export function TravelDesk() {
                       <div className="flex items-center gap-1">
                         <Button
                           type="button"
+                          size="sm"
+                          onClick={() => {
+                            setBLiveOffer(null);
+                            setBPricingMeta(null);
+                            setBType('tour');
+                            setBTourId(pkg.id);
+                            setBAmount(String(pkg.price_amount));
+                            setBCurrency(pkg.currency || defaultCurrency || 'INR');
+                            setBNotes(`Tour: ${pkg.title} (${pkg.destination})`);
+                            setBookingModalOpen(true);
+                          }}
+                        >
+                          Book Tour
+                        </Button>
+                        <Button
+                          type="button"
                           variant="outline"
                           size="sm"
                           onClick={() => openEditTour(pkg)}
@@ -1499,7 +1532,11 @@ export function TravelDesk() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => void handleDeleteTour(pkg.id)}
+                          onClick={() => {
+                            if (window.confirm(`Delete tour "${pkg.title}"?`)) {
+                              void handleDeleteTour(pkg.id);
+                            }
+                          }}
                         >
                           <Trash2 className="h-4 w-4 text-muted-foreground" />
                         </Button>

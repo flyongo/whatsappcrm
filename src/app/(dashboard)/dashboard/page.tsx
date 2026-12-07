@@ -151,6 +151,7 @@ function DashboardPageInner() {
         name={profile?.full_name ?? null}
         range={range}
         onRangeChange={handleRangeChange}
+        onRefresh={() => refresh(range)}
       />
 
       {/* Flyongo Quick-Action Command Dock */}

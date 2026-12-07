@@ -1,10 +1,11 @@
 'use client'
 
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Briefcase, ChevronDown, Plus, Radio, UserPlus, Zap } from 'lucide-react'
+import { Briefcase, ChevronDown, Download, Plus, Radio, RefreshCw, UserPlus, Zap } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,17 +44,49 @@ export function OverviewHeader({
   name,
   range,
   onRangeChange,
+  onRefresh,
 }: {
   data: DashboardOverview | null
   now: number
   name: string | null
   range: OverviewRange
   onRangeChange: (range: OverviewRange) => void
+  onRefresh?: () => Promise<void> | void
 }) {
   const t = useTranslations('Dashboard.overview.header')
   const router = useRouter()
   const formatDuration = useFormatDuration()
+  const [refreshing, setRefreshing] = useState(false)
   const firstName = name?.trim().split(/\s+/)[0] || null
+
+  const handleRefresh = async () => {
+    if (!onRefresh || refreshing) return
+    setRefreshing(true)
+    try {
+      await onRefresh()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const handleExportCsv = () => {
+    if (!data) return
+    const lines: string[] = [
+      'Section,Metric,Value',
+      `Attention,Waiting,${data.attention.waiting}`,
+      `Attention,Unassigned,${data.attention.unassigned}`,
+      `Attention,WindowsClosing24h,${data.attention.windowsClosing}`,
+      ...data.volume.series.map((pt) => `DailyVolume,${pt.t},Inbound ${pt.incoming} / Outbound ${pt.outgoing}`),
+      ...data.pipeline.stages.map((st) => `Pipeline,${st.name},${st.dealCount} deals (${st.totalValue})`),
+    ]
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `flyongo-dashboard-${range}d.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   let context: string | null = null
   if (data) {
@@ -88,6 +121,29 @@ export function OverviewHeader({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <WhatsAppHealthChip />
+        {onRefresh && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleRefresh()}
+            disabled={refreshing}
+            title="Refresh dashboard"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleExportCsv}
+          disabled={!data}
+          title="Export overview CSV"
+        >
+          <Download className="mr-1 h-3.5 w-3.5" />
+          <span className="hidden sm:inline">CSV</span>
+        </Button>
         <Tabs value={String(range)} onValueChange={(v) => onRangeChange(Number(v) as OverviewRange)}>
           <TabsList aria-label={t('rangeLabel')}>
             {OVERVIEW_RANGES.map((r) => (

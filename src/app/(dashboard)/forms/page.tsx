@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Download, FileSpreadsheet, ListOrdered, Pencil, Plus, Smartphone, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, FileSpreadsheet, ListOrdered, Pencil, Plus, Smartphone, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { downloadCsv } from '@/lib/export/csv'
 import { Badge } from '@/components/ui/badge'
@@ -290,54 +290,106 @@ export default function FormsAndListsPage() {
                 </div>
 
                 {fields.map((f, idx) => (
-                  <div key={idx} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 p-2.5">
-                    <Input
-                      className="min-w-40 flex-1 bg-background text-xs"
-                      value={f.label}
-                      onChange={(e) =>
-                        setFields((prev) =>
-                          prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)),
-                        )
-                      }
-                    />
-                    <select
-                      className="h-9 rounded-md border border-input bg-background px-2 text-xs"
-                      value={f.type}
-                      onChange={(e) =>
-                        setFields((prev) =>
-                          prev.map((x, i) =>
-                            i === idx ? { ...x, type: e.target.value as WaFormField['type'] } : x,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="text">Text</option>
-                      <option value="number">Number</option>
-                      <option value="email">Email</option>
-                      <option value="phone">Phone</option>
-                      <option value="date">Date</option>
-                      <option value="dropdown">Dropdown</option>
-                      <option value="radio">Radio</option>
-                    </select>
-                    <label className="flex items-center gap-1 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(f.required)}
+                  <div key={idx} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        className="min-w-40 flex-1 bg-background text-xs"
+                        value={f.label}
                         onChange={(e) =>
                           setFields((prev) =>
-                            prev.map((x, i) => (i === idx ? { ...x, required: e.target.checked } : x)),
+                            prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)),
                           )
                         }
                       />
-                      Req
-                    </label>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      onClick={() => setFields((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Trash2 className="size-3.5 text-destructive" />
-                    </Button>
+                      <select
+                        className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                        value={f.type}
+                        onChange={(e) =>
+                          setFields((prev) =>
+                            prev.map((x, i) =>
+                              i === idx ? { ...x, type: e.target.value as WaFormField['type'] } : x,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="text">Text</option>
+                        <option value="number">Number</option>
+                        <option value="email">Email</option>
+                        <option value="phone">Phone</option>
+                        <option value="date">Date</option>
+                        <option value="dropdown">Dropdown</option>
+                        <option value="radio">Radio</option>
+                      </select>
+                      <label className="flex items-center gap-1 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(f.required)}
+                          onChange={(e) =>
+                            setFields((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, required: e.target.checked } : x)),
+                            )
+                          }
+                        />
+                        Req
+                      </label>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        disabled={idx === 0}
+                        title="Move up"
+                        onClick={() =>
+                          setFields((prev) => {
+                            if (idx === 0) return prev
+                            const next = [...prev]
+                            ;[next[idx - 1], next[idx]] = [next[idx], next[idx - 1]]
+                            return next
+                          })
+                        }
+                      >
+                        <ArrowUp className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        disabled={idx === fields.length - 1}
+                        title="Move down"
+                        onClick={() =>
+                          setFields((prev) => {
+                            if (idx >= prev.length - 1) return prev
+                            const next = [...prev]
+                            ;[next[idx], next[idx + 1]] = [next[idx + 1], next[idx]]
+                            return next
+                          })
+                        }
+                      >
+                        <ArrowDown className="size-3.5" />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        onClick={() => setFields((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="size-3.5 text-destructive" />
+                      </Button>
+                    </div>
+                    {(f.type === 'dropdown' || f.type === 'radio') && (
+                      <Input
+                        className="bg-background text-xs"
+                        placeholder="Comma-separated options (e.g. Economy, Business, First)"
+                        value={(f.options ?? []).join(', ')}
+                        onChange={(e) => {
+                          const opts = e.target.value
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                          setFields((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, options: opts } : x)),
+                          )
+                        }}
+                      />
+                    )}
                   </div>
                 ))}
               </div>

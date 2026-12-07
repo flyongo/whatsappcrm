@@ -136,17 +136,33 @@ export default function AnalyticsPage() {
 
   function exportCsv() {
     if (!data) return;
-    const header = ['Date', 'User Messages', 'AI/Chatbot Messages', 'Agent Business Messages', 'Closed Chats', 'Assigned Chats'];
-    const rows = data.timeline.map((t) => [
-      t.date,
-      t.customerMessages,
-      t.botMessages,
-      t.agentMessages,
-      t.closedConversations,
-      t.assignedConversations,
-    ]);
+    const header = ['Section', 'Metric / Date', 'Value 1', 'Value 2', 'Value 3', 'Value 4', 'Value 5'];
+    const rows: Array<Array<string | number>> = [
+      ['KPI', 'Total Contacts', data.contactSummary.total, 'Opted-Out', data.contactSummary.optedOut, 'CTWA Leads', data.contactSummary.ctwaLeads],
+      ['KPI', 'Broadcast Recipients', data.broadcastSummary.recipients, 'Delivered', data.broadcastSummary.delivered, 'Read', data.broadcastSummary.read],
+      ['KPI', 'Broadcast Clicks', data.broadcastSummary.clicks, 'Revenue INR', data.broadcastSummary.revenueInr, 'Campaigns', data.broadcastSummary.campaigns],
+      ['KPI', 'Commerce Orders', data.commerceSummary?.ordersCount ?? 0, 'Confirmed', data.commerceSummary?.confirmedOrders ?? 0, 'GMV INR', data.commerceSummary?.gmvInr ?? 0],
+      ...(data.agentPerformance ?? []).map((a) => [
+        'AgentSLA',
+        a.name,
+        a.assigned,
+        a.closed,
+        a.avgFirstResponseSec !== null ? `${Math.round(a.avgFirstResponseSec)}s` : 'N/A',
+        '',
+        '',
+      ]),
+      ...data.timeline.map((t) => [
+        'Timeline',
+        t.date,
+        t.customerMessages,
+        t.botMessages,
+        t.agentMessages,
+        t.closedConversations,
+        t.assignedConversations,
+      ]),
+    ];
     downloadCsv(`flyongo-analytics-${days}d.csv`, header, rows, {
-      emptyMessage: 'No analytics timeline rows to export',
+      emptyMessage: 'No analytics rows to export',
     });
   }
 

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { notificationsAccountFilter } from "@/lib/notifications/unread-count";
 import type { Notification } from "@/types";
-import { Bell, CheckCheck, CreditCard, ImageIcon, Loader2, Plane, UserPlus } from "lucide-react";
+import { Bell, CheckCheck, CreditCard, ImageIcon, Loader2, Plane, RefreshCw, Trash2, UserPlus, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,11 @@ export default function NotificationsPage() {
   const [actorNames, setActorNames] = useState<Record<string, string>>({});
   const [contactNames, setContactNames] = useState<Record<string, string>>({});
   const [markingAll, setMarkingAll] = useState(false);
+  const [clearingRead, setClearingRead] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [readFilter, setReadFilter] = useState<"all" | "unread">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | Notification["type"]>("all");
+  const [limitCount, setLimitCount] = useState(50);
 
   const load = useCallback(async () => {
     if (!accountId) return;
@@ -44,7 +49,7 @@ export default function NotificationsPage() {
       .select("*")
       .eq("account_id", accountId)
       .order("created_at", { ascending: false })
-      .limit(100);
+      .limit(limitCount);
     if (fetchErr) {
       setError(fetchErr.message);
       return;
@@ -66,7 +71,7 @@ export default function NotificationsPage() {
     setContactNames(Object.fromEntries((contacts.data ?? []).map((row) => [row.id, row.name?.trim() || row.phone || ""])));
     setError(null);
     setNotifications(rows);
-  }, [accountId]);
+  }, [accountId, limitCount]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -176,6 +181,47 @@ export default function NotificationsPage() {
     }
   }, [unreadIds.length, accountId, load, t]);
 
+  const dismissOne = useCallback(
+    async (id: string) => {
+      setNotifications((prev) => prev?.filter((n) => n.id !== id) ?? prev);
+      const supabase = createClient();
+      const { error: delErr } = await supabase
+        .from("notifications")
+        .delete()
+        .eq("id", id);
+      if (delErr) {
+        toast.error("Could not dismiss notification");
+        load();
+      }
+    },
+    [load],
+  );
+
+  const clearRead = useCallback(async () => {
+    if (!accountId) return;
+    setClearingRead(true);
+    setNotifications((prev) => prev?.filter((n) => !n.read_at) ?? prev);
+    const supabase = createClient();
+    const { error: delErr } = await supabase
+      .from("notifications")
+      .delete()
+      .eq("account_id", accountId)
+      .not("read_at", "is", null);
+    setClearingRead(false);
+    if (delErr) {
+      toast.error("Could not clear read notifications");
+      load();
+    } else {
+      toast.success("Read notifications cleared");
+    }
+  }, [accountId, load]);
+
+  const filteredNotifications = (notifications ?? []).filter((n) => {
+    if (readFilter === "unread" && n.read_at) return false;
+    if (typeFilter !== "all" && n.type !== typeFilter) return false;
+    return true;
+  });
+
   if (error) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2">
@@ -197,29 +243,85 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">{t("title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("description")}
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={unreadIds.length === 0 || markingAll}
-          onClick={markAllRead}
-        >
-          {markingAll ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <CheckCheck className="h-4 w-4" />
-          )}
-          {t("markAllRead")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              await load();
+              setRefreshing(false);
+            }}
+            title="Refresh"
+          >
+            <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={clearingRead || notifications.every((n) => !n.read_at)}
+            onClick={clearRead}
+          >
+            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+            Clear read
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={unreadIds.length === 0 || markingAll}
+            onClick={markAllRead}
+          >
+            {markingAll ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <CheckCheck className="h-4 w-4" />
+            )}
+            {t("markAllRead")}
+          </Button>
+        </div>
       </div>
 
-      {notifications.length === 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant={readFilter === "all" ? "default" : "outline"}
+            onClick={() => setReadFilter("all")}
+          >
+            All ({notifications.length})
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={readFilter === "unread" ? "default" : "outline"}
+            onClick={() => setReadFilter("unread")}
+          >
+            Unread ({unreadIds.length})
+          </Button>
+        </div>
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as "all" | Notification["type"])}
+          className="rounded-md border border-border bg-muted px-2.5 py-1.5 text-xs text-foreground"
+        >
+          <option value="all">All Types</option>
+          <option value="conversation_assigned">Assignments</option>
+          <option value="booking_created">Bookings Created</option>
+          <option value="booking_payment_proof_received">Payment Proofs</option>
+          <option value="booking_paid_manual_action">Paid / Manual Ticketing</option>
+        </select>
+      </div>
+
+      {filteredNotifications.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/40">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <Bell className="h-6 w-6 text-primary" />
@@ -232,74 +334,97 @@ export default function NotificationsPage() {
           </p>
         </div>
       ) : (
-        <ul className="space-y-2">
-          {notifications.map((n) => {
-            const Icon = TYPE_ICON[n.type] ?? Bell;
-            const isUnread = !n.read_at;
-            const copy = notificationText(n, {
-              actor: n.actor_user_id ? actorNames[n.actor_user_id] : undefined,
-              contact: n.contact_id ? contactNames[n.contact_id] : undefined,
-            }, t);
-            return (
-              <li key={n.id}>
-                <button
-                  type="button"
-                  onClick={() => handleClick(n)}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors",
-                    isUnread
-                      ? "border-primary/30 bg-primary/5 hover:border-primary/50"
-                      : "border-border bg-card hover:border-border/70",
-                  )}
-                >
-                  <div
+        <div className="space-y-3">
+          <ul className="space-y-2">
+            {filteredNotifications.map((n) => {
+              const Icon = TYPE_ICON[n.type] ?? Bell;
+              const isUnread = !n.read_at;
+              const copy = notificationText(n, {
+                actor: n.actor_user_id ? actorNames[n.actor_user_id] : undefined,
+                contact: n.contact_id ? contactNames[n.contact_id] : undefined,
+              }, t);
+              return (
+                <li key={n.id} className="group relative">
+                  <button
+                    type="button"
+                    onClick={() => handleClick(n)}
                     className={cn(
-                      "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg",
-                      isUnread ? "bg-primary/15" : "bg-muted",
+                      "flex w-full items-start gap-3 rounded-xl border p-4 pr-10 text-left transition-colors",
+                      isUnread
+                        ? "border-primary/30 bg-primary/5 hover:border-primary/50"
+                        : "border-border bg-card hover:border-border/70",
                     )}
-                    aria-hidden
                   >
-                    <Icon
+                    <div
                       className={cn(
-                        "h-5 w-5",
-                        isUnread ? "text-primary" : "text-muted-foreground",
+                        "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg",
+                        isUnread ? "bg-primary/15" : "bg-muted",
                       )}
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span
+                      aria-hidden
+                    >
+                      <Icon
                         className={cn(
-                          "truncate text-sm font-semibold",
-                          isUnread ? "text-foreground" : "text-muted-foreground",
+                          "h-5 w-5",
+                          isUnread ? "text-primary" : "text-muted-foreground",
                         )}
-                      >
-                        {copy.title}
-                      </span>
-                      {isUnread && (
-                        <span
-                          aria-label={t("unread")}
-                          className="h-2 w-2 flex-shrink-0 rounded-full bg-primary"
-                        />
-                      )}
+                      />
                     </div>
-                    {copy.body && (
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {copy.body}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "truncate text-sm font-semibold",
+                            isUnread ? "text-foreground" : "text-muted-foreground",
+                          )}
+                        >
+                          {copy.title}
+                        </span>
+                        {isUnread && (
+                          <span
+                            aria-label={t("unread")}
+                            className="h-2 w-2 flex-shrink-0 rounded-full bg-primary"
+                          />
+                        )}
+                      </div>
+                      {copy.body && (
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {copy.body}
+                        </p>
+                      )}
+                      <p className="mt-1 text-[11px] text-muted-foreground/70">
+                        {formatDistanceToNow(new Date(n.created_at), {
+                          locale: dateLocale,
+                          addSuffix: true,
+                        })}
                       </p>
-                    )}
-                    <p className="mt-1 text-[11px] text-muted-foreground/70">
-                      {formatDistanceToNow(new Date(n.created_at), {
-                        locale: dateLocale,
-                        addSuffix: true,
-                      })}
-                    </p>
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void dismissOne(n.id)}
+                    title="Dismiss"
+                    aria-label="Dismiss notification"
+                    className="absolute right-3 top-3 rounded p-1 text-muted-foreground opacity-60 hover:bg-muted hover:text-foreground hover:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {notifications.length >= limitCount && (
+            <div className="flex justify-center pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLimitCount((c) => c + 50)}
+              >
+                Load more notifications
+              </Button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

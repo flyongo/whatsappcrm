@@ -18,6 +18,7 @@ import {
   Plane,
   UserPlus,
   FileText,
+  Search,
 } from "lucide-react";
 
 import { useTranslations } from "next-intl";
@@ -97,6 +98,27 @@ export default function FlowsPage() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
+  const [flowSearch, setFlowSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | FlowRow["status"]>("all");
+
+  async function toggleFlowStatus(flow: FlowRow) {
+    const nextStatus: FlowRow["status"] =
+      flow.status === "active" ? "draft" : "active";
+    try {
+      const res = await fetch(`/api/flows/${flow.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) throw new Error("Failed to update flow status");
+      setFlows((prev) =>
+        prev.map((f) => (f.id === flow.id ? { ...f, status: nextStatus } : f)),
+      );
+      toast.success(nextStatus === "active" ? "Flow activated" : "Flow paused");
+    } catch {
+      toast.error("Could not update flow status");
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -235,16 +257,57 @@ export default function FlowsPage() {
           t={t}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {flows.map((flow) => (
-            <FlowCard
-              key={flow.id}
-              flow={flow}
-              onEdit={() => router.push(`/flows/${flow.id}`)}
-              onDelete={() => handleDelete(flow)}
-              t={t}
-            />
-          ))}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                value={flowSearch}
+                onChange={(e) => setFlowSearch(e.target.value)}
+                placeholder="Search flows..."
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(["all", "active", "draft", "archived"] as const).map((st) => (
+                <Button
+                  key={st}
+                  type="button"
+                  size="sm"
+                  variant={statusFilter === st ? "default" : "outline"}
+                  className="h-7 text-xs capitalize"
+                  onClick={() => setStatusFilter(st)}
+                >
+                  {st}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {flows
+              .filter((f) => {
+                if (statusFilter !== "all" && f.status !== statusFilter) return false;
+                if (flowSearch.trim()) {
+                  const q = flowSearch.trim().toLowerCase();
+                  return (
+                    f.name.toLowerCase().includes(q) ||
+                    (f.description ?? "").toLowerCase().includes(q)
+                  );
+                }
+                return true;
+              })
+              .map((flow) => (
+                <FlowCard
+                  key={flow.id}
+                  flow={flow}
+                  onEdit={() => router.push(`/flows/${flow.id}`)}
+                  onToggleStatus={() => void toggleFlowStatus(flow)}
+                  onDelete={() => handleDelete(flow)}
+                  t={t}
+                />
+              ))}
+          </div>
         </div>
       )}
 
@@ -365,11 +428,13 @@ function EmptyState({
 function FlowCard({
   flow,
   onEdit,
+  onToggleStatus,
   onDelete,
   t,
 }: {
   flow: FlowRow;
   onEdit: () => void;
+  onToggleStatus: () => void;
   onDelete: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
@@ -405,14 +470,22 @@ function FlowCard({
         {flow.description || triggerSummary}
       </p>
 
-      <div className="mt-4 flex items-center gap-3 text-[11px] text-muted-foreground">
+      <div className="mt-4 flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <MessageSquare className="h-3 w-3" />
           {t("runCount", { count: flow.execution_count })}
         </span>
+        {flow.last_executed_at && (
+          <span>
+            Last run: {new Date(flow.last_executed_at).toLocaleDateString()}
+          </span>
+        )}
       </div>
 
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
+        <Button variant="outline" size="sm" onClick={onToggleStatus}>
+          {flow.status === "active" ? "Pause" : "Activate"}
+        </Button>
         <Button variant="ghost" size="sm" onClick={onEdit}>
           <Pencil className="h-3.5 w-3.5" />
           {t("edit")}
