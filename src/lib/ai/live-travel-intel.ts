@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ChatMessage } from './types'
 import { searchDuckDuckGo } from '@/lib/connectors/search-providers'
 import { buildFlightConciergeGuidance, extractRouteFromText } from './flight-concierge-playbook'
+import { buildFullTourismConciergeGuidance } from './travel-concierge-brain'
 
 const WMO_WEATHER_LABELS: Record<number, string> = {
   0: 'Clear sky',
@@ -288,6 +289,8 @@ export async function gatherConciergeIntelligence(args: {
         regularRoute,
       })
       if (flightPlaybook) contextBlocks.push(flightPlaybook)
+      const tourismBrain = buildFullTourismConciergeGuidance(lastMsg)
+      if (tourismBrain) contextBlocks.push(tourismBrain)
     } catch {
       // Non-fatal if contact lookup fails
     }
@@ -315,6 +318,8 @@ export async function gatherConciergeIntelligence(args: {
       regularRoute: chatRoute,
     })
     if (flightPlaybook) contextBlocks.push(flightPlaybook)
+    const tourismBrain = buildFullTourismConciergeGuidance(lastMsg)
+    if (tourismBrain) contextBlocks.push(tourismBrain)
   }
 
   // 2. Live Weather / Snow / Rain / Travel Condition Intelligence

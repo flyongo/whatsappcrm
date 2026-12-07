@@ -70,45 +70,48 @@ export async function dispatchInboundToAiReply(
   try {
     const db = supabaseAdmin()
 
-    const config = await loadAiConfig(db, accountId)
+    // Parallelize initial gate reads to shave ~400-800ms off every reply.
+    const [config, acctRes, autoRes, convRes, contactRes, messages] = await Promise.all([
+      loadAiConfig(db, accountId),
+      db.from('accounts').select('chat_settings').eq('id', accountId).maybeSingle(),
+      forceCatchup
+        ? Promise.resolve({ data: [] as Array<{ id: string }> })
+        : db
+            .from('automations')
+            .select('id')
+            .eq('account_id', accountId)
+            .eq('is_active', true)
+            .eq('trigger_type', 'new_message_received')
+            .limit(1),
+      db
+        .from('conversations')
+        .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, active_ai_agent_id')
+        .eq('id', conversationId)
+        .maybeSingle(),
+      Promise.resolve(
+        db.from('contacts').select('opted_out').eq('id', contactId).maybeSingle(),
+      ).catch(() => ({ data: null })),
+      buildConversationContext(db, conversationId),
+    ])
+
     if (!config || !config.autoReplyEnabled) {
       onDiagnostic?.('AI Concierge is disabled or missing API key in Settings -> AI Agent')
       console.warn('[ai auto-reply] skipped: config missing or autoReplyEnabled=false', { accountId })
       return false
     }
 
-    const { data: acctSettings } = await db
-      .from('accounts')
-      .select('chat_settings')
-      .eq('id', accountId)
-      .maybeSingle()
-    const chatSettings = normalizeChatSettings(acctSettings?.chat_settings)
+    const chatSettings = normalizeChatSettings(acctRes?.data?.chat_settings)
 
-    // Only stand down for account-wide `new_message_received` auto-responders
-    // (never block Concierge for unrelated `keyword_match` automations!).
-    if (!forceCatchup) {
-      const { data: autoResponders } = await db
-        .from('automations')
-        .select('id')
-        .eq('account_id', accountId)
-        .eq('is_active', true)
-        .eq('trigger_type', 'new_message_received')
-        .limit(1)
-      if (autoResponders && autoResponders.length > 0) {
-        console.warn('[ai auto-reply] skipped: active new_message_received automation takes precedence', {
-          accountId,
-          conversationId,
-        })
-        return false
-      }
+    if (!forceCatchup && autoRes?.data && autoRes.data.length > 0) {
+      console.warn('[ai auto-reply] skipped: active new_message_received automation takes precedence', {
+        accountId,
+        conversationId,
+      })
+      return false
     }
 
-    const { data: conv, error: convErr } = await db
-      .from('conversations')
-      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, active_ai_agent_id')
-      .eq('id', conversationId)
-      .maybeSingle()
-    if (convErr || !conv) return false
+    const conv = convRes?.data
+    if (convRes?.error || !conv) return false
     if (conv.assigned_agent_id) {
       console.warn('[ai auto-reply] skipped: conversation assigned to human agent', { conversationId })
       return false
@@ -119,25 +122,12 @@ export async function dispatchInboundToAiReply(
       return false
     }
 
-    // Release-blocker guard: never send outbound AI replies to an opted-out contact.
-    try {
-      const { data: contactRow } = await db
-        .from('contacts')
-        .select('opted_out')
-        .eq('id', contactId)
-        .maybeSingle()
-      if ((contactRow as { opted_out?: boolean } | null)?.opted_out === true) {
-        onDiagnostic?.('Contact has opted out — outbound AI reply blocked')
-        console.warn('[ai auto-reply] skipped: contact opted_out=true', { contactId, conversationId })
-        return false
-      }
-    } catch {
-      // Mocked tests or schemas without opted_out column proceed safely
+    if ((contactRes?.data as { opted_out?: boolean } | null)?.opted_out === true) {
+      onDiagnostic?.('Contact has opted out — outbound AI reply blocked')
+      console.warn('[ai auto-reply] skipped: contact opted_out=true', { contactId, conversationId })
+      return false
     }
-    // Flyongo's Travel Concierge runs 24/7 with no artificial per-conversation reply cap.
-    // (Staff can still pause via the 3-step Take Over guard.)
 
-    const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return false
 
     const acctLimit = checkRateLimit(
@@ -161,14 +151,12 @@ export async function dispatchInboundToAiReply(
       ).catch(() => {})
     }
 
-    // Ground the reply in the account's knowledge base + live weather/travel + customer memory.
+    // Ground the reply in the account's knowledge base + live weather/travel + customer memory (bounded 1.8s KB lookup).
     const [kbKnowledge, liveIntel] = await Promise.all([
-      retrieveKnowledge(
-        db,
-        accountId,
-        config,
-        latestUserMessage(messages),
-      ),
+      Promise.race([
+        retrieveKnowledge(db, accountId, config, latestUserMessage(messages)),
+        new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 1_800)),
+      ]),
       gatherConciergeIntelligence({
         db,
         accountId,

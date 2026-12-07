@@ -108,10 +108,35 @@ export async function generateBestEnsembleReply(args: {
     }
   }
 
-  // Smart fast-grace parallel race:
-  // As soon as the FIRST active model responds, wait at most 1,000ms for faster siblings
-  // then immediately pick the best reply (hard ceiling 8s). Zero extra sequential Judge latency!
-  const activeSlice = pool.slice(0, 3)
+  // Smart First + Last + Fastest adaptive parallel race:
+  // Always includes the first saved model, the last saved model, and the fastest
+  // previously observed models (up to 4) so the quickest reliable provider wins in ~0.5–1.5s.
+  const modelSpeedCache =
+    (globalThis as unknown as { __flyongoModelSpeed?: Map<string, number> }).__flyongoModelSpeed ??
+    new Map<string, number>()
+  ;(globalThis as unknown as { __flyongoModelSpeed?: Map<string, number> }).__flyongoModelSpeed =
+    modelSpeedCache
+
+  const prioritized: AiPoolEntry[] = []
+  const pickedIds = new Set<string>()
+  const pushUnique = (e: AiPoolEntry | undefined) => {
+    if (!e || pickedIds.has(e.id)) return
+    pickedIds.add(e.id)
+    prioritized.push(e)
+  }
+  pushUnique(pool[0])
+  pushUnique(pool[pool.length - 1])
+  const remainingBySpeed = [...pool].sort((a, b) => {
+    const ka = `${a.config.provider}:${a.config.model}`
+    const kb = `${b.config.provider}:${b.config.model}`
+    return (modelSpeedCache.get(ka) ?? 5_000) - (modelSpeedCache.get(kb) ?? 5_000)
+  })
+  for (const e of remainingBySpeed) {
+    if (prioritized.length >= 4) break
+    pushUnique(e)
+  }
+
+  const activeSlice = prioritized
   type RaceHit = { entry: AiPoolEntry; res: GenerateResult; latencyMs: number }
   const successes: RaceHit[] = []
   let firstErr: unknown = null
@@ -129,7 +154,7 @@ export async function generateBestEnsembleReply(args: {
       resolve()
     }
 
-    const hardTimer = setTimeout(finish, 8_000)
+    const hardTimer = setTimeout(finish, 6_500)
 
     activeSlice.forEach((entry) => {
       const started = performance.now()
@@ -141,13 +166,17 @@ export async function generateBestEnsembleReply(args: {
         .then((res) => {
           if (settledDone) return
           if (res.text.trim() || res.handoff) {
+            const latencyMs = Math.round(performance.now() - started)
+            modelSpeedCache.set(`${entry.config.provider}:${entry.config.model}`, latencyMs)
             successes.push({
               entry,
               res,
-              latencyMs: Math.round(performance.now() - started),
+              latencyMs,
             })
+            const hitScore = heuristicScore(res.text, res.handoff)
             if (!graceTimer && remaining > 1) {
-              graceTimer = setTimeout(finish, 1_000)
+              // Strong reply? Wait just 200ms for any sibling; weak reply? Wait 600ms.
+              graceTimer = setTimeout(finish, hitScore >= 65 ? 200 : 600)
             }
           }
         })

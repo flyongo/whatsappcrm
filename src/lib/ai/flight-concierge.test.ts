@@ -6,6 +6,7 @@ import {
   extractRouteFromText,
 } from './flight-concierge-playbook'
 import { extractNameFromMessages } from './live-travel-intel'
+import { buildFullTourismConciergeGuidance } from './travel-concierge-brain'
 import { buildSystemPrompt } from './defaults'
 
 describe('Flyongo Travel Concierge — Flight Playbook (120+ Scenarios)', () => {
@@ -232,5 +233,15 @@ describe('Flyongo Travel Concierge — Flight Playbook (120+ Scenarios)', () => 
     expect(prompt).toContain('Permanent CRM Memory Rule')
     expect(prompt).toContain('Sorry for the confusion')
     expect(prompt).toContain('NEVER tell a traveller to "go check a weather forecast"')
+  })
+
+  it('plans full-spectrum tourism itineraries, hotels, cabs, visas & cruises', () => {
+    const itineraryGuide = buildFullTourismConciergeGuidance('Plan a 5D Manali honeymoon itinerary with resort and Innova cab')
+    expect(itineraryGuide).toContain('Day-by-Day breakdown')
+    expect(itineraryGuide).toContain('meal plan')
+    expect(itineraryGuide).toContain('Innova Crysta')
+
+    const visaGuide = buildFullTourismConciergeGuidance('What is the Schengen visa and travel insurance checklist?')
+    expect(visaGuide).toContain('6+ month passport validity')
   })
 })
