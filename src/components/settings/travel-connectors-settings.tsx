@@ -808,9 +808,21 @@ export function TravelConnectorsSettings() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={
-                  category === 'flight_api'
-                    ? 'Amadeus Production'
-                    : 'Razorpay Primary'
+                  provider === 'travelogy'
+                    ? 'Travelogy B2B Net'
+                    : provider === 'amadeus'
+                      ? 'Amadeus Production'
+                      : provider === 'duffel'
+                        ? 'Duffel Flights'
+                        : provider === 'custom_rest'
+                          ? 'Custom Flight API'
+                          : provider === 'bank_upi'
+                            ? 'Flyongo Bank / UPI'
+                            : provider === 'razorpay'
+                              ? 'Razorpay Primary'
+                              : provider === 'stripe'
+                                ? 'Stripe Primary'
+                                : 'Custom Payment Gateway'
                 }
               />
             </div>
