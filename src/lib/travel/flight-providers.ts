@@ -6,17 +6,23 @@ import {
   loadDefaultConnector,
 } from './connectors'
 import {
-  computeNegotiatedFare,
+  computeAllNegotiatedFares,
   computeQuotedFareBreakdown,
   loadAccountFareRules,
   normalizePassengerBreakdown,
   selectMatchingFareRule,
   type NegotiatedFareOutcome,
 } from './fare-rules'
+import {
+  buildTravelogyAirSearchPayload,
+  parseTravelogyAirSearchResponse,
+  postTravelogyOperation,
+} from './travelogy-client'
 import type {
   FareTier,
   FlightOfferSummary,
   FlightSearchInput,
+  PassengerBreakdown,
   PlatformFeeOverride,
   TravelConnector,
 } from './types'
@@ -160,6 +166,7 @@ export async function searchFlights(
         departure_date: departureDate,
         return_date: returnDate,
         passengers,
+        pax,
         cabin_class: cabinClass,
         currency,
         fareMode,
@@ -236,6 +243,7 @@ export async function negotiateBestNetFare(
   },
 ): Promise<{
   outcome: NegotiatedFareOutcome | null
+  outcomes: NegotiatedFareOutcome[]
   checked_connectors: number
   error?: string
 }> {
@@ -276,6 +284,7 @@ export async function negotiateBestNetFare(
         departure_date: input.departure_date,
         return_date: input.return_date,
         passengers,
+        pax,
         cabin_class: cabinClass,
         currency,
         fareMode: 'net',
@@ -294,7 +303,7 @@ export async function negotiateBestNetFare(
     if (r.status === 'fulfilled') netOffers.push(...r.value)
   }
 
-  const outcome = computeNegotiatedFare({
+  const outcomes = computeAllNegotiatedFares({
     quotedOffer: input.quotedOffer,
     netOffers,
     rule: matchingRule,
@@ -302,9 +311,11 @@ export async function negotiateBestNetFare(
     includePlatformFee: true,
     platformFeeOverride: input.platform_fee_override,
   })
+  const outcome = outcomes[0] ?? null
 
   return {
     outcome,
+    outcomes,
     checked_connectors: netConnectors.length,
     error:
       outcome === null
@@ -321,6 +332,7 @@ async function searchSingleConnector(
     departure_date: string
     return_date?: string
     passengers: number
+    pax?: PassengerBreakdown
     cabin_class: 'economy' | 'premium_economy' | 'business' | 'first'
     currency: string
     fareMode: 'quoted' | 'net'
@@ -658,6 +670,7 @@ async function searchTravelogy(
     departure_date: string
     return_date?: string
     passengers: number
+    pax?: PassengerBreakdown
     cabin_class: string
     currency: string
     fareMode: 'quoted' | 'net'
@@ -665,6 +678,54 @@ async function searchTravelogy(
 ): Promise<FlightOfferSummary[]> {
   const cfg = connector.config ?? {}
   const secrets = decryptConnectorSecrets(connector)
+  const pax = params.pax ?? { adults: params.passengers, children: 0, infants: 0 }
+
+  // Client 2.0 Air (Auth_Header + Air_Search -> TripDetails.Flights)
+  if (cfg.auth_mode !== 'token_handshake') {
+    const authHeader = {
+      UserId:
+        secrets.username ||
+        secrets.api_key ||
+        (typeof cfg.user_id === 'string' ? cfg.user_id : '') ||
+        '',
+      Password: secrets.password || secrets.api_secret || '',
+      IP_Address:
+        (typeof cfg.ip_address === 'string' && cfg.ip_address.trim()) ||
+        '127.0.0.1',
+      Request_Id: `${typeof cfg.request_id_ref === 'string' && cfg.request_id_ref.trim() ? cfg.request_id_ref.trim() : 'FLY'}-${Date.now()}`,
+      IMEI_Number:
+        (typeof cfg.imei_number === 'string' && cfg.imei_number.trim()) ||
+        (typeof cfg.imei === 'string' && cfg.imei.trim()) ||
+        '',
+    }
+    const payload = buildTravelogyAirSearchPayload({
+      authHeader,
+      origin: params.origin,
+      destination: params.destination,
+      departureDate: params.departure_date,
+      returnDate: params.return_date,
+      pax,
+      cabinClass: params.cabin_class,
+    })
+    const json = await postTravelogyOperation({
+      connector,
+      secrets,
+      endpointConfigKey: 'search_url',
+      defaultOperation: 'Air_Search',
+      body: payload,
+    })
+    return parseTravelogyAirSearchResponse({
+      json,
+      origin: params.origin,
+      destination: params.destination,
+      departureDate: params.departure_date,
+      cabinClass: params.cabin_class,
+      currency: params.currency,
+      fareMode: params.fareMode,
+      pax,
+    })
+  }
+
   const baseUrl =
     typeof cfg.base_url === 'string' ? cfg.base_url.trim().replace(/\/$/, '') : ''
   const searchEp =

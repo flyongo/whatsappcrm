@@ -232,17 +232,22 @@ export async function testConnectorConnection(
   }
 
   if (connector.provider === 'travelogy') {
+    const rawSearchUrl =
+      typeof cfg.search_url === 'string' ? cfg.search_url.trim() : ''
     const baseUrl =
       typeof cfg.base_url === 'string' ? cfg.base_url.trim().replace(/\/$/, '') : ''
     const searchEndpoint =
       typeof cfg.search_endpoint === 'string' ? cfg.search_endpoint.trim() : ''
-    if (!baseUrl && !searchEndpoint) {
+    if (!rawSearchUrl && !baseUrl && !searchEndpoint) {
       return {
         ok: false,
-        message: 'Travelogy Base URL or Search Endpoint is required.',
+        message: 'Travelogy Search_Url (or Base URL) is required.',
       }
     }
-    const checkUrl = baseUrl || searchEndpoint
+    const rawCheckUrl = rawSearchUrl || baseUrl || searchEndpoint
+    const checkUrl = rawCheckUrl.startsWith('http://api.travelogy.online/')
+      ? `https://${rawCheckUrl.slice('http://'.length)}`
+      : rawCheckUrl
     if (!(await isDeliverableUrl(checkUrl))) {
       return { ok: false, message: 'Travelogy URL is blocked by SSRF policy.' }
     }
@@ -277,15 +282,25 @@ export async function testConnectorConnection(
       }
       return { ok: true, message: 'Travelogy authentication handshake verified.' }
     }
-    if (!secrets.api_key && !secrets.bearer_token && !secrets.username) {
+    if (!secrets.username && !secrets.api_key && !secrets.bearer_token) {
       return {
         ok: false,
-        message: 'Add Travelogy API Key / Token / B2B credentials.',
+        message: 'Add Travelogy UserId & Password (or API Key / Token).',
+      }
+    }
+    if (
+      cfg.auth_mode !== 'token_handshake' &&
+      (!cfg.ip_address || !cfg.imei_number)
+    ) {
+      return {
+        ok: false,
+        message:
+          'Travelogy Client 2.0 Air requires IP_Address and IMEI_Number in connector settings.',
       }
     }
     return {
       ok: true,
-      message: 'Travelogy endpoint passed URL, SSRF, and credential checks.',
+      message: 'Travelogy Client 2.0 Air endpoints & Auth_Header passed validation.',
     }
   }
 

@@ -221,7 +221,7 @@ export function TravelDesk() {
     null,
   );
   const [negotiatedByOfferId, setNegotiatedByOfferId] = useState<
-    Record<string, NegotiatedFareOutcome>
+    Record<string, NegotiatedFareOutcome[]>
   >({});
   const [flightSearchMeta, setFlightSearchMeta] = useState<{
     mode?: string;
@@ -935,21 +935,28 @@ export function TravelDesk() {
       });
       const data = (await res.json()) as {
         outcome?: NegotiatedFareOutcome | null;
+        outcomes?: NegotiatedFareOutcome[];
         error?: string;
       };
       if (!res.ok) throw new Error(data.error || 'Negotiation failed');
-      if (!data.outcome) {
+      const allOutcomes =
+        data.outcomes && data.outcomes.length > 0
+          ? data.outcomes
+          : data.outcome
+            ? [data.outcome]
+            : [];
+      if (allOutcomes.length === 0) {
         toast.info(t('noBetterNetFareFound'));
         return;
       }
       setNegotiatedByOfferId((prev) => ({
         ...prev,
-        [offer.id]: data.outcome!,
+        [offer.id]: allOutcomes,
       }));
       toast.success(
         t('negotiatedFareReady', {
           currency: offer.currency,
-          price: data.outcome.negotiatedPrice.toLocaleString(),
+          price: allOutcomes[0].negotiatedPrice.toLocaleString(),
         }),
       );
     } catch (err) {
@@ -1634,114 +1641,171 @@ export function TravelDesk() {
           {flightOffers.length > 0 && (
             <div className="space-y-2.5">
               {flightOffers.map((offer) => {
-                const neg = negotiatedByOfferId[offer.id];
+                const negList = negotiatedByOfferId[offer.id] ?? [];
+                const bestNeg = negList[0];
                 return (
                   <Card
                     key={offer.id}
-                    className="border-border bg-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="border-border bg-card flex flex-col gap-3 p-4"
                   >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-foreground">
-                          {offer.airline} · {offer.flight_number}
-                        </span>
-                        <Badge variant="outline" className="text-[11px]">
-                          {offer.stops === 0
-                            ? 'Non-stop'
-                            : `${offer.stops} stop${offer.stops > 1 ? 's' : ''}`}
-                        </Badge>
-                        <Badge variant="outline" className="text-[11px]">
-                          {offer.provider}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {offer.origin} ({offer.departure_at}) → {offer.destination}{' '}
-                        ({offer.arrival_at})
-                        {offer.duration ? ` · ${offer.duration}` : ''}
-                      </p>
-                      {offer.fare_breakdown && (
-                        <p className="text-[11px] text-muted-foreground">
-                          Layer 1 ({offer.fare_breakdown.route_scope}): Base{' '}
-                          {offer.currency}{' '}
-                          {offer.fare_breakdown.base_fare.toLocaleString()} +
-                          Platform Fee {offer.currency}{' '}
-                          {offer.fare_breakdown.platform_fee_total.toLocaleString()}{' '}
-                          ({offer.fare_breakdown.passengers.adults}A
-                          {offer.fare_breakdown.passengers.children > 0
-                            ? `/${offer.fare_breakdown.passengers.children}C`
-                            : ''}
-                          {offer.fare_breakdown.passengers.infants > 0
-                            ? `/${offer.fare_breakdown.passengers.infants}I`
-                            : ''}
-                          )
-                        </p>
-                      )}
-                      {neg && (
-                        <div className="mt-1 inline-flex flex-wrap items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">
-                          <BadgePercent className="h-3.5 w-3.5" />
-                          <span>
-                            {neg.breakdown
-                              ? `Layer 2 (${neg.supplierProvider}): Nett ${offer.currency} ${neg.breakdown.base_fare.toLocaleString()} + Flyongo Service ${offer.currency} ${neg.breakdown.flyongo_service_fee.toLocaleString()} + Platform/Conv. ${offer.currency} ${neg.breakdown.platform_fee_total.toLocaleString()} (${neg.breakdown.platform_fee_mode}) = ${offer.currency} ${neg.negotiatedPrice.toLocaleString()} · Saved ${offer.currency} ${neg.savings.toLocaleString()}`
-                              : t('negotiatedOfferSummary', {
-                                  currency: offer.currency,
-                                  price: neg.negotiatedPrice.toLocaleString(),
-                                  net: neg.netCost.toLocaleString(),
-                                  supplier: neg.supplierProvider,
-                                })}
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">
+                            {offer.airline} · {offer.flight_number}
                           </span>
+                          <Badge variant="secondary" className="text-[11px]">
+                            Regular / Standard Fare
+                          </Badge>
+                          <Badge variant="outline" className="text-[11px]">
+                            {offer.stops === 0
+                              ? 'Non-stop'
+                              : `${offer.stops} stop${offer.stops > 1 ? 's' : ''}`}
+                          </Badge>
+                          <Badge variant="outline" className="text-[11px]">
+                            {offer.connector_name || offer.provider}
+                          </Badge>
                         </div>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <div className="text-right">
-                        <p className="text-base font-bold text-foreground">
-                          {offer.currency} {offer.total_price.toLocaleString()}
+                        <p className="text-xs text-muted-foreground">
+                          {offer.origin} ({offer.departure_at}) → {offer.destination}{' '}
+                          ({offer.arrival_at})
+                          {offer.duration ? ` · ${offer.duration}` : ''}
                         </p>
-                        {offer.total_price > offer.base_price && (
+                        {offer.fare_breakdown && (
                           <p className="text-[11px] text-muted-foreground">
-                            Base {offer.currency}{' '}
-                            {offer.base_price.toLocaleString()}
+                            Layer 1 ({offer.fare_breakdown.route_scope}): Base{' '}
+                            {offer.currency}{' '}
+                            {offer.fare_breakdown.base_fare.toLocaleString()} +
+                            Platform Fee {offer.currency}{' '}
+                            {offer.fare_breakdown.platform_fee_total.toLocaleString()}{' '}
+                            ({offer.fare_breakdown.passengers.adults}A
+                            {offer.fare_breakdown.passengers.children > 0
+                              ? `/${offer.fare_breakdown.passengers.children}C`
+                              : ''}
+                            {offer.fare_breakdown.passengers.infants > 0
+                              ? `/${offer.fare_breakdown.passengers.infants}I`
+                              : ''}
+                            )
                           </p>
                         )}
                       </div>
-                      {canWrite && (
-                        <>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={negotiatingOfferId === offer.id}
-                            onClick={() => void handleNegotiateOffer(offer)}
-                          >
-                            {negotiatingOfferId === offer.id ? (
-                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <BadgePercent className="mr-1.5 h-3.5 w-3.5" />
-                            )}
-                            {t('negotiateButton')}
-                          </Button>
-                          {neg ? (
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="text-right">
+                          <p className="text-base font-bold text-foreground">
+                            {offer.currency} {offer.total_price.toLocaleString()}
+                          </p>
+                          {offer.total_price > offer.base_price && (
+                            <p className="text-[11px] text-muted-foreground">
+                              Base {offer.currency}{' '}
+                              {offer.base_price.toLocaleString()}
+                            </p>
+                          )}
+                        </div>
+                        {canWrite && (
+                          <>
                             <Button
                               type="button"
                               size="sm"
+                              className="bg-gradient-to-r from-indigo-600 to-emerald-600 text-white hover:from-indigo-500 hover:to-emerald-500 shadow-sm"
+                              disabled={negotiatingOfferId === offer.id}
+                              onClick={() => void handleNegotiateOffer(offer)}
+                            >
+                              {negotiatingOfferId === offer.id ? (
+                                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <BadgePercent className="mr-1.5 h-3.5 w-3.5" />
+                              )}
+                              Negotiate for Flyongo Deal Fare
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
                               onClick={() =>
-                                openNewBooking(neg.bestNetOffer, neg)
+                                bestNeg
+                                  ? openNewBooking(bestNeg.bestNetOffer, bestNeg)
+                                  : openNewBooking(offer)
                               }
                             >
-                              {t('bookNegotiatedButton')}
+                              {bestNeg
+                                ? t('bookNegotiatedButton')
+                                : t('bookOfferButton')}
                             </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => openNewBooking(offer)}
-                            >
-                              {t('bookOfferButton')}
-                            </Button>
-                          )}
-                        </>
-                      )}
+                          </>
+                        )}
+                      </div>
                     </div>
+
+                    {negList.length > 0 && (
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          <span className="flex items-center gap-1.5">
+                            <BadgePercent className="h-3.5 w-3.5" />
+                            Flyongo Deal Fares — {negList.length} Nett API Option
+                            {negList.length > 1 ? 's' : ''}
+                          </span>
+                          <span className="text-[11px] font-normal text-muted-foreground">
+                            Sorted lowest final fare first
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {negList.map((neg, idx) => (
+                            <div
+                              key={`${neg.bestNetOffer.id}-${idx}`}
+                              className="flex flex-col gap-2 rounded-md border border-border/70 bg-background/80 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                              <div className="space-y-0.5 text-xs">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {idx === 0 && (
+                                    <Badge className="bg-emerald-600 text-white text-[10px] h-4 px-1.5">
+                                      Best Deal
+                                    </Badge>
+                                  )}
+                                  <span className="font-medium text-foreground">
+                                    {neg.bestNetOffer.airline} ·{' '}
+                                    {neg.supplierConnectorName ||
+                                      neg.supplierProvider}
+                                  </span>
+                                  {neg.ruleName && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10px] h-4 px-1.5"
+                                    >
+                                      {neg.ruleName}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-muted-foreground">
+                                  {neg.breakdown
+                                    ? `Nett ${offer.currency} ${neg.breakdown.base_fare.toLocaleString()} + Flyongo Service ${offer.currency} ${neg.breakdown.flyongo_service_fee.toLocaleString()} + Platform/Conv. ${offer.currency} ${neg.breakdown.platform_fee_total.toLocaleString()} (${neg.breakdown.platform_fee_mode})`
+                                    : `Nett ${offer.currency} ${neg.netCost.toLocaleString()}`}
+                                  {neg.savings > 0 &&
+                                    ` · Saves ${offer.currency} ${neg.savings.toLocaleString()}`}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2.5">
+                                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                                  {offer.currency}{' '}
+                                  {neg.negotiatedPrice.toLocaleString()}
+                                </span>
+                                {canWrite && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={idx === 0 ? 'default' : 'outline'}
+                                    onClick={() =>
+                                      openNewBooking(neg.bestNetOffer, neg)
+                                    }
+                                  >
+                                    Book Deal Fare
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </Card>
                 );
               })}

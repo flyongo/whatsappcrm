@@ -312,60 +312,24 @@ export interface NegotiatedFareOutcome {
   breakdown?: FareBreakdown
 }
 
-export function computeNegotiatedFare(args: {
+function buildSingleNegotiatedOutcome(args: {
   quotedOffer: FlightOfferSummary
-  netOffers: FlightOfferSummary[]
+  bestNetOffer: FlightOfferSummary
   rule: TravelFareRule | null
   pax?: PassengerBreakdown
   includePlatformFee?: boolean
   platformFeeOverride?: PlatformFeeOverride
-}): NegotiatedFareOutcome | null {
+}): NegotiatedFareOutcome {
   const {
     quotedOffer,
-    netOffers,
+    bestNetOffer,
     rule,
     pax,
     includePlatformFee,
     platformFeeOverride,
   } = args
   const mode = rule?.negotiation_mode ?? 'lowest_net_across_apis'
-
-  const candidates =
-    mode === 'travelogy_net_only'
-      ? netOffers.filter((o) => o.provider === 'travelogy')
-      : netOffers
-
-  // Prefer same flight_number first, then same route
-  const sameFlight = candidates.filter(
-    (o) =>
-      o.flight_number.toUpperCase() === quotedOffer.flight_number.toUpperCase() &&
-      o.origin.toUpperCase() === quotedOffer.origin.toUpperCase() &&
-      o.destination.toUpperCase() === quotedOffer.destination.toUpperCase(),
-  )
-  const pool =
-    sameFlight.length > 0
-      ? sameFlight
-      : candidates.filter(
-          (o) =>
-            o.origin.toUpperCase() === quotedOffer.origin.toUpperCase() &&
-            o.destination.toUpperCase() === quotedOffer.destination.toUpperCase(),
-        )
-
-  const list = pool.length > 0 ? pool : candidates
-  if (list.length === 0 && mode !== 'discount_from_quote') {
-    return null
-  }
-
-  let bestNetOffer = quotedOffer
-  let netCost = quotedOffer.net_price ?? quotedOffer.base_price
-
-  if (list.length > 0) {
-    bestNetOffer = [...list].sort(
-      (a, b) =>
-        (a.net_price ?? a.base_price) - (b.net_price ?? b.base_price),
-    )[0]
-    netCost = bestNetOffer.net_price ?? bestNetOffer.base_price
-  }
+  const netCost = bestNetOffer.net_price ?? bestNetOffer.base_price
 
   const negPct = rule ? Number(rule.negotiated_markup_percent) || 0 : 2
   const negFixed = rule ? Number(rule.negotiated_markup_fixed) || 0 : 150
@@ -457,6 +421,99 @@ export function computeNegotiatedFare(args: {
     ruleName: rule?.name,
     breakdown,
   }
+}
+
+function selectNetCandidatePool(args: {
+  quotedOffer: FlightOfferSummary
+  netOffers: FlightOfferSummary[]
+  mode: string
+}): FlightOfferSummary[] {
+  const { quotedOffer, netOffers, mode } = args
+  const candidates =
+    mode === 'travelogy_net_only'
+      ? netOffers.filter((o) => o.provider === 'travelogy')
+      : netOffers
+
+  const sameFlight = candidates.filter(
+    (o) =>
+      o.flight_number.toUpperCase() === quotedOffer.flight_number.toUpperCase() &&
+      o.origin.toUpperCase() === quotedOffer.origin.toUpperCase() &&
+      o.destination.toUpperCase() === quotedOffer.destination.toUpperCase(),
+  )
+  const sameRoute = candidates.filter(
+    (o) =>
+      o.origin.toUpperCase() === quotedOffer.origin.toUpperCase() &&
+      o.destination.toUpperCase() === quotedOffer.destination.toUpperCase(),
+  )
+
+  if (sameFlight.length > 0) return sameFlight
+  if (sameRoute.length > 0) return sameRoute
+  return candidates
+}
+
+export function computeAllNegotiatedFares(args: {
+  quotedOffer: FlightOfferSummary
+  netOffers: FlightOfferSummary[]
+  rule: TravelFareRule | null
+  pax?: PassengerBreakdown
+  includePlatformFee?: boolean
+  platformFeeOverride?: PlatformFeeOverride
+}): NegotiatedFareOutcome[] {
+  const {
+    quotedOffer,
+    netOffers,
+    rule,
+    pax,
+    includePlatformFee,
+    platformFeeOverride,
+  } = args
+  const mode = rule?.negotiation_mode ?? 'lowest_net_across_apis'
+  const list = selectNetCandidatePool({ quotedOffer, netOffers, mode })
+
+  if (list.length === 0) {
+    if (mode === 'discount_from_quote') {
+      return [
+        buildSingleNegotiatedOutcome({
+          quotedOffer,
+          bestNetOffer: quotedOffer,
+          rule,
+          pax,
+          includePlatformFee,
+          platformFeeOverride,
+        }),
+      ]
+    }
+    return []
+  }
+
+  return [...list]
+    .sort(
+      (a, b) =>
+        (a.net_price ?? a.base_price) - (b.net_price ?? b.base_price),
+    )
+    .map((offer) =>
+      buildSingleNegotiatedOutcome({
+        quotedOffer,
+        bestNetOffer: offer,
+        rule,
+        pax,
+        includePlatformFee,
+        platformFeeOverride,
+      }),
+    )
+    .sort((a, b) => a.negotiatedPrice - b.negotiatedPrice)
+}
+
+export function computeNegotiatedFare(args: {
+  quotedOffer: FlightOfferSummary
+  netOffers: FlightOfferSummary[]
+  rule: TravelFareRule | null
+  pax?: PassengerBreakdown
+  includePlatformFee?: boolean
+  platformFeeOverride?: PlatformFeeOverride
+}): NegotiatedFareOutcome | null {
+  const all = computeAllNegotiatedFares(args)
+  return all[0] ?? null
 }
 
 export async function loadAccountFareRules(

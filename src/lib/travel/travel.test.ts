@@ -18,6 +18,7 @@ import {
   verifyPaymentWebhookSignature,
 } from './payment-providers'
 import {
+  computeAllNegotiatedFares,
   computeNegotiatedFare,
   computeQuotedFare,
   computeQuotedFareBreakdown,
@@ -25,6 +26,11 @@ import {
   matchesRoutePattern,
   selectMatchingFareRule,
 } from './fare-rules'
+import {
+  buildTravelogyAirSearchPayload,
+  normalizeTravelogyEndpointUrl,
+  parseTravelogyAirSearchResponse,
+} from './travelogy-client'
 import type { FlightOfferSummary, TravelFareRule } from './types'
 import {
   decryptConnectorSecrets,
@@ -550,5 +556,140 @@ describe('fare rules, Travelogy net negotiation & bank UPI link', () => {
     })
     expect(waiveOutcome?.breakdown?.platform_fee_total).toBe(0)
     expect(waiveOutcome?.negotiatedPrice).toBe(11320)
+
+    // 5. computeAllNegotiatedFares returns all net offers sorted lowest-first
+    const secondNetOffer: FlightOfferSummary = {
+      ...netOffer,
+      id: 'n-dom-2',
+      provider: 'custom_rest',
+      connector_name: 'Consolidator Net',
+      base_price: 10500,
+      net_price: 10500,
+      total_price: 10500,
+    }
+    const allOutcomes = computeAllNegotiatedFares({
+      quotedOffer,
+      netOffers: [netOffer, secondNetOffer],
+      rule: baseRule,
+      pax,
+      includePlatformFee: true,
+      platformFeeOverride: { mode: 'waive' },
+    })
+    expect(allOutcomes).toHaveLength(2)
+    expect(allOutcomes[0].netCost).toBe(10500)
+    expect(allOutcomes[1].netCost).toBe(11000)
+  })
+
+  it('builds Travelogy Client 2.0 Air_Search payload and parses TripDetails response', () => {
+    expect(
+      normalizeTravelogyEndpointUrl(
+        'http://api.travelogy.online/Flight/AirAPIService.svc/JSONService/Air_Search',
+      ),
+    ).toBe(
+      'https://api.travelogy.online/Flight/AirAPIService.svc/JSONService/Air_Search',
+    )
+
+    const payload = buildTravelogyAirSearchPayload({
+      authHeader: {
+        UserId: 'FLYONGO_USER',
+        Password: 'secret',
+        IP_Address: '103.1.2.3',
+        Request_Id: 'REQ-123',
+        IMEI_Number: '9536615000',
+      },
+      origin: 'DEL',
+      destination: 'BOM',
+      departureDate: '2026-12-20',
+      pax: { adults: 2, children: 1, infants: 1 },
+      cabinClass: 'economy',
+    })
+    expect(payload.Travel_Type).toBe(0)
+    expect(payload.Booking_Type).toBe(0)
+    expect(payload.Adult_Count).toBe('2')
+    expect(payload.Child_Count).toBe('1')
+    expect(payload.Infant_Count).toBe('1')
+    expect((payload.TripInfo as Array<Record<string, unknown>>)[0].TravelDate).toBe(
+      '12/20/2026',
+    )
+
+    const offers = parseTravelogyAirSearchResponse({
+      json: {
+        Response_Header: { Error_Code: '0000', Error_Desc: 'SUCCESS' },
+        Search_Key: 'SK_ABC',
+        TripDetails: [
+          {
+            Flights: [
+              {
+                Airline_Code: 'SG',
+                Origin: 'DEL',
+                Destination: 'BOM',
+                Flight_Key: 'FK_123',
+                Flight_Id: 'FID_1',
+                Fares: [
+                  {
+                    Fare_Id: 'FARE_CP',
+                    ProductClass: 'CP',
+                    Refundable: true,
+                    Seats_Available: '4',
+                    FareDetails: [
+                      {
+                        PAX_Type: 0,
+                        Total_Amount: 5000,
+                        Net_Commission: 250,
+                        Promo_Discount: 0,
+                        Currency_Code: 'INR',
+                      },
+                      {
+                        PAX_Type: 1,
+                        Total_Amount: 4500,
+                        Net_Commission: 200,
+                        Promo_Discount: 0,
+                        Currency_Code: 'INR',
+                      },
+                      {
+                        PAX_Type: 2,
+                        Total_Amount: 1500,
+                        Net_Commission: 0,
+                        Promo_Discount: 0,
+                        Currency_Code: 'INR',
+                      },
+                    ],
+                  },
+                ],
+                Segments: [
+                  {
+                    Airline_Code: 'SG',
+                    Airline_Name: 'SpiceJet',
+                    Flight_Number: '6287',
+                    Origin: 'DEL',
+                    Destination: 'BOM',
+                    Departure_DateTime: '12/20/2026 08:00',
+                    Arrival_DateTime: '12/20/2026 10:15',
+                    Duration: '02:15',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      origin: 'DEL',
+      destination: 'BOM',
+      departureDate: '2026-12-20',
+      cabinClass: 'economy',
+      currency: 'INR',
+      fareMode: 'net',
+      pax: { adults: 2, children: 1, infants: 1 },
+    })
+
+    expect(offers).toHaveLength(1)
+    expect(offers[0].flight_number).toBe('SG6287')
+    // Published: 2*5000 + 1*4500 + 1*1500 = 16000
+    expect(offers[0].published_price).toBe(16000)
+    // Nett: 2*(5000-250) + 1*(4500-200) + 1*1500 = 9500 + 4300 + 1500 = 15300
+    expect(offers[0].net_price).toBe(15300)
+    expect((offers[0].raw_offer as Record<string, unknown>).Search_Key).toBe(
+      'SK_ABC',
+    )
   })
 })

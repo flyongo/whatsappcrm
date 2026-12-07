@@ -77,15 +77,25 @@ export function TravelConnectorsSettings() {
   const [responsePath, setResponsePath] = useState('offers');
   const [templatePaymentUrl, setTemplatePaymentUrl] = useState('');
 
-  // Travelogy-specific config
+  // Travelogy-specific config (Client 2.0 Air + legacy)
   const [travelogyBaseUrl, setTravelogyBaseUrl] = useState('');
   const [travelogyAuthMode, setTravelogyAuthMode] = useState<
-    'token_handshake' | 'bearer' | 'api_key_header'
-  >('token_handshake');
+    'client_2_0_air' | 'token_handshake' | 'bearer' | 'api_key_header'
+  >('client_2_0_air');
   const [travelogyAuthEndpoint, setTravelogyAuthEndpoint] =
     useState('/Authenticate');
   const [travelogySearchEndpoint, setTravelogySearchEndpoint] =
-    useState('/Search');
+    useState('/Air_Search');
+  const [travelogyIpAddress, setTravelogyIpAddress] = useState('');
+  const [travelogyImeiNumber, setTravelogyImeiNumber] = useState('');
+  const [travelogyRequestIdRef, setTravelogyRequestIdRef] = useState('');
+  const [travelogySearchUrl, setTravelogySearchUrl] = useState('');
+  const [travelogyFareRuleUrl, setTravelogyFareRuleUrl] = useState('');
+  const [travelogyRepriceUrl, setTravelogyRepriceUrl] = useState('');
+  const [travelogyTicketingUrl, setTravelogyTicketingUrl] = useState('');
+  const [travelogyReprintUrl, setTravelogyReprintUrl] = useState('');
+  const [travelogySsrUrl, setTravelogySsrUrl] = useState('');
+  const [travelogySeatMapUrl, setTravelogySeatMapUrl] = useState('');
 
   // Bank / UPI config
   const [upiId, setUpiId] = useState('');
@@ -137,10 +147,22 @@ export function TravelConnectorsSettings() {
     setSearchMethod('GET');
     setResponsePath('offers');
     setTemplatePaymentUrl('');
-    setTravelogyBaseUrl('');
-    setTravelogyAuthMode('token_handshake');
+    setTravelogyBaseUrl(
+      'https://api.travelogy.online/Flight/AirAPIService.svc/JSONService',
+    );
+    setTravelogyAuthMode('client_2_0_air');
     setTravelogyAuthEndpoint('/Authenticate');
-    setTravelogySearchEndpoint('/Search');
+    setTravelogySearchEndpoint('/Air_Search');
+    setTravelogyIpAddress('');
+    setTravelogyImeiNumber('');
+    setTravelogyRequestIdRef('');
+    setTravelogySearchUrl('');
+    setTravelogyFareRuleUrl('');
+    setTravelogyRepriceUrl('');
+    setTravelogyTicketingUrl('');
+    setTravelogyReprintUrl('');
+    setTravelogySsrUrl('');
+    setTravelogySeatMapUrl('');
     setUpiId('');
     setPayeeName('');
     setBankName('');
@@ -196,9 +218,11 @@ export function TravelConnectorsSettings() {
       typeof c.config?.base_url === 'string' ? c.config.base_url : '',
     );
     setTravelogyAuthMode(
-      c.config?.auth_mode === 'bearer' || c.config?.auth_mode === 'api_key_header'
+      c.config?.auth_mode === 'token_handshake' ||
+        c.config?.auth_mode === 'bearer' ||
+        c.config?.auth_mode === 'api_key_header'
         ? c.config.auth_mode
-        : 'token_handshake',
+        : 'client_2_0_air',
     );
     setTravelogyAuthEndpoint(
       typeof c.config?.auth_endpoint === 'string'
@@ -208,7 +232,39 @@ export function TravelConnectorsSettings() {
     setTravelogySearchEndpoint(
       typeof c.config?.search_endpoint === 'string'
         ? c.config.search_endpoint
-        : '/Search',
+        : '/Air_Search',
+    );
+    setTravelogyIpAddress(
+      typeof c.config?.ip_address === 'string' ? c.config.ip_address : '',
+    );
+    setTravelogyImeiNumber(
+      typeof c.config?.imei_number === 'string' ? c.config.imei_number : '',
+    );
+    setTravelogyRequestIdRef(
+      typeof c.config?.request_id_ref === 'string'
+        ? c.config.request_id_ref
+        : '',
+    );
+    setTravelogySearchUrl(
+      typeof c.config?.search_url === 'string' ? c.config.search_url : '',
+    );
+    setTravelogyFareRuleUrl(
+      typeof c.config?.fare_rule_url === 'string' ? c.config.fare_rule_url : '',
+    );
+    setTravelogyRepriceUrl(
+      typeof c.config?.reprice_url === 'string' ? c.config.reprice_url : '',
+    );
+    setTravelogyTicketingUrl(
+      typeof c.config?.ticketing_url === 'string' ? c.config.ticketing_url : '',
+    );
+    setTravelogyReprintUrl(
+      typeof c.config?.reprint_url === 'string' ? c.config.reprint_url : '',
+    );
+    setTravelogySsrUrl(
+      typeof c.config?.ssr_url === 'string' ? c.config.ssr_url : '',
+    );
+    setTravelogySeatMapUrl(
+      typeof c.config?.seatmap_url === 'string' ? c.config.seatmap_url : '',
     );
     setUpiId(typeof c.config?.upi_id === 'string' ? c.config.upi_id : '');
     setPayeeName(
@@ -258,6 +314,25 @@ export function TravelConnectorsSettings() {
           config.auth_mode = travelogyAuthMode;
           config.auth_endpoint = travelogyAuthEndpoint.trim();
           config.search_endpoint = travelogySearchEndpoint.trim();
+          if (travelogyIpAddress.trim())
+            config.ip_address = travelogyIpAddress.trim();
+          if (travelogyImeiNumber.trim())
+            config.imei_number = travelogyImeiNumber.trim();
+          if (travelogyRequestIdRef.trim())
+            config.request_id_ref = travelogyRequestIdRef.trim();
+          if (travelogySearchUrl.trim())
+            config.search_url = travelogySearchUrl.trim();
+          if (travelogyFareRuleUrl.trim())
+            config.fare_rule_url = travelogyFareRuleUrl.trim();
+          if (travelogyRepriceUrl.trim())
+            config.reprice_url = travelogyRepriceUrl.trim();
+          if (travelogyTicketingUrl.trim())
+            config.ticketing_url = travelogyTicketingUrl.trim();
+          if (travelogyReprintUrl.trim())
+            config.reprint_url = travelogyReprintUrl.trim();
+          if (travelogySsrUrl.trim()) config.ssr_url = travelogySsrUrl.trim();
+          if (travelogySeatMapUrl.trim())
+            config.seatmap_url = travelogySeatMapUrl.trim();
           if (responsePath.trim()) config.response_path = responsePath.trim();
         } else if (provider === 'custom_rest') {
           config.flight_search_url = customUrl.trim();
@@ -719,27 +794,45 @@ export function TravelConnectorsSettings() {
             )}
 
             {provider === 'travelogy' && (
-              <div className="space-y-2 rounded-lg border border-border p-3">
-                <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">
-                    {t('travelogyBaseUrlLabel')}
-                  </label>
-                  <Input
-                    value={travelogyBaseUrl}
-                    onChange={(e) => setTravelogyBaseUrl(e.target.value)}
-                    placeholder="https://api.travelogy.online/v1"
-                  />
+              <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-foreground">
+                    Travelogy Client 2.0 Air Configuration
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px]"
+                    onClick={() => {
+                      const base =
+                        'https://api.travelogy.online/Flight/AirAPIService.svc/JSONService';
+                      setTravelogyBaseUrl(base);
+                      setTravelogyAuthMode('client_2_0_air');
+                      setTravelogySearchUrl(`${base}/Air_Search`);
+                      setTravelogyFareRuleUrl(`${base}/Air_FareRule`);
+                      setTravelogyRepriceUrl(`${base}/Air_Reprice`);
+                      setTravelogyTicketingUrl(`${base}/Air_Ticketing`);
+                      setTravelogyReprintUrl(`${base}/Air_Reprint`);
+                      setTravelogySsrUrl(`${base}/Air_GetSSR`);
+                      setTravelogySeatMapUrl(`${base}/Air_GetSeatMap`);
+                    }}
+                  >
+                    Fill Production HTTPS URLs
+                  </Button>
                 </div>
+
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs text-muted-foreground">
-                      Auth Mode
+                      API Protocol
                     </label>
                     <select
                       value={travelogyAuthMode}
                       onChange={(e) =>
                         setTravelogyAuthMode(
                           e.target.value as
+                            | 'client_2_0_air'
                             | 'token_handshake'
                             | 'bearer'
                             | 'api_key_header',
@@ -747,32 +840,140 @@ export function TravelConnectorsSettings() {
                       }
                       className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-xs"
                     >
-                      <option value="token_handshake">Token Handshake</option>
+                      <option value="client_2_0_air">
+                        Client 2.0 Air (Auth_Header)
+                      </option>
+                      <option value="token_handshake">
+                        Legacy Token Handshake
+                      </option>
                       <option value="bearer">Bearer Token</option>
                       <option value="api_key_header">API Key Header</option>
                     </select>
                   </div>
                   <div>
                     <label className="mb-1 block text-xs text-muted-foreground">
-                      Auth Path
+                      IP_Address
                     </label>
                     <Input
-                      value={travelogyAuthEndpoint}
-                      onChange={(e) => setTravelogyAuthEndpoint(e.target.value)}
-                      placeholder="/Authenticate"
+                      value={travelogyIpAddress}
+                      onChange={(e) => setTravelogyIpAddress(e.target.value)}
+                      placeholder="e.g. 103.xx.xx.xx"
                       className="text-xs"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs text-muted-foreground">
-                      Search Path
+                      IMEI_Number
                     </label>
                     <Input
-                      value={travelogySearchEndpoint}
-                      onChange={(e) =>
-                        setTravelogySearchEndpoint(e.target.value)
-                      }
-                      placeholder="/Search"
+                      value={travelogyImeiNumber}
+                      onChange={(e) => setTravelogyImeiNumber(e.target.value)}
+                      placeholder="Supplied IMEI_Number"
+                      className="text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs text-muted-foreground">
+                      Request_Id Reference
+                    </label>
+                    <Input
+                      value={travelogyRequestIdRef}
+                      onChange={(e) => setTravelogyRequestIdRef(e.target.value)}
+                      placeholder="Reference prefix (fresh ID generated per call)"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-muted-foreground">
+                      {t('travelogyBaseUrlLabel')}
+                    </label>
+                    <Input
+                      value={travelogyBaseUrl}
+                      onChange={(e) => setTravelogyBaseUrl(e.target.value)}
+                      placeholder="https://api.travelogy.online/Flight/AirAPIService.svc/JSONService"
+                      className="text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      Search_Url (/Air_Search)
+                    </label>
+                    <Input
+                      value={travelogySearchUrl}
+                      onChange={(e) => setTravelogySearchUrl(e.target.value)}
+                      placeholder="https://.../Air_Search"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      fareRule_Url (/Air_FareRule)
+                    </label>
+                    <Input
+                      value={travelogyFareRuleUrl}
+                      onChange={(e) => setTravelogyFareRuleUrl(e.target.value)}
+                      placeholder="https://.../Air_FareRule"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      FareQuote_Url (/Air_Reprice)
+                    </label>
+                    <Input
+                      value={travelogyRepriceUrl}
+                      onChange={(e) => setTravelogyRepriceUrl(e.target.value)}
+                      placeholder="https://.../Air_Reprice"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      AirTicketing_Url (/Air_Ticketing)
+                    </label>
+                    <Input
+                      value={travelogyTicketingUrl}
+                      onChange={(e) => setTravelogyTicketingUrl(e.target.value)}
+                      placeholder="https://.../Air_Ticketing"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      AirReprint_Url (/Air_Reprint)
+                    </label>
+                    <Input
+                      value={travelogyReprintUrl}
+                      onChange={(e) => setTravelogyReprintUrl(e.target.value)}
+                      placeholder="https://.../Air_Reprint"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      SSR_URL (/Air_GetSSR)
+                    </label>
+                    <Input
+                      value={travelogySsrUrl}
+                      onChange={(e) => setTravelogySsrUrl(e.target.value)}
+                      placeholder="https://.../Air_GetSSR"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                      SEATMAP_URL (/Air_GetSeatMap)
+                    </label>
+                    <Input
+                      value={travelogySeatMapUrl}
+                      onChange={(e) => setTravelogySeatMapUrl(e.target.value)}
+                      placeholder="https://.../Air_GetSeatMap"
                       className="text-xs"
                     />
                   </div>
@@ -967,7 +1168,7 @@ export function TravelConnectorsSettings() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    B2B Username (optional)
+                    Travelogy UserId
                   </label>
                   <Input
                     value={username}
@@ -977,7 +1178,7 @@ export function TravelConnectorsSettings() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    B2B Password (optional)
+                    Travelogy Password
                   </label>
                   <Input
                     type="password"
