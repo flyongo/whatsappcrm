@@ -11,7 +11,7 @@ import makeWASocket, {
 
 const PORT = Number(process.env.PORT || 3101);
 const SECRET = process.env.WA_BRIDGE_SECRET || '';
-const BRIDGE_VERSION = '2.1.0';
+const BRIDGE_VERSION = '2.2.0';
 const AUTH_DIR = path.resolve(process.cwd(), 'wa-bridge-auth');
 
 let sock = null;
@@ -326,6 +326,70 @@ const server = http.createServer(async (req, res) => {
       cachedGroups = groups;
       cachedGroupsAt = Date.now();
       sendJson(res, 200, { ok: true, groups });
+      return;
+    }
+
+    if (url === '/check-whatsapp' && req.method === 'POST') {
+      if (!sock || status !== 'connected') {
+        sendJson(res, 400, {
+          error: 'WhatsApp QR bridge is not connected. Scan QR first to verify WhatsApp numbers.',
+        });
+        return;
+      }
+      const body = await readJsonBody(req);
+      const rawPhones = Array.isArray(body.phones) ? body.phones : [];
+      const uniqueDigits = [
+        ...new Set(
+          rawPhones
+            .map((p) => String(p || '').replace(/\D/g, ''))
+            .filter((d) => d.length >= 7 && d.length <= 15),
+        ),
+      ].slice(0, 500);
+
+      const results = {};
+      const toQuery = [];
+      for (const d of uniqueDigits) {
+        if (contactStore.has(d)) {
+          results[d] = true;
+        } else {
+          toQuery.push(d);
+        }
+      }
+
+      // Rate-limited chunks of 25 with 300ms delay for anti-ban safety
+      for (let i = 0; i < toQuery.length; i += 25) {
+        const chunk = toQuery.slice(i, i + 25);
+        const jids = chunk.map((d) => `${d}@s.whatsapp.net`);
+        try {
+          const waRes = await sock.onWhatsApp(...jids);
+          const foundSet = new Set();
+          for (const entry of waRes || []) {
+            if (entry?.exists) {
+              const clean = jidToPhone(entry.jid);
+              if (clean) foundSet.add(clean);
+            }
+          }
+          for (const d of chunk) {
+            results[d] = foundSet.has(d);
+          }
+        } catch {
+          for (const d of chunk) {
+            results[d] = false;
+          }
+        }
+        if (i + 25 < toQuery.length) {
+          await new Promise((r) => setTimeout(r, 300));
+        }
+      }
+
+      const verifiedPhones = uniqueDigits.filter((d) => results[d] === true);
+      const nonWhatsappPhones = uniqueDigits.filter((d) => results[d] !== true);
+      sendJson(res, 200, {
+        ok: true,
+        results,
+        verifiedPhones,
+        nonWhatsappPhones,
+      });
       return;
     }
 

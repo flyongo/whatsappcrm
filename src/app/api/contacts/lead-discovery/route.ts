@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { parseContactPhoneInput } from '@/lib/whatsapp/phone-utils'
+import { runLiveWebSearch } from '@/lib/connectors/search-providers'
 
 export interface DiscoveredLead {
   name: string
@@ -11,7 +12,7 @@ export interface DiscoveredLead {
   website?: string
   rating?: number
   mapsUrl?: string
-  source: 'google_places' | 'openstreetmap' | 'website_extract'
+  source: 'google_places' | 'openstreetmap' | 'web_search' | 'website_extract'
 }
 
 function normalizeLeadPhone(raw: string, defaultCountryCode?: string): string | null {
@@ -56,9 +57,9 @@ function isSafePublicHttpsUrl(raw: string): URL | null {
 
 export async function POST(request: Request) {
   try {
-    await requireRole('agent')
+    const { supabase, accountId } = await requireRole('agent')
     const body = (await request.json().catch(() => null)) as {
-      source?: 'google_places' | 'openstreetmap' | 'website_extract'
+      source?: 'google_places' | 'openstreetmap' | 'web_search' | 'website_extract'
       keyword?: string
       city?: string
       apiKey?: string
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
       const query = [body?.keyword?.trim(), body?.city?.trim()].filter(Boolean).join(' in ')
       if (!apiKey) {
         return NextResponse.json(
-          { error: 'Google Places API key is required for Google Maps search. Or switch to OpenStreetMap (Free, No Key).' },
+          { error: 'Google Places API key is required for Google Maps search. Or use OpenStreetMap / Web Search (Free, No Key).' },
           { status: 400 },
         )
       }
@@ -82,61 +83,79 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Enter a keyword and city (e.g. Travel Agents in Delhi)' }, { status: 400 })
       }
 
-      const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': apiKey,
-          'X-Goog-FieldMask':
-            'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.rating,places.googleMapsUri',
-        },
-        body: JSON.stringify({ textQuery: query, maxResultCount: 20 }),
-      })
-
-      const json = (await res.json().catch(() => ({}))) as {
-        places?: Array<{
-          displayName?: { text?: string }
-          formattedAddress?: string
-          nationalPhoneNumber?: string
-          internationalPhoneNumber?: string
-          websiteUri?: string
-          rating?: number
-          googleMapsUri?: string
-        }>
-        error?: { message?: string }
-      }
-
-      if (!res.ok) {
-        return NextResponse.json(
-          { error: json.error?.message || `Google Places API error (${res.status})` },
-          { status: 400 },
-        )
-      }
-
       const leads: DiscoveredLead[] = []
       const seen = new Set<string>()
-      for (const p of json.places ?? []) {
-        const phone = normalizeLeadPhone(
-          p.internationalPhoneNumber || p.nationalPhoneNumber || '',
-          defaultCC,
-        )
-        if (!phone || seen.has(phone)) continue
-        seen.add(phone)
-        const bizName = p.displayName?.text?.trim() || phone
-        leads.push({
-          name: bizName,
-          phone,
-          email: '',
-          company: bizName,
-          address: p.formattedAddress,
-          website: p.websiteUri,
-          rating: p.rating,
-          mapsUrl: p.googleMapsUri,
-          source: 'google_places',
+      let pageToken: string | undefined
+      let totalPlaces = 0
+
+      // Fetch up to 3 pages (60 places)
+      for (let page = 0; page < 3; page++) {
+        const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': apiKey,
+            'X-Goog-FieldMask':
+              'nextPageToken,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.rating,places.googleMapsUri',
+          },
+          body: JSON.stringify({
+            textQuery: query,
+            maxResultCount: 20,
+            ...(pageToken ? { pageToken } : {}),
+          }),
         })
+
+        const json = (await res.json().catch(() => ({}))) as {
+          nextPageToken?: string
+          places?: Array<{
+            displayName?: { text?: string }
+            formattedAddress?: string
+            nationalPhoneNumber?: string
+            internationalPhoneNumber?: string
+            websiteUri?: string
+            rating?: number
+            googleMapsUri?: string
+          }>
+          error?: { message?: string }
+        }
+
+        if (!res.ok) {
+          if (page === 0) {
+            return NextResponse.json(
+              { error: json.error?.message || `Google Places API error (${res.status})` },
+              { status: 400 },
+            )
+          }
+          break
+        }
+
+        totalPlaces += json.places?.length ?? 0
+        for (const p of json.places ?? []) {
+          const phone = normalizeLeadPhone(
+            p.internationalPhoneNumber || p.nationalPhoneNumber || '',
+            defaultCC,
+          )
+          if (!phone || seen.has(phone)) continue
+          seen.add(phone)
+          const bizName = p.displayName?.text?.trim() || phone
+          leads.push({
+            name: bizName,
+            phone,
+            email: '',
+            company: bizName,
+            address: p.formattedAddress,
+            website: p.websiteUri,
+            rating: p.rating,
+            mapsUrl: p.googleMapsUri,
+            source: 'google_places',
+          })
+        }
+
+        pageToken = json.nextPageToken
+        if (!pageToken) break
       }
 
-      return NextResponse.json({ leads, totalPlaces: json.places?.length ?? 0 })
+      return NextResponse.json({ leads, totalPlaces })
     }
 
     if (source === 'openstreetmap') {
@@ -151,7 +170,7 @@ export async function POST(request: Request) {
 
       const geoRes = await fetch(
         `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(city)}&format=json&limit=1`,
-        { headers: { 'User-Agent': 'FLYONGO-CRM-LeadFinder/1.0' } },
+        { headers: { 'User-Agent': 'FLYONGO-CRM-LeadFinder/2.0' } },
       )
       const geoList = (await geoRes.json().catch(() => [])) as Array<{
         lat: string
@@ -163,19 +182,30 @@ export async function POST(request: Request) {
       }
 
       const { lat, lon } = geoList[0]
-      const safeKw = keyword.replace(/["\\]/g, '')
+      // Support multi-word Indian keywords like "Travel Agency" -> match "travel" in name/office/shop/tourism
+      const firstWord = keyword.split(/\s+/)[0].replace(/["\\]/g, '')
+      const safeKw = keyword.replace(/["\\]/g, '').replace(/\s+/g, '.*')
+      const kwPattern = firstWord.length >= 3 && firstWord.toLowerCase() !== keyword.toLowerCase()
+        ? `${safeKw}|${firstWord}`
+        : safeKw
+
       const overpassQuery = `
-        [out:json][timeout:20];
+        [out:json][timeout:25];
         (
-          node(around:15000,${lat},${lon})["name"~"${safeKw}",i]["phone"];
-          node(around:15000,${lat},${lon})["name"~"${safeKw}",i]["contact:phone"];
-          node(around:15000,${lat},${lon})["shop"~"${safeKw}",i]["phone"];
-          node(around:15000,${lat},${lon})["tourism"~"${safeKw}",i]["phone"];
-          node(around:15000,${lat},${lon})["amenity"~"${safeKw}",i]["phone"];
-          way(around:15000,${lat},${lon})["name"~"${safeKw}",i]["phone"];
-          way(around:15000,${lat},${lon})["name"~"${safeKw}",i]["contact:phone"];
+          nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["phone"];
+          nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["contact:phone"];
+          nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["contact:mobile"];
+          nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["mobile"];
+          nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["contact:whatsapp"];
+          nwr(around:35000,${lat},${lon})["shop"~"${kwPattern}",i]["phone"];
+          nwr(around:35000,${lat},${lon})["shop"~"${kwPattern}",i]["contact:phone"];
+          nwr(around:35000,${lat},${lon})["office"~"${kwPattern}",i]["phone"];
+          nwr(around:35000,${lat},${lon})["office"~"${kwPattern}",i]["contact:phone"];
+          nwr(around:35000,${lat},${lon})["tourism"~"${kwPattern}",i]["phone"];
+          nwr(around:35000,${lat},${lon})["tourism"~"${kwPattern}",i]["contact:phone"];
+          nwr(around:35000,${lat},${lon})["amenity"~"${kwPattern}",i]["phone"];
         );
-        out center 40;
+        out center 80;
       `
 
       const ovRes = await fetch('https://overpass-api.de/api/interpreter', {
@@ -200,25 +230,66 @@ export async function POST(request: Request) {
       for (const el of ovData.elements ?? []) {
         const tags = el.tags ?? {}
         const rawPhone =
-          tags['contact:whatsapp'] || tags['contact:phone'] || tags.phone || ''
-        const phone = normalizeLeadPhone(rawPhone.split(';')[0], defaultCC)
-        if (!phone || seen.has(phone)) continue
-        seen.add(phone)
+          tags['contact:whatsapp'] ||
+          tags['contact:mobile'] ||
+          tags.mobile ||
+          tags['contact:phone'] ||
+          tags.phone ||
+          ''
+        for (const candidate of rawPhone.split(/[;,/]/)) {
+          const phone = normalizeLeadPhone(candidate, defaultCC)
+          if (!phone || seen.has(phone)) continue
+          seen.add(phone)
 
-        const bizName = tags.name || phone
-        const addr = [tags['addr:street'], tags['addr:city']].filter(Boolean).join(', ')
-        leads.push({
-          name: bizName,
-          phone,
-          email: tags['contact:email'] || tags.email || '',
-          company: bizName,
-          address: addr || city,
-          website: tags['contact:website'] || tags.website || '',
-          source: 'openstreetmap',
-        })
+          const bizName = tags.name || phone
+          const addr = [tags['addr:street'], tags['addr:suburb'], tags['addr:city']]
+            .filter(Boolean)
+            .join(', ')
+          leads.push({
+            name: bizName,
+            phone,
+            email: tags['contact:email'] || tags.email || '',
+            company: bizName,
+            address: addr || city,
+            website: tags['contact:website'] || tags.website || '',
+            source: 'openstreetmap',
+          })
+        }
       }
 
       return NextResponse.json({ leads, cityResolved: geoList[0].display_name })
+    }
+
+    if (source === 'web_search') {
+      const keyword = body?.keyword?.trim() || ''
+      const city = body?.city?.trim() || ''
+      if (!keyword) {
+        return NextResponse.json({ error: 'Enter a business keyword to search' }, { status: 400 })
+      }
+      const query = `${keyword} ${city} contact number phone whatsapp`.trim()
+      const { results: snippets, provider } = await runLiveWebSearch(supabase, accountId, query)
+      const leads: DiscoveredLead[] = []
+      const seen = new Set<string>()
+      const phoneRe = /(\+?\d[\d\s\-()]{7,16}\d)/g
+
+      for (const item of snippets) {
+        const combined = `${item.title}\n${item.snippet}`
+        for (const m of combined.matchAll(phoneRe)) {
+          const phone = normalizeLeadPhone(m[1], defaultCC)
+          if (!phone || seen.has(phone)) continue
+          seen.add(phone)
+          leads.push({
+            name: item.title.slice(0, 60) || phone,
+            phone,
+            email: '',
+            company: item.title.slice(0, 60) || '',
+            website: item.url,
+            source: 'web_search',
+          })
+        }
+      }
+
+      return NextResponse.json({ leads, searchedSnippets: snippets.length, provider })
     }
 
     if (source === 'website_extract') {
@@ -227,7 +298,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Enter a valid public https:// website URL' }, { status: 400 })
       }
       const res = await fetch(safeUrl.toString(), {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; FLYONGO-CRM/1.0)' },
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; FLYONGO-CRM/2.0)' },
         signal: AbortSignal.timeout(10_000),
       })
       const html = await res.text()
@@ -238,7 +309,12 @@ export async function POST(request: Request) {
       const foundEmail = emailMatch ? emailMatch[0] : ''
 
       const candidates = new Set<string>()
-      for (const m of html.matchAll(/(?:tel:|wa\.me\/)(\+?\d[\d\s\-()]{6,18}\d)/gi)) {
+      for (const m of html.matchAll(/(?:tel:|wa\.me\/|whatsapp\.com\/send\?phone=)(\+?\d[\d\s\-()]{6,18}\d)/gi)) {
+        candidates.add(m[1])
+      }
+      // Also catch visible +91 / international numbers in stripped body text
+      const visibleText = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
+      for (const m of visibleText.matchAll(/(\+\d{1,3}[\s-]?\d{7,12})/g)) {
         candidates.add(m[1])
       }
 

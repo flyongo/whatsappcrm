@@ -146,9 +146,9 @@ export function UltraAddContactModal({
   // Default country code for 10-digit local numbers
   const [defaultCountryCode, setDefaultCountryCode] = useState('91');
 
-  // B2B Lead Discovery state (Google Places, OpenStreetMap, Website, Directories)
+  // B2B Lead Discovery state (Google Places, OpenStreetMap, Web Search, Website, Directories)
   const [leadSource, setLeadSource] = useState<
-    'openstreetmap' | 'google_places' | 'website_extract'
+    'openstreetmap' | 'google_places' | 'web_search' | 'website_extract'
   >('openstreetmap');
   const [leadKeyword, setLeadKeyword] = useState('');
   const [leadCity, setLeadCity] = useState('');
@@ -156,6 +156,14 @@ export function UltraAddContactModal({
   const [showPlacesGuide, setShowPlacesGuide] = useState(false);
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [leadSearching, setLeadSearching] = useState(false);
+
+  // WhatsApp availability verification state
+  const [onlyWhatsAppNumbers, setOnlyWhatsAppNumbers] = useState(true);
+  const [waVerifying, setWaVerifying] = useState(false);
+  const [waVerifySummary, setWaVerifySummary] = useState<{
+    verified: number;
+    removed: number;
+  } | null>(null);
 
   const pickerSupported = useMemo(() => isDeviceContactPickerSupported(), []);
 
@@ -206,7 +214,15 @@ export function UltraAddContactModal({
 
   const callBridge = useCallback(
     async (
-      action: 'health' | 'connect' | 'qr' | 'contacts' | 'groups' | 'logout',
+      action:
+        | 'health'
+        | 'connect'
+        | 'qr'
+        | 'contacts'
+        | 'groups'
+        | 'logout'
+        | 'check-whatsapp',
+      extraBody?: { phones?: string[] },
     ) => {
       const cleanUrl = bridgeUrl.trim().replace(/\/$/, '');
       if (typeof window !== 'undefined' && cleanUrl === window.location.origin) {
@@ -222,13 +238,18 @@ export function UltraAddContactModal({
         cleanUrl.startsWith('http://127.0.0.1');
 
       if (isLocal) {
-        const method =
-          action === 'connect' || action === 'logout' ? 'POST' : 'GET';
+        const isPost =
+          action === 'connect' || action === 'logout' || action === 'check-whatsapp';
+        const headers: Record<string, string> = {};
+        if (bridgeSecret.trim()) headers['x-bridge-secret'] = bridgeSecret.trim();
+        if (action === 'check-whatsapp') headers['Content-Type'] = 'application/json';
         const res = await fetch(`${cleanUrl}/${action}`, {
-          method,
-          headers: bridgeSecret.trim()
-            ? { 'x-bridge-secret': bridgeSecret.trim() }
-            : undefined,
+          method: isPost ? 'POST' : 'GET',
+          headers: Object.keys(headers).length > 0 ? headers : undefined,
+          body:
+            action === 'check-whatsapp'
+              ? JSON.stringify({ phones: extraBody?.phones ?? [] })
+              : undefined,
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error || `Bridge error (${res.status})`);
@@ -242,6 +263,7 @@ export function UltraAddContactModal({
           bridge_url: cleanUrl,
           secret: bridgeSecret.trim() || undefined,
           action,
+          ...(extraBody ?? {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -593,6 +615,97 @@ export function UltraAddContactModal({
     }
   };
 
+  const handleVerifyParsedOnWhatsApp = async () => {
+    if (!parsed || parsed.rows.length === 0) return;
+    if (bridgeStatus !== 'connected') {
+      toast.error('Link your WhatsApp QR in the WhatsApp QR tab first to verify numbers.');
+      return;
+    }
+    setWaVerifying(true);
+    setWaVerifySummary(null);
+    try {
+      const verifiedSet = new Set<string>();
+      const phones = parsed.rows.map((r) => r.phone);
+      for (let i = 0; i < phones.length; i += 250) {
+        const chunk = phones.slice(i, i + 250);
+        const res = (await callBridge('check-whatsapp', { phones: chunk })) as {
+          verifiedPhones?: string[];
+        };
+        for (const vp of res.verifiedPhones ?? []) {
+          verifiedSet.add(vp.replace(/\D/g, ''));
+        }
+      }
+      const kept = parsed.rows.filter((r) =>
+        verifiedSet.has(r.phone.replace(/\D/g, '')),
+      );
+      const removed = parsed.rows.length - kept.length;
+      setParsed({ ...parsed, rows: kept });
+      setWaVerifySummary({ verified: kept.length, removed });
+      toast.success(
+        `WhatsApp Check: ${kept.length} active on WhatsApp · ${removed} non-WhatsApp removed`,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'WhatsApp verification failed');
+    } finally {
+      setWaVerifying(false);
+    }
+  };
+
+  const handleCleanExistingNonWhatsAppContacts = async () => {
+    if (!accountId) return;
+    if (bridgeStatus !== 'connected') {
+      toast.error('Link your WhatsApp QR first.');
+      return;
+    }
+    setWaVerifying(true);
+    try {
+      const { data: rows, error } = await supabase
+        .from('contacts')
+        .select('id, phone')
+        .eq('account_id', accountId)
+        .order('created_at', { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      const list = rows ?? [];
+      if (list.length === 0) {
+        toast.info('No contacts in directory to check.');
+        return;
+      }
+      const verifiedSet = new Set<string>();
+      for (let i = 0; i < list.length; i += 250) {
+        const chunk = list.slice(i, i + 250).map((c) => c.phone);
+        const res = (await callBridge('check-whatsapp', { phones: chunk })) as {
+          verifiedPhones?: string[];
+        };
+        for (const vp of res.verifiedPhones ?? []) {
+          verifiedSet.add(vp.replace(/\D/g, ''));
+        }
+      }
+      const nonWaIds = list
+        .filter((c) => !verifiedSet.has(c.phone.replace(/\D/g, '')))
+        .map((c) => c.id);
+      if (nonWaIds.length === 0) {
+        toast.success(`All ${list.length} checked CRM contacts are active on WhatsApp!`);
+        return;
+      }
+      for (let i = 0; i < nonWaIds.length; i += 100) {
+        await supabase
+          .from('contacts')
+          .delete()
+          .eq('account_id', accountId)
+          .in('id', nonWaIds.slice(i, i + 100));
+      }
+      toast.success(
+        `Removed ${nonWaIds.length} non-WhatsApp contacts (${list.length - nonWaIds.length} verified active on WhatsApp).`,
+      );
+      onImported();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Cleanup failed');
+    } finally {
+      setWaVerifying(false);
+    }
+  };
+
   const handleImport = async () => {
     if (!parsed || parsed.rows.length === 0) return;
     if (!accountId) {
@@ -627,10 +740,41 @@ export function UltraAddContactModal({
         existingRows.map((r) => normalizeKey(r.phone)),
       );
       const { unique } = dedupeByPhone(parsed.rows);
-      const uniqueRows = unique.filter(
+      let uniqueRows = unique.filter(
         (r) => !existingKeys.has(normalizeKey(r.phone)),
       );
       const existingDupes = unique.length - uniqueRows.length;
+
+      // Enforce WhatsApp-registered check when enabled and bridge is connected
+      let skippedNonWa = 0;
+      if (onlyWhatsAppNumbers && bridgeStatus === 'connected' && tab !== 'wa_qr' && uniqueRows.length > 0) {
+        setImportProgress({
+          done: 0,
+          total: uniqueRows.length,
+          label: `Verifying ${uniqueRows.length} numbers on WhatsApp…`,
+        });
+        const verifiedSet = new Set<string>();
+        const phones = uniqueRows.map((r) => r.phone);
+        for (let i = 0; i < phones.length; i += 250) {
+          const res = (await callBridge('check-whatsapp', {
+            phones: phones.slice(i, i + 250),
+          })) as { verifiedPhones?: string[] };
+          for (const vp of res.verifiedPhones ?? []) {
+            verifiedSet.add(vp.replace(/\D/g, ''));
+          }
+        }
+        const beforeCount = uniqueRows.length;
+        uniqueRows = uniqueRows.filter((r) =>
+          verifiedSet.has(r.phone.replace(/\D/g, '')),
+        );
+        skippedNonWa = beforeCount - uniqueRows.length;
+        if (uniqueRows.length === 0) {
+          toast.info(`0 new WhatsApp-registered numbers (${skippedNonWa} skipped as non-WhatsApp).`);
+          setImporting(false);
+          setImportProgress(null);
+          return;
+        }
+      }
 
       const insertedAll: Array<{ id: string; phone: string }> = [];
       const BATCH_SIZE = 200;
@@ -1027,7 +1171,7 @@ export function UltraAddContactModal({
               </div>
             )}
 
-            {bridgeOnline === true && bridgeVersion !== '2.1.0' && (
+            {bridgeOnline === true && bridgeVersion !== '2.2.0' && bridgeVersion !== '2.1.0' && (
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
                 <strong>Older bridge detected on port 3101.</strong> Close your
                 running bridge terminal and run <code>npm run wa-bridge</code> (or{' '}
@@ -1145,6 +1289,20 @@ export function UltraAddContactModal({
                       onClick={() => void handleFetchWaGroups()}
                     >
                       Load WhatsApp Groups
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={waVerifying}
+                      onClick={() => void handleCleanExistingNonWhatsAppContacts()}
+                    >
+                      {waVerifying ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="mr-1.5 h-3.5 w-3.5 text-emerald-500" />
+                      )}
+                      Clean Non-WhatsApp CRM Contacts
                     </Button>
                   </div>
                   <Button
@@ -1479,7 +1637,17 @@ export function UltraAddContactModal({
                   onClick={() => setLeadSource('google_places')}
                 >
                   <MapPin className="mr-1.5 h-3.5 w-3.5" />
-                  Google Maps (Places API)
+                  Google Maps (60/search)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={leadSource === 'web_search' ? 'default' : 'outline'}
+                  className="h-8 text-xs"
+                  onClick={() => setLeadSource('web_search')}
+                >
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                  AI Web &amp; Directory Search
                 </Button>
                 <Button
                   type="button"
@@ -1489,12 +1657,34 @@ export function UltraAddContactModal({
                   onClick={() => setLeadSource('website_extract')}
                 >
                   <Search className="mr-1.5 h-3.5 w-3.5" />
-                  Website / Directory
+                  Extension &amp; Directories
                 </Button>
               </div>
 
               {leadSource !== 'website_extract' ? (
                 <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] font-medium text-muted-foreground mr-1">
+                      Presets:
+                    </span>
+                    {[
+                      'Travel Agency',
+                      'Tour Operator',
+                      'Hotel',
+                      'Visa Consultant',
+                      'Clinic',
+                      'Real Estate',
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setLeadKeyword(preset)}
+                        className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[10px] text-foreground hover:bg-primary/10 hover:border-primary/40"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
@@ -1659,6 +1849,18 @@ export function UltraAddContactModal({
                           Sulekha
                         </Button>
                       </a>
+                      <a
+                        href={`https://dir.indiamart.com/search.mp?ss=${encodeURIComponent(
+                          [leadKeyword || 'Travel Agents', leadCity || 'Delhi'].join(' '),
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                          <ExternalLink className="mr-1 h-3 w-3" />
+                          IndiaMART
+                        </Button>
+                      </a>
                       <Button
                         type="button"
                         size="sm"
@@ -1669,6 +1871,12 @@ export function UltraAddContactModal({
                         Paste Copied Results &rarr;
                       </Button>
                     </div>
+                    <p className="text-[11px] text-muted-foreground border-t border-border pt-2">
+                      <strong className="text-foreground">Chrome Extension Included:</strong>{' '}
+                      Load <code>scripts/flyongo-lead-extension</code> in{' '}
+                      <code>chrome://extensions</code> (Developer mode) to 1-click extract
+                      visible leads from Google Maps, Justdial, Sulekha, or IndiaMART!
+                    </p>
                   </div>
                 </div>
               )}
@@ -1829,6 +2037,31 @@ export function UltraAddContactModal({
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={onlyWhatsAppNumbers}
+              onChange={(e) => setOnlyWhatsAppNumbers(e.target.checked)}
+            />
+            <span className="font-medium text-foreground">
+              Only import numbers registered on WhatsApp (auto-skip non-WhatsApp)
+            </span>
+          </label>
+          <span className="text-[11px] text-muted-foreground">
+            {bridgeStatus === 'connected'
+              ? 'WA Verifier Active'
+              : 'Link WhatsApp QR to auto-filter'}
+          </span>
+        </div>
+
+        {waVerifySummary && (
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
+            Verified: <strong>{waVerifySummary.verified}</strong> active on WhatsApp ·{' '}
+            <strong>{waVerifySummary.removed}</strong> non-WhatsApp removed
+          </div>
+        )}
+
         {parsed && (
           <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1837,6 +2070,21 @@ export function UltraAddContactModal({
                 Ready: {parsed.rows.length} unique contacts
               </span>
               <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[11px] border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                  disabled={waVerifying}
+                  onClick={() => void handleVerifyParsedOnWhatsApp()}
+                >
+                  {waVerifying ? (
+                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="mr-1 h-3 w-3" />
+                  )}
+                  Verify WhatsApp
+                </Button>
                 <Badge variant="outline" className="text-[10px]">
                   {parsed.format}
                 </Badge>
