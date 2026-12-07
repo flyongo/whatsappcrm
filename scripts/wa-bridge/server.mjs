@@ -30,6 +30,7 @@ function sendJson(res, code, body) {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, x-bridge-secret',
+    'Access-Control-Allow-Private-Network': 'true',
   });
   res.end(JSON.stringify(body));
 }
@@ -122,6 +123,7 @@ const server = http.createServer(async (req, res) => {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, x-bridge-secret',
+      'Access-Control-Allow-Private-Network': 'true',
     });
     res.end();
     return;
@@ -149,6 +151,11 @@ const server = http.createServer(async (req, res) => {
 
     if (url === '/connect' && req.method === 'POST') {
       await startSocket();
+      // Wait briefly for the first QR code or open event so the UI shows it immediately
+      const deadline = Date.now() + 3000;
+      while (!latestQrDataUrl && status === 'connecting' && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
       sendJson(res, 200, {
         ok: true,
         status,

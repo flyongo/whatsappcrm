@@ -135,7 +135,12 @@ export function UltraAddContactModal({
 
     if (typeof window !== 'undefined') {
       const savedUrl = window.localStorage.getItem('flyongo_wa_bridge_url');
-      if (savedUrl) setBridgeUrl(savedUrl);
+      if (savedUrl && savedUrl.replace(/\/$/, '') !== window.location.origin) {
+        setBridgeUrl(savedUrl);
+      } else if (savedUrl && savedUrl.replace(/\/$/, '') === window.location.origin) {
+        window.localStorage.removeItem('flyongo_wa_bridge_url');
+        setBridgeUrl('http://localhost:3101');
+      }
 
       const savedGoogleId = window.localStorage.getItem('flyongo_google_client_id');
       if (savedGoogleId && !process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) {
@@ -168,6 +173,11 @@ export function UltraAddContactModal({
       action: 'health' | 'connect' | 'qr' | 'contacts' | 'groups' | 'logout',
     ) => {
       const cleanUrl = bridgeUrl.trim().replace(/\/$/, '');
+      if (typeof window !== 'undefined' && cleanUrl === window.location.origin) {
+        throw new Error(
+          'Bridge URL cannot be the CRM website itself. Use http://localhost:3101 on your PC or a hosted wa-bridge URL.',
+        );
+      }
       if (typeof window !== 'undefined' && cleanUrl) {
         window.localStorage.setItem('flyongo_wa_bridge_url', cleanUrl);
       }
@@ -216,9 +226,29 @@ export function UltraAddContactModal({
         setQrDataUrl(qrRes.qrDataUrl ?? null);
       }
     } catch {
+      // Auto-fallback: if a stale/wrong URL was saved, probe localhost:3101 directly
+      if (bridgeUrl.trim().replace(/\/$/, '') !== 'http://localhost:3101') {
+        try {
+          const localRes = await fetch('http://localhost:3101/health');
+          if (localRes.ok) {
+            const localJson = await localRes.json();
+            setBridgeUrl('http://localhost:3101');
+            if (typeof window !== 'undefined') {
+              window.localStorage.setItem('flyongo_wa_bridge_url', 'http://localhost:3101');
+            }
+            setBridgeOnline(true);
+            if (localJson.status) setBridgeStatus(localJson.status);
+            if (localJson.me) setBridgeMe(localJson.me);
+            if (localJson.qrDataUrl) setQrDataUrl(localJson.qrDataUrl);
+            return;
+          }
+        } catch {
+          // localhost bridge also offline
+        }
+      }
       setBridgeOnline(false);
     }
-  }, [callBridge]);
+  }, [bridgeUrl, callBridge]);
 
   useEffect(() => {
     if (!open || tab !== 'wa_qr') return;
@@ -684,65 +714,121 @@ export function UltraAddContactModal({
             </div>
 
             {showBridgeConfig && (
-              <div className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
-                    Bridge URL (`http://localhost:3101` or hosted `https://...`)
-                  </label>
-                  <Input
-                    value={bridgeUrl}
-                    onChange={(e) => setBridgeUrl(e.target.value)}
-                    placeholder="http://localhost:3101"
-                    className="h-9 text-base md:text-xs"
-                  />
+              <div className="space-y-2.5 rounded-xl border border-border bg-muted/20 p-3">
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                      Bridge URL (http://localhost:3101 on PC, or hosted https://...)
+                    </label>
+                    <Input
+                      value={bridgeUrl}
+                      onChange={(e) => setBridgeUrl(e.target.value)}
+                      placeholder="http://localhost:3101"
+                      className="h-9 text-base md:text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                      Bridge Secret (optional)
+                    </label>
+                    <Input
+                      type="password"
+                      value={bridgeSecret}
+                      onChange={(e) => setBridgeSecret(e.target.value)}
+                      placeholder="WA_BRIDGE_SECRET"
+                      className="h-9 text-base md:text-xs"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
-                    Bridge Secret (optional)
-                  </label>
-                  <Input
-                    type="password"
-                    value={bridgeSecret}
-                    onChange={(e) => setBridgeSecret(e.target.value)}
-                    placeholder="WA_BRIDGE_SECRET"
-                    className="h-9 text-base md:text-xs"
-                  />
-                </div>
+                {bridgeUrl.trim().replace(/\/$/, '') === currentOrigin && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    <span>
+                      Do not enter the CRM website URL here. Use{' '}
+                      <code>http://localhost:3101</code> when running the bridge on
+                      your PC.
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px]"
+                      onClick={() => {
+                        setBridgeUrl('http://localhost:3101');
+                        if (typeof window !== 'undefined') {
+                          window.localStorage.setItem(
+                            'flyongo_wa_bridge_url',
+                            'http://localhost:3101',
+                          );
+                        }
+                        void checkBridgeHealth();
+                      }}
+                    >
+                      Reset to localhost:3101
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
 
             {bridgeOnline === false && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold text-foreground">
-                      Start the Companion WhatsApp Bridge (1-time command)
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Personal WhatsApp QR pairing runs via a lightweight Node.js
-                      session on your PC or VPS so your session stays connected.
-                    </p>
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-3">
+                <div>
+                  <p className="text-xs font-semibold text-foreground">
+                    How to Connect Your Personal WhatsApp QR (2 Easy Ways)
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Vercel serverless cannot keep a WhatsApp WebSocket open, so the
+                    lightweight bridge runs either on your PC (works directly with{' '}
+                    <strong>{currentOrigin}</strong> in Chrome/Edge) or on a cloud
+                    host for mobile.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-foreground">
+                    Option 1 (Fastest — On this PC): Run in your project folder or
+                    double-click <code>scripts/wa-bridge/start-bridge.bat</code>
+                  </p>
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2">
+                    <code className="text-[11px] font-mono text-foreground truncate">
+                      {BRIDGE_CMD}
+                    </code>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 shrink-0 px-2.5 text-[11px]"
+                      onClick={() => void copyText('bridge_cmd', BRIDGE_CMD)}
+                    >
+                      {copiedKey === 'bridge_cmd' ? (
+                        <Check className="mr-1 h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="mr-1 h-3 w-3" />
+                      )}
+                      Copy
+                    </Button>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2">
-                  <code className="text-[11px] font-mono text-foreground truncate">
-                    {BRIDGE_CMD}
-                  </code>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 shrink-0 px-2.5 text-[11px]"
-                    onClick={() => void copyText('bridge_cmd', BRIDGE_CMD)}
-                  >
-                    {copiedKey === 'bridge_cmd' ? (
-                      <Check className="mr-1 h-3 w-3 text-emerald-500" />
-                    ) : (
-                      <Copy className="mr-1 h-3 w-3" />
-                    )}
-                    Copy
-                  </Button>
+
+                <div className="space-y-1 text-[11px] text-muted-foreground">
+                  <p>
+                    <strong className="text-foreground">
+                      Option 2 (For Mobile / Anywhere):
+                    </strong>{' '}
+                    Deploy <code>scripts/wa-bridge</code> to Railway/Render (Dockerfile
+                    included) or run <code>npx localtunnel --port 3101</code>, then
+                    paste that <code>https://...</code> URL in{' '}
+                    <button
+                      type="button"
+                      className="underline text-primary font-medium"
+                      onClick={() => setShowBridgeConfig(true)}
+                    >
+                      Server URL
+                    </button>
+                    .
+                  </p>
                 </div>
+
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
@@ -757,6 +843,25 @@ export function UltraAddContactModal({
                     )}
                     I Started It — Generate QR
                   </Button>
+                  {bridgeUrl.trim().replace(/\/$/, '') !== 'http://localhost:3101' && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setBridgeUrl('http://localhost:3101');
+                        if (typeof window !== 'undefined') {
+                          window.localStorage.setItem(
+                            'flyongo_wa_bridge_url',
+                            'http://localhost:3101',
+                          );
+                        }
+                        void checkBridgeHealth();
+                      }}
+                    >
+                      Use Local PC (localhost:3101)
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
