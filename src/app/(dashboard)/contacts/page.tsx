@@ -53,6 +53,7 @@ import {
   QrCode,
   FileText,
   Smartphone,
+  MapPin,
   X,
 } from 'lucide-react';
 import { ContactForm } from '@/components/contacts/contact-form';
@@ -542,6 +543,16 @@ export default function ContactsPage() {
           >
             <Users className="mr-1.5 size-3.5 text-sky-500" />
             Google Contacts
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 rounded-lg text-xs border-violet-500/30 bg-violet-500/5 hover:bg-violet-500/15"
+            onClick={() => openUltraSync('leads')}
+          >
+            <MapPin className="mr-1.5 size-3.5 text-violet-500" />
+            Lead Finder (Maps / OSM)
           </Button>
           <Button
             type="button"

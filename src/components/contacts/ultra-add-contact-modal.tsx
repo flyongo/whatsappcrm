@@ -8,11 +8,14 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   ExternalLink,
   FileText,
+  Globe,
   HelpCircle,
   Loader2,
   LogOut,
+  MapPin,
   QrCode,
   RefreshCw,
   Search,
@@ -22,7 +25,9 @@ import {
   Sparkles,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
+import { downloadCsv } from '@/lib/export/csv';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { dedupeByPhone, normalizeKey } from '@/lib/contacts/dedupe';
@@ -54,7 +59,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 
-export type UltraTab = 'wa_qr' | 'google' | 'group' | 'vcf';
+export type UltraTab = 'wa_qr' | 'google' | 'leads' | 'group' | 'vcf';
 
 interface WaBridgeGroup {
   id: string;
@@ -77,9 +82,10 @@ const SOURCE_TABS: Array<{
   icon: typeof QrCode;
 }> = [
   { id: 'wa_qr', label: 'WhatsApp QR', sub: 'Personal & Groups', icon: QrCode },
-  { id: 'google', label: 'Google Contacts', sub: '1-Click OAuth', icon: Users },
-  { id: 'group', label: 'Group / Bulk', sub: 'Export .txt / Paste', icon: FileText },
-  { id: 'vcf', label: 'Phone & vCard', sub: 'Picker / .vcf', icon: Smartphone },
+  { id: 'google', label: 'Google Contacts', sub: 'OAuth & CSV', icon: Users },
+  { id: 'leads', label: 'Lead Finder', sub: 'Maps, OSM & Web', icon: MapPin },
+  { id: 'group', label: 'Group / Bulk', sub: 'Paste & Directories', icon: FileText },
+  { id: 'vcf', label: 'Phone & vCard', sub: 'Picker & .vcf', icon: Smartphone },
 ];
 
 const BRIDGE_CMD = 'cd scripts/wa-bridge && npm install && npm start';
@@ -135,6 +141,20 @@ export function UltraAddContactModal({
   const [showGoogleGuide, setShowGoogleGuide] = useState(false);
   const [googleSyncing, setGoogleSyncing] = useState(false);
 
+  // Default country code for 10-digit local numbers
+  const [defaultCountryCode, setDefaultCountryCode] = useState('91');
+
+  // B2B Lead Discovery state (Google Places, OpenStreetMap, Website, Directories)
+  const [leadSource, setLeadSource] = useState<
+    'openstreetmap' | 'google_places' | 'website_extract'
+  >('openstreetmap');
+  const [leadKeyword, setLeadKeyword] = useState('');
+  const [leadCity, setLeadCity] = useState('');
+  const [placesApiKey, setPlacesApiKey] = useState('');
+  const [showPlacesGuide, setShowPlacesGuide] = useState(false);
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [leadSearching, setLeadSearching] = useState(false);
+
   const pickerSupported = useMemo(() => isDeviceContactPickerSupported(), []);
 
   useEffect(() => {
@@ -157,6 +177,12 @@ export function UltraAddContactModal({
       if (!savedGoogleId && !process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) {
         setShowGoogleGuide(true);
       }
+
+      const savedPlacesKey = window.localStorage.getItem('flyongo_places_api_key');
+      if (savedPlacesKey) setPlacesApiKey(savedPlacesKey);
+
+      const savedCc = window.localStorage.getItem('flyongo_default_cc');
+      if (savedCc) setDefaultCountryCode(savedCc);
     }
 
     fetch('/api/contacts/lists', { cache: 'no-store' })
@@ -430,7 +456,10 @@ export function UltraAddContactModal({
     }
     setGoogleSyncing(true);
     try {
-      const rows = await fetchGoogleContactsViaOAuth(cleanId);
+      const rows = await fetchGoogleContactsViaOAuth(cleanId, {
+        defaultCountryCode,
+        includeOtherContacts: true,
+      });
       setParsed({
         format: 'vcf',
         rows,
@@ -449,9 +478,65 @@ export function UltraAddContactModal({
     }
   };
 
+  const handleLeadSearch = async () => {
+    if (leadSource === 'google_places' && placesApiKey.trim() && typeof window !== 'undefined') {
+      window.localStorage.setItem('flyongo_places_api_key', placesApiKey.trim());
+    }
+    setLeadSearching(true);
+    try {
+      const res = await fetch('/api/contacts/lead-discovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source: leadSource,
+          keyword: leadKeyword,
+          city: leadCity,
+          apiKey: placesApiKey.trim() || undefined,
+          websiteUrl,
+          defaultCountryCode,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `Lead search failed (${res.status})`);
+      const leads = (json.leads ?? []) as Array<{
+        name: string;
+        phone: string;
+        email?: string;
+        company?: string;
+        source: string;
+      }>;
+      if (leads.length === 0) {
+        toast.error('No business phone numbers found for that query. Try a broader keyword or city.');
+        return;
+      }
+      const tagLabel = [leadKeyword.trim(), leadCity.trim()].filter(Boolean).join('-') || leadSource;
+      setParsed({
+        format: 'smart_paste',
+        rows: leads.map((l) => ({
+          name: l.name,
+          phone: l.phone,
+          email: l.email || '',
+          company: l.company || l.name,
+          tagNames: [tagLabel, l.source],
+        })),
+        duplicateCount: 0,
+        invalidCount: 0,
+      });
+      if (!targetListId && leadKeyword.trim()) {
+        setTargetListId('__new__');
+        setNewListName(`${leadKeyword.trim()} ${leadCity.trim()}`.trim());
+      }
+      toast.success(`Found ${leads.length} business leads with phone numbers`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Lead search failed');
+    } finally {
+      setLeadSearching(false);
+    }
+  };
+
   const handleDevicePicker = async () => {
     try {
-      const rows = await pickDeviceContacts();
+      const rows = await pickDeviceContacts(defaultCountryCode);
       if (rows.length === 0) {
         toast.error('No contacts with phone numbers were selected');
         return;
@@ -473,8 +558,12 @@ export function UltraAddContactModal({
     setRawText(text);
     const res =
       file.name.toLowerCase().endsWith('.vcf') || /BEGIN:VCARD/i.test(text)
-        ? parseVcfContacts(text)
-        : parseWhatsAppGroupOrBulkText(text, defaultTag.trim() || undefined);
+        ? parseVcfContacts(text, defaultCountryCode)
+        : parseWhatsAppGroupOrBulkText(
+            text,
+            defaultTag.trim() || undefined,
+            defaultCountryCode,
+          );
     setParsed(res);
     if (res.rows.length === 0) {
       toast.error('No valid phone numbers found in this file.');
@@ -491,6 +580,7 @@ export function UltraAddContactModal({
     const res = parseWhatsAppGroupOrBulkText(
       rawText,
       defaultTag.trim() || undefined,
+      defaultCountryCode,
     );
     setParsed(res);
     if (res.rows.length === 0) {
@@ -693,8 +783,8 @@ export function UltraAddContactModal({
           </DialogDescription>
         </DialogHeader>
 
-        {/* Modern 4-Tile Source Switcher */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {/* Modern 5-Tile Source Switcher */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {SOURCE_TABS.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -1266,10 +1356,10 @@ export function UltraAddContactModal({
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
                 <span className="text-muted-foreground">
-                  Prefer zero setup? Export <strong>vCard (.vcf)</strong> from Google
-                  Contacts and drop it here.
+                  Prefer zero setup? Export <strong>Google CSV</strong> or{' '}
+                  <strong>vCard (.vcf)</strong> from Google Contacts and upload it here.
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <a
                     href="https://contacts.google.com"
                     target="_blank"
@@ -1280,17 +1370,256 @@ export function UltraAddContactModal({
                       contacts.google.com
                     </Button>
                   </a>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() => setTab('vcf')}
-                  >
-                    Upload .vcf Instead
-                  </Button>
+                  <label className="cursor-pointer">
+                    <span className="inline-flex h-7 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted">
+                      <Upload className="mr-1 h-3 w-3" />
+                      Upload Google .csv / .vcf
+                    </span>
+                    <input
+                      type="file"
+                      accept=".csv,.vcf,text/csv,text/vcard"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void handleFile(file);
+                      }}
+                    />
+                  </label>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: B2B LEAD FINDER (GOOGLE MAPS, OPENSTREETMAP, JUSTDIAL/SULEKHA, WEBSITE) */}
+        {tab === 'leads' && (
+          <div className="space-y-3 animate-in fade-in-50 duration-150">
+            <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    B2B Business Lead Discovery
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Search businesses by keyword &amp; city via OpenStreetMap (Free,
+                    Zero Key), Google Maps Places API, or extract numbers from any
+                    website/directory.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={leadSource === 'openstreetmap' ? 'default' : 'outline'}
+                  className="h-8 text-xs"
+                  onClick={() => setLeadSource('openstreetmap')}
+                >
+                  <Globe className="mr-1.5 h-3.5 w-3.5" />
+                  OpenStreetMap (Free)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={leadSource === 'google_places' ? 'default' : 'outline'}
+                  className="h-8 text-xs"
+                  onClick={() => setLeadSource('google_places')}
+                >
+                  <MapPin className="mr-1.5 h-3.5 w-3.5" />
+                  Google Maps (Places API)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={leadSource === 'website_extract' ? 'default' : 'outline'}
+                  className="h-8 text-xs"
+                  onClick={() => setLeadSource('website_extract')}
+                >
+                  <Search className="mr-1.5 h-3.5 w-3.5" />
+                  Website / Directory
+                </Button>
+              </div>
+
+              {leadSource !== 'website_extract' ? (
+                <div className="space-y-2.5">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                        Business Keyword
+                      </label>
+                      <Input
+                        value={leadKeyword}
+                        onChange={(e) => setLeadKeyword(e.target.value)}
+                        placeholder="e.g. Travel Agency, Hotel, Clinic"
+                        className="h-9 text-base md:text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                        City / Location
+                      </label>
+                      <Input
+                        value={leadCity}
+                        onChange={(e) => setLeadCity(e.target.value)}
+                        placeholder="e.g. New Delhi, Mumbai, Dubai"
+                        className="h-9 text-base md:text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  {leadSource === 'google_places' && (
+                    <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-[11px] font-medium text-muted-foreground">
+                          Google Places API Key
+                        </label>
+                        <button
+                          type="button"
+                          className="text-[11px] text-primary underline"
+                          onClick={() => setShowPlacesGuide((v) => !v)}
+                        >
+                          {showPlacesGuide ? 'Hide Setup Guide' : 'How to get API Key'}
+                        </button>
+                      </div>
+                      <Input
+                        type="password"
+                        value={placesApiKey}
+                        onChange={(e) => setPlacesApiKey(e.target.value)}
+                        placeholder="AIzaSy... (saved in browser)"
+                        className="h-9 text-base md:text-xs font-mono"
+                      />
+                      {showPlacesGuide && (
+                        <ol className="list-decimal list-inside space-y-1 text-[11px] text-muted-foreground pt-1">
+                          <li>
+                            Enable <strong>Places API (New)</strong> in{' '}
+                            <a
+                              href="https://console.cloud.google.com/apis/library/places-backend.googleapis.com"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-primary underline"
+                            >
+                              Google Cloud Console
+                            </a>
+                            .
+                          </li>
+                          <li>
+                            Create an <strong>API Key</strong> under Credentials and
+                            paste it above (Google gives \$200/mo free credit).
+                          </li>
+                        </ol>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={leadSearching}
+                      onClick={() => void handleLeadSearch()}
+                    >
+                      {leadSearching ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Search className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      Find Leads with Phone Numbers
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-medium text-muted-foreground">
+                      Extract Phone &amp; WhatsApp Numbers from Public Website URL
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <Input
+                        value={websiteUrl}
+                        onChange={(e) => setWebsiteUrl(e.target.value)}
+                        placeholder="https://example-travel-agency.com/contact"
+                        className="h-9 flex-1 min-w-[200px] text-base md:text-xs"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={leadSearching}
+                        onClick={() => void handleLeadSearch()}
+                      >
+                        {leadSearching ? (
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Globe className="mr-1.5 h-3.5 w-3.5" />
+                        )}
+                        Extract Contacts
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
+                    <p className="text-[11px] font-medium text-foreground">
+                      Justdial / Sulekha / Google Maps Quick Search &amp; Paste
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Open a directory with your keyword + city, copy the visible
+                      results, and paste them into <strong>Group / Bulk</strong> to
+                      auto-extract every business name &amp; phone number.
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <a
+                        href={`https://www.google.com/maps/search/${encodeURIComponent(
+                          [leadKeyword || 'Travel Agency', leadCity || 'Delhi'].join(' in '),
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                          <ExternalLink className="mr-1 h-3 w-3" />
+                          Google Maps
+                        </Button>
+                      </a>
+                      <a
+                        href={`https://www.justdial.com/${encodeURIComponent(
+                          (leadCity || 'Delhi').replace(/\s+/g, '-'),
+                        )}/${encodeURIComponent(
+                          (leadKeyword || 'Travel-Agents').replace(/\s+/g, '-'),
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                          <ExternalLink className="mr-1 h-3 w-3" />
+                          Justdial
+                        </Button>
+                      </a>
+                      <a
+                        href={`https://www.sulekha.com/${encodeURIComponent(
+                          (leadKeyword || 'travel-agents').toLowerCase().replace(/\s+/g, '-'),
+                        )}/${encodeURIComponent(
+                          (leadCity || 'delhi').toLowerCase().replace(/\s+/g, '-'),
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                          <ExternalLink className="mr-1 h-3 w-3" />
+                          Sulekha
+                        </Button>
+                      </a>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 text-[11px]"
+                        onClick={() => setTab('group')}
+                      >
+                        Paste Copied Results &rarr;
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1384,8 +1713,8 @@ export function UltraAddContactModal({
           </div>
         )}
 
-        {/* Shared Target List, Auto-Tag & Preview */}
-        <div className="grid gap-3 sm:grid-cols-2 border-t border-border pt-3">
+        {/* Shared Target List, Auto-Tag & Default Country Code */}
+        <div className="grid gap-3 sm:grid-cols-3 border-t border-border pt-3">
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               Save to Contact List
@@ -1414,7 +1743,7 @@ export function UltraAddContactModal({
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
-              Auto-Tag Imported Contacts (optional)
+              Auto-Tag (optional)
             </label>
             <Input
               value={defaultTag}
@@ -1422,6 +1751,29 @@ export function UltraAddContactModal({
               placeholder="e.g. WA-Group-Dubai"
               className="h-9 text-base md:text-xs"
             />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              Default Country Code
+            </label>
+            <select
+              value={defaultCountryCode}
+              onChange={(e) => {
+                setDefaultCountryCode(e.target.value);
+                if (typeof window !== 'undefined') {
+                  window.localStorage.setItem('flyongo_default_cc', e.target.value);
+                }
+              }}
+              className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-base md:text-xs text-foreground"
+            >
+              <option value="91">+91 (India)</option>
+              <option value="971">+971 (UAE)</option>
+              <option value="1">+1 (US / Canada)</option>
+              <option value="44">+44 (UK)</option>
+              <option value="65">+65 (Singapore)</option>
+              <option value="61">+61 (Australia)</option>
+              <option value="">None (E.164 only)</option>
+            </select>
           </div>
         </div>
 
@@ -1432,10 +1784,32 @@ export function UltraAddContactModal({
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                 Ready: {parsed.rows.length} unique contacts
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Badge variant="outline" className="text-[10px]">
                   {parsed.format}
                 </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() =>
+                    downloadCsv(
+                      `flyongo-leads-${new Date().toISOString().slice(0, 10)}.csv`,
+                      ['Name', 'Phone', 'Email', 'Company', 'Tags'],
+                      parsed.rows.map((r) => [
+                        r.name,
+                        r.phone,
+                        r.email,
+                        r.company,
+                        r.tagNames.join('; '),
+                      ]),
+                    )
+                  }
+                >
+                  <Download className="mr-1 h-3 w-3" />
+                  CSV
+                </Button>
                 <Button
                   type="button"
                   size="sm"
@@ -1451,14 +1825,33 @@ export function UltraAddContactModal({
               {parsed.rows.slice(0, 25).map((r, i) => (
                 <div
                   key={`${r.phone}-${i}`}
-                  className="flex items-center justify-between px-2.5 py-1.5"
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5"
                 >
                   <span className="font-medium text-foreground truncate max-w-[45%]">
                     {r.name}
                   </span>
-                  <span className="font-mono text-muted-foreground">
-                    {r.phone}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-muted-foreground">
+                      {r.phone}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Remove contact"
+                      className="text-muted-foreground hover:text-destructive"
+                      onClick={() =>
+                        setParsed((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                rows: prev.rows.filter((_, idx) => idx !== i),
+                              }
+                            : null,
+                        )
+                      }
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

@@ -61,4 +61,40 @@ END:VCARD`
     expect(res.rows[0].email).toBe('priya@travel.in')
     expect(res.rows[1].phone).toBe('919830054321')
   })
+
+  it('parses Google Contacts CSV exports with default country code', () => {
+    const csv = `First Name,Last Name,Organization Name,E-mail 1 - Value,Phone 1 - Value,Phone 2 - Value,Labels
+Amit,Verma,Sky Travels,amit@sky.in,9876543210,09811122334,* myContacts ::: VIP`
+    const res = parseWhatsAppGroupOrBulkText(csv, 'Google', '91')
+    expect(res.format).toBe('google_csv')
+    expect(res.rows).toHaveLength(2)
+    expect(res.rows[0].name).toBe('Amit Verma')
+    expect(res.rows[0].phone).toBe('919876543210')
+    expect(res.rows[1].phone).toBe('919811122334')
+    expect(res.rows[0].tagNames).toContain('VIP')
+  })
+
+  it('decodes QUOTED-PRINTABLE vCard names and applies default country code', () => {
+    const vcf = `BEGIN:VCARD
+VERSION:2.1
+FN;ENCODING=QUOTED-PRINTABLE:Rohit=20Kumar
+TEL;CELL:9876501234
+TEL;WORK:9811100099
+END:VCARD`
+    const res = parseVcfContacts(vcf, '91')
+    expect(res.rows).toHaveLength(2)
+    expect(res.rows[0].name).toBe('Rohit Kumar')
+    expect(res.rows[0].phone).toBe('919876501234')
+    expect(res.rows[1].phone).toBe('919811100099')
+  })
+
+  it('extracts business names from copied Google Maps / Justdial text', () => {
+    const dirText = `Flyongo Holidays Pvt Ltd
+4.9 (128)
+098765 43210`
+    const res = parseWhatsAppGroupOrBulkText(dirText, 'Justdial', '91')
+    expect(res.rows).toHaveLength(1)
+    expect(res.rows[0].name).toBe('Flyongo Holidays Pvt Ltd')
+    expect(res.rows[0].phone).toBe('919876543210')
+  })
 })
