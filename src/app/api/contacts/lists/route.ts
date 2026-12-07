@@ -57,9 +57,17 @@ export async function POST(request: Request) {
 
     if (Array.isArray(body?.contactIds) && body.contactIds.length > 0) {
       const members = body.contactIds.map((cid) => ({ list_id: list.id, contact_id: cid }))
-      await supabase
-        .from('contact_list_members')
-        .upsert(members, { onConflict: 'list_id,contact_id', ignoreDuplicates: true })
+      for (let i = 0; i < members.length; i += 500) {
+        const { error: memberError } = await supabase
+          .from('contact_list_members')
+          .upsert(members.slice(i, i + 500), {
+            onConflict: 'list_id,contact_id',
+            ignoreDuplicates: true,
+          })
+        if (memberError) {
+          return NextResponse.json({ error: memberError.message }, { status: 500 })
+        }
+      }
     }
 
     return NextResponse.json({ list }, { status: 201 })
@@ -90,11 +98,15 @@ export async function PATCH(request: Request) {
     if (!owned) return NextResponse.json({ error: 'List not found' }, { status: 404 })
 
     const rows = body.contactIds.map((cid) => ({ list_id: body.listId!, contact_id: cid }))
-    const { error } = await supabase
-      .from('contact_list_members')
-      .upsert(rows, { onConflict: 'list_id,contact_id', ignoreDuplicates: true })
-
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await supabase
+        .from('contact_list_members')
+        .upsert(rows.slice(i, i + 500), {
+          onConflict: 'list_id,contact_id',
+          ignoreDuplicates: true,
+        })
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
     return NextResponse.json({ added: rows.length })
   } catch (err) {
     return toErrorResponse(err)

@@ -101,6 +101,11 @@ export function UltraAddContactModal({
   const [newListName, setNewListName] = useState('');
   const [parsed, setParsed] = useState<SmartParseResult | null>(null);
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{
+    done: number;
+    total: number;
+    label: string;
+  } | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -500,6 +505,7 @@ export function UltraAddContactModal({
       return;
     }
     setImporting(true);
+    setImportProgress({ done: 0, total: parsed.rows.length, label: 'Checking existing contacts…' });
     try {
       const {
         data: { session },
@@ -507,13 +513,23 @@ export function UltraAddContactModal({
       const user = session?.user;
       if (!user) throw new Error('Not authenticated');
 
-      const { data: existingRows } = await supabase
-        .from('contacts')
-        .select('id, phone')
-        .eq('account_id', accountId);
+      // Paginate past Supabase's default 1,000-row limit so dedupe never misses
+      const existingRows: Array<{ id: string; phone: string }> = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: page, error: fetchErr } = await supabase
+          .from('contacts')
+          .select('id, phone')
+          .eq('account_id', accountId)
+          .order('id', { ascending: true })
+          .range(offset, offset + 999);
+        if (fetchErr) throw fetchErr;
+        if (!page || page.length === 0) break;
+        existingRows.push(...page);
+        if (page.length < 1000) break;
+      }
 
       const existingKeys = new Set(
-        (existingRows ?? []).map((r) => normalizeKey(r.phone)),
+        existingRows.map((r) => normalizeKey(r.phone)),
       );
       const { unique } = dedupeByPhone(parsed.rows);
       const uniqueRows = unique.filter(
@@ -521,9 +537,18 @@ export function UltraAddContactModal({
       );
       const existingDupes = unique.length - uniqueRows.length;
 
-      let insertedIds: string[] = [];
-      if (uniqueRows.length > 0) {
-        const insertPayload = uniqueRows.map((r) => ({
+      const insertedAll: Array<{ id: string; phone: string }> = [];
+      const BATCH_SIZE = 200;
+
+      for (let i = 0; i < uniqueRows.length; i += BATCH_SIZE) {
+        const batch = uniqueRows.slice(i, i + BATCH_SIZE);
+        setImportProgress({
+          done: i,
+          total: uniqueRows.length,
+          label: `Importing ${Math.min(i + batch.length, uniqueRows.length)} / ${uniqueRows.length} new contacts…`,
+        });
+
+        const insertPayload = batch.map((r) => ({
           user_id: user.id,
           account_id: accountId,
           name: r.name || r.phone,
@@ -537,52 +562,65 @@ export function UltraAddContactModal({
           .insert(insertPayload)
           .select('id, phone');
         if (error) throw error;
-        insertedIds = (inserted ?? []).map((c) => c.id);
+        if (inserted) insertedAll.push(...inserted);
+      }
 
-        const allTagNames = new Set<string>();
-        for (const r of uniqueRows) {
-          for (const tg of r.tagNames) allTagNames.add(tg);
-        }
-        if (defaultTag.trim()) allTagNames.add(defaultTag.trim());
+      const insertedIds = insertedAll.map((c) => c.id);
 
-        if (allTagNames.size > 0 && inserted && inserted.length > 0) {
-          const { tagIdByKey } = await resolveImportTagIds(supabase, {
-            accountId,
-            userId: user.id,
-            tagNames: [...allTagNames],
-            canCreateTags: true,
-          });
-          const idByPhone = new Map(inserted.map((c) => [c.phone, c.id]));
-          const assignments = uniqueRows
-            .map((r) => ({
-              contactId: idByPhone.get(r.phone) ?? '',
-              tagNames: defaultTag.trim()
-                ? [...new Set([...r.tagNames, defaultTag.trim()])]
-                : r.tagNames,
-            }))
-            .filter((a) => Boolean(a.contactId) && a.tagNames.length > 0);
-          if (assignments.length > 0) {
-            await assignImportedContactTags(
-              supabase,
-              assignments,
-              tagIdByKey,
-            );
-          }
+      const allTagNames = new Set<string>();
+      for (const r of uniqueRows) {
+        for (const tg of r.tagNames) allTagNames.add(tg);
+      }
+      if (defaultTag.trim()) allTagNames.add(defaultTag.trim());
+
+      if (allTagNames.size > 0 && insertedAll.length > 0) {
+        setImportProgress({
+          done: uniqueRows.length,
+          total: uniqueRows.length,
+          label: 'Applying tags…',
+        });
+        const { tagIdByKey } = await resolveImportTagIds(supabase, {
+          accountId,
+          userId: user.id,
+          tagNames: [...allTagNames],
+          canCreateTags: true,
+        });
+        const idByPhone = new Map(insertedAll.map((c) => [c.phone, c.id]));
+        const assignments = uniqueRows
+          .map((r) => ({
+            contactId: idByPhone.get(r.phone) ?? '',
+            tagNames: defaultTag.trim()
+              ? [...new Set([...r.tagNames, defaultTag.trim()])]
+              : r.tagNames,
+          }))
+          .filter((a) => Boolean(a.contactId) && a.tagNames.length > 0);
+
+        for (let i = 0; i < assignments.length; i += 500) {
+          await assignImportedContactTags(
+            supabase,
+            assignments.slice(i, i + 500),
+            tagIdByKey,
+          );
         }
       }
 
       const allTargetIds = new Set<string>(insertedIds);
-      if (existingRows && parsed.rows.length > 0) {
-        const wantedPhones = new Set(parsed.rows.map((r) => r.phone));
+      if (existingRows.length > 0 && parsed.rows.length > 0) {
+        const wantedKeys = new Set(parsed.rows.map((r) => normalizeKey(r.phone)));
         for (const ex of existingRows) {
-          if (wantedPhones.has(ex.phone)) allTargetIds.add(ex.id);
+          if (wantedKeys.has(normalizeKey(ex.phone))) allTargetIds.add(ex.id);
         }
       }
 
       const targetIds = [...allTargetIds];
       if (targetIds.length > 0) {
         if (targetListId === '__new__' && newListName.trim()) {
-          await fetch('/api/contacts/lists', {
+          setImportProgress({
+            done: uniqueRows.length,
+            total: uniqueRows.length,
+            label: `Creating list "${newListName.trim()}" (${targetIds.length} members)…`,
+          });
+          const listRes = await fetch('/api/contacts/lists', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -590,8 +628,17 @@ export function UltraAddContactModal({
               contactIds: targetIds,
             }),
           });
+          if (!listRes.ok) {
+            const listJson = await listRes.json().catch(() => ({}));
+            throw new Error(listJson.error || 'Failed to create contact list');
+          }
         } else if (targetListId && targetListId !== '__new__') {
-          await fetch('/api/contacts/lists', {
+          setImportProgress({
+            done: uniqueRows.length,
+            total: uniqueRows.length,
+            label: `Adding ${targetIds.length} contacts to list…`,
+          });
+          const listRes = await fetch('/api/contacts/lists', {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -599,6 +646,10 @@ export function UltraAddContactModal({
               contactIds: targetIds,
             }),
           });
+          if (!listRes.ok) {
+            const listJson = await listRes.json().catch(() => ({}));
+            throw new Error(listJson.error || 'Failed to add contacts to list');
+          }
         }
       }
 
@@ -612,9 +663,14 @@ export function UltraAddContactModal({
       onOpenChange(false);
       onImported();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Import failed');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : (err as { message?: string })?.message || 'Import failed';
+      toast.error(msg);
     } finally {
       setImporting(false);
+      setImportProgress(null);
     }
   };
 
@@ -1405,6 +1461,36 @@ export function UltraAddContactModal({
                   </span>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {importing && importProgress && (
+          <div className="space-y-1.5 rounded-xl border border-primary/30 bg-primary/5 p-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-foreground">
+                {importProgress.label}
+              </span>
+              <span className="font-mono text-muted-foreground">
+                {importProgress.total > 0
+                  ? `${Math.round((importProgress.done / importProgress.total) * 100)}%`
+                  : '…'}
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full bg-primary transition-all duration-300"
+                style={{
+                  width: `${
+                    importProgress.total > 0
+                      ? Math.min(
+                          100,
+                          Math.round((importProgress.done / importProgress.total) * 100),
+                        )
+                      : 15
+                  }%`,
+                }}
+              />
             </div>
           </div>
         )}
