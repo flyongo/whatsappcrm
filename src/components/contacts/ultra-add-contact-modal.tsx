@@ -148,8 +148,8 @@ export function UltraAddContactModal({
 
   // B2B Lead Discovery state (Google Places, OpenStreetMap, Web Search, Website, Directories)
   const [leadSource, setLeadSource] = useState<
-    'openstreetmap' | 'google_places' | 'web_search' | 'website_extract'
-  >('openstreetmap');
+    'smart_free' | 'openstreetmap' | 'google_places' | 'web_search' | 'website_extract'
+  >('smart_free');
   const [leadKeyword, setLeadKeyword] = useState('');
   const [leadCity, setLeadCity] = useState('');
   const [placesApiKey, setPlacesApiKey] = useState('');
@@ -1623,6 +1623,16 @@ export function UltraAddContactModal({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={leadSource === 'smart_free' ? 'default' : 'outline'}
+                  className="h-8 text-xs"
+                  onClick={() => setLeadSource('smart_free')}
+                >
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                  Smart Free (OSM + Web)
+                </Button>
                 <Button
                   type="button"
                   size="sm"

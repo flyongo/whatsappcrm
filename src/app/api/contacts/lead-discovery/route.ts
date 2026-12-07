@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   try {
     const { supabase, accountId } = await requireRole('agent')
     const body = (await request.json().catch(() => null)) as {
-      source?: 'google_places' | 'openstreetmap' | 'web_search' | 'website_extract'
+      source?: 'google_places' | 'openstreetmap' | 'web_search' | 'website_extract' | 'smart_free'
       keyword?: string
       city?: string
       apiKey?: string
@@ -69,6 +69,89 @@ export async function POST(request: Request) {
 
     const source = body?.source || 'openstreetmap'
     const defaultCC = body?.defaultCountryCode || '91'
+
+    if (source === 'smart_free') {
+      const keyword = body?.keyword?.trim() || ''
+      const city = body?.city?.trim() || ''
+      if (!keyword) {
+        return NextResponse.json({ error: 'Enter a business keyword to search' }, { status: 400 })
+      }
+      const query = `${keyword} ${city} contact number phone whatsapp`.trim()
+      const [snippets, geoList] = await Promise.all([
+        runLiveWebSearch(supabase, accountId, query).catch(() => ({ results: [], provider: 'none' })),
+        city
+          ? fetch(
+              `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(city)}&format=json&limit=1`,
+              { headers: { 'User-Agent': 'FLYONGO-CRM-LeadFinder/2.0' } },
+            )
+              .then((r) => r.json())
+              .catch(() => [])
+          : Promise.resolve([]),
+      ])
+
+      const leads: DiscoveredLead[] = []
+      const seen = new Set<string>()
+      const phoneRe = /(\+?\d[\d\s\-()]{7,16}\d)/g
+
+      for (const item of snippets.results ?? []) {
+        const combined = `${item.title}\n${item.snippet}`
+        for (const m of combined.matchAll(phoneRe)) {
+          const phone = normalizeLeadPhone(m[1], defaultCC)
+          if (!phone || seen.has(phone)) continue
+          seen.add(phone)
+          leads.push({
+            name: item.title.slice(0, 60) || phone,
+            phone,
+            email: '',
+            company: item.title.slice(0, 60) || '',
+            website: item.url,
+            source: 'web_search',
+          })
+        }
+      }
+
+      if (Array.isArray(geoList) && geoList.length > 0) {
+        const { lat, lon } = geoList[0] as { lat: string; lon: string }
+        const firstWord = keyword.split(/\s+/)[0].replace(/["\\]/g, '')
+        const safeKw = keyword.replace(/["\\]/g, '').replace(/\s+/g, '.*')
+        const kwPattern =
+          firstWord.length >= 3 && firstWord.toLowerCase() !== keyword.toLowerCase()
+            ? `${safeKw}|${firstWord}`
+            : safeKw
+        const overpassQuery = `[out:json][timeout:20];(nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["phone"];nwr(around:35000,${lat},${lon})["name"~"${kwPattern}",i]["contact:phone"];nwr(around:35000,${lat},${lon})["amenity"~"${kwPattern}",i]["phone"];);out center 60;`
+        const ovRes = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(overpassQuery)}`,
+        }).catch(() => null)
+        if (ovRes?.ok) {
+          const ovData = (await ovRes.json().catch(() => ({}))) as {
+            elements?: Array<{ tags?: Record<string, string> }>
+          }
+          for (const el of ovData.elements ?? []) {
+            const tags = el.tags ?? {}
+            const rawPhone =
+              tags['contact:whatsapp'] || tags['contact:mobile'] || tags.mobile || tags['contact:phone'] || tags.phone || ''
+            for (const cand of rawPhone.split(/[;,/]/)) {
+              const phone = normalizeLeadPhone(cand, defaultCC)
+              if (!phone || seen.has(phone)) continue
+              seen.add(phone)
+              leads.push({
+                name: tags.name || phone,
+                phone,
+                email: tags['contact:email'] || tags.email || '',
+                company: tags.name || phone,
+                address: city,
+                website: tags['contact:website'] || tags.website || '',
+                source: 'openstreetmap',
+              })
+            }
+          }
+        }
+      }
+
+      return NextResponse.json({ leads })
+    }
 
     if (source === 'google_places') {
       const apiKey = (body?.apiKey || process.env.GOOGLE_PLACES_API_KEY || '').trim()
