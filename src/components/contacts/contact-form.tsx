@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { toast } from 'sonner';
-import type { Contact, Tag, ContactTag } from '@/types';
+import type { Contact, ContactList, Tag, ContactTag } from '@/types';
 import {
   findExistingContact,
   isExactMatch,
@@ -56,6 +56,11 @@ export function ContactForm({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
+  const [leadStage, setLeadStage] = useState('new');
+  const [optedOut, setOptedOut] = useState(false);
+  const [lists, setLists] = useState<ContactList[]>([]);
+  const [selectedListId, setSelectedListId] = useState('');
+  const [newListName, setNewListName] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Duplicate-phone detection for NEW contacts. `exact` (same digits)
@@ -77,9 +82,17 @@ export function ContactForm({
       setPhone(contact?.phone ?? '');
       setEmail(contact?.email ?? '');
       setCompany(contact?.company ?? '');
+      setLeadStage(contact?.lead_stage ?? 'new');
+      setOptedOut(Boolean(contact?.opted_out));
+      setSelectedListId('');
+      setNewListName('');
       setSelectedTagIds(contactTags.map((ct) => ct.tag_id));
       setDupMatch(null);
       fetchTags();
+      fetch('/api/contacts/lists', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((j) => setLists(j.lists ?? []))
+        .catch(() => {});
     }
   }, [open, contact]);
 
@@ -172,6 +185,8 @@ export function ContactForm({
             phone: phoneToSave,
             email: email.trim() || null,
             company: company.trim() || null,
+            lead_stage: leadStage,
+            opted_out: optedOut,
             updated_at: new Date().toISOString(),
           })
           .eq('id', contactId);
@@ -186,11 +201,29 @@ export function ContactForm({
             phone: phoneToSave,
             email: email.trim() || null,
             company: company.trim() || null,
+            lead_stage: leadStage,
+            opted_out: optedOut,
           })
           .select('id')
           .single();
         if (error) throw error;
         contactId = data.id;
+      }
+
+      if (contactId && (selectedListId === '__new__' ? newListName.trim() : selectedListId)) {
+        if (selectedListId === '__new__' && newListName.trim()) {
+          await fetch('/api/contacts/lists', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: newListName.trim(), contactIds: [contactId] }),
+          });
+        } else if (selectedListId && selectedListId !== '__new__') {
+          await fetch('/api/contacts/lists', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ listId: selectedListId, contactIds: [contactId] }),
+          });
+        }
       }
 
       // Sync tags
@@ -337,6 +370,65 @@ export function ContactForm({
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
             />
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="cf-stage" className="text-muted-foreground">
+                Lead Stage
+              </Label>
+              <select
+                id="cf-stage"
+                value={leadStage}
+                onChange={(e) => setLeadStage(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-xs text-foreground"
+              >
+                <option value="new">New</option>
+                <option value="qualified">Qualified</option>
+                <option value="proposal_sent">Proposal Sent</option>
+                <option value="negotiating">Negotiating</option>
+                <option value="won">Won</option>
+                <option value="lost">Lost</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cf-list" className="text-muted-foreground">
+                Add to Contact List
+              </Label>
+              <select
+                id="cf-list"
+                value={selectedListId}
+                onChange={(e) => setSelectedListId(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-xs text-foreground"
+              >
+                <option value="">None (Contacts only)</option>
+                {lists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+                <option value="__new__">+ Create New List...</option>
+              </select>
+            </div>
+          </div>
+
+          {selectedListId === '__new__' && (
+            <Input
+              value={newListName}
+              onChange={(e) => setNewListName(e.target.value)}
+              placeholder="New contact list name (e.g. Dubai VIP Group)"
+              className="bg-muted border-border text-xs"
+            />
+          )}
+
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={optedOut}
+              onChange={(e) => setOptedOut(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-border"
+            />
+            Marketing Opt-Out (DND — skip broadcast campaigns)
+          </label>
 
           <div className="space-y-2">
             <Label className="text-muted-foreground">{t('tagsLabel')}</Label>

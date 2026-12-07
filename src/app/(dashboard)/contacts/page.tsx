@@ -49,11 +49,13 @@ import {
   ChevronRight,
   SlidersHorizontal,
   Filter,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
+import { UltraAddContactModal } from '@/components/contacts/ultra-add-contact-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
 import { SegmentsAndListsPanel } from '@/components/contacts/segments-lists-panels';
 import { useCan } from '@/hooks/use-can';
@@ -96,6 +98,7 @@ export default function ContactsPage() {
 
   // Modals
   const [formOpen, setFormOpen] = useState(false);
+  const [ultraAddOpen, setUltraAddOpen] = useState(false);
   const [editContact, setEditContact] = useState<Contact | null>(null);
   const [editContactTags, setEditContactTags] = useState<ContactTag[]>([]);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -459,6 +462,16 @@ export default function ContactsPage() {
           >
             <Upload className="size-4" />
             {t('importBtn')}
+          </GatedButton>
+          <GatedButton
+            variant="outline"
+            canAct={canEdit}
+            gateReason={tGate('reasons.addOrImportContacts')}
+            onClick={() => setUltraAddOpen(true)}
+            className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
+          >
+            <Sparkles className="size-4" />
+            Ultra Add / Group Sync
           </GatedButton>
           <GatedButton
             canAct={canEdit}
@@ -938,6 +951,16 @@ export default function ContactsPage() {
         open={importOpen}
         onOpenChange={setImportOpen}
         onImported={fetchContacts}
+      />
+
+      {/* Ultra-Advanced Add / Group Sync / vCard Modal */}
+      <UltraAddContactModal
+        open={ultraAddOpen}
+        onOpenChange={setUltraAddOpen}
+        onImported={() => {
+          fetchContacts();
+          fetchTags();
+        }}
       />
 
       {/* Custom Fields Manager (admin+) */}
