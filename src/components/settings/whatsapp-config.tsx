@@ -130,7 +130,8 @@ export function WhatsAppConfig() {
   const [verifyingRegistration, setVerifyingRegistration] = useState(false);
   type RegistrationProbe = {
     live: boolean;
-    checks: Record<string, boolean | null>;
+    overall_status?: string;
+    checks: Record<string, boolean | string | null>;
     errors?: string[];
     last_registration_error?: string | null;
     registered_at?: string | null;
@@ -735,19 +736,28 @@ export function WhatsAppConfig() {
                     {registrationProbe.live ? t('live') : t('notLive')}
                   </span>
                 </p>
-                <ul className="space-y-0.5 text-muted-foreground">
-                  {Object.entries(registrationProbe.checks).map(([k, v]) => (
-                    <li key={k} className="flex items-center gap-1.5">
-                      {v === true ? (
-                        <CheckCircle2 className="size-3 text-emerald-400 shrink-0" />
-                      ) : v === false ? (
-                        <XCircle className="size-3 text-red-400 shrink-0" />
-                      ) : (
-                        <span className="size-3 rounded-full border border-border shrink-0" />
-                      )}
-                      <code className="text-muted-foreground">{k}</code>
-                    </li>
-                  ))}
+                <ul className="grid gap-1 sm:grid-cols-2 text-muted-foreground">
+                  {Object.entries(registrationProbe.checks).map(([k, v]) => {
+                    const isPass = v === true || v === 'PASS' || v === 'NOT_REQUIRED';
+                    const isFail = v === false || v === 'FAIL';
+                    return (
+                      <li key={k} className="flex items-center gap-1.5">
+                        {isPass ? (
+                          <CheckCircle2 className="size-3 text-emerald-400 shrink-0" />
+                        ) : isFail ? (
+                          <XCircle className="size-3 text-red-400 shrink-0" />
+                        ) : (
+                          <span className="size-3 rounded-full border border-border shrink-0" />
+                        )}
+                        <code className="text-muted-foreground truncate">{k}</code>
+                        {typeof v === 'string' && v !== 'PASS' && (
+                          <span className="text-[10px] text-muted-foreground/80">
+                            ({v})
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
                 {(registrationProbe.errors ?? []).length > 0 && (
                   <ul className="pt-1 space-y-0.5 text-red-300">
