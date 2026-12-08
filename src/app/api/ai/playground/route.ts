@@ -7,6 +7,10 @@ import { gatherConciergeIntelligence } from '@/lib/ai/live-travel-intel'
 import { generateBestEnsembleReply } from '@/lib/ai/ensemble'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
+import {
+  lookupSemanticMemory,
+  saveToSemanticMemory,
+} from '@/lib/ai/semantic-memory'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
 
@@ -74,13 +78,27 @@ export async function POST(request: Request) {
       )
     }
 
+    const latestPrompt = latestUserMessage(messages)
+    const memoryHit = await lookupSemanticMemory(supabase, accountId, latestPrompt)
+    if (
+      (memoryHit.hitType === 'fast_path' ||
+        memoryHit.hitType === 'exact_memory' ||
+        memoryHit.hitType === 'semantic_memory') &&
+      memoryHit.reply
+    ) {
+      return NextResponse.json({
+        reply: memoryHit.reply,
+        winner: { provider: 'flyongo-memory', model: memoryHit.hitType },
+        cacheHit: true,
+        latencyMs: 2,
+      })
+    }
+
     const [kbKnowledge, liveIntel] = await Promise.all([
-      retrieveKnowledge(
-        supabase,
-        accountId,
-        config,
-        latestUserMessage(messages),
-      ),
+      Promise.race([
+        retrieveKnowledge(supabase, accountId, config, latestPrompt),
+        new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 1_200)),
+      ]),
       gatherConciergeIntelligence({
         db: supabase,
         accountId,
@@ -88,7 +106,11 @@ export async function POST(request: Request) {
         messages,
       }),
     ])
-    const knowledge = [...liveIntel, ...kbKnowledge]
+    const knowledge = [
+      ...(memoryHit.hint ? [memoryHit.hint] : []),
+      ...liveIntel,
+      ...kbKnowledge,
+    ]
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
@@ -100,8 +122,13 @@ export async function POST(request: Request) {
       accountId,
       fallbackConfig: config,
       systemPrompt,
-      messages,
+      messages: messages.slice(-12),
     })
+
+    if (!handoff && text) {
+      void saveToSemanticMemory(supabase, accountId, latestPrompt, text)
+    }
+
     return NextResponse.json({ reply: text, handoff, winner, candidates })
   } catch (err) {
     if (err instanceof AiError) {

@@ -68,7 +68,10 @@ function extractCandidatePlace(text: string): string | null {
   )
   if (prepositional?.[1]) {
     const candidate = prepositional[1]
-      .replace(/\b(the|ice|rain|snow|weather|shower|today|tomorrow|now|happened)\b/gi, '')
+      .replace(
+        /\b(the|ice|rain|snow|snowfall|weather|forecast|shower|today|tomorrow|now|happened|news|report|update|video|viral|correct|false|true)\b/gi,
+        '',
+      )
       .trim()
     if (candidate.length >= 3 && !KNOWN_DESTINATION_STOPWORDS.has(candidate.toLowerCase())) {
       return candidate
