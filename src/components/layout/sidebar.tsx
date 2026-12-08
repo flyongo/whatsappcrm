@@ -117,6 +117,9 @@ const NAV_SECTIONS: NavSection[] = [
       { href: "/contacts", labelKey: "contacts", icon: Users },
       { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
       { href: "/travel", labelKey: "travelDesk", icon: Plane },
+      ...(process.env.NEXT_PUBLIC_ENABLE_META_TRAVEL_CATALOGS === "true"
+        ? [{ href: "/travel-catalogs", labelKey: "travelCatalogs", icon: Layers }]
+        : []),
       { href: "/commerce", labelKey: "commerce", icon: ShoppingBag },
       { href: "/tasks", labelKey: "tasks", icon: CheckSquare },
       { href: "/forms", labelKey: "forms", icon: FileSpreadsheet },
