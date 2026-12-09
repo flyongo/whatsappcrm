@@ -148,17 +148,25 @@ export async function dispatchInboundToAiReply(
     const latestText = latestUserMessage(messages)
     const contactName = (contactRes?.data as { name?: string | null } | null)?.name ?? null
 
+    const isUnsafeForSharedSemanticMemory = (text: string): boolean =>
+      /(?:₹|\$|€|£|\b(?:INR|USD|EUR|AED|DEL|DXN|HDO|SXR|BOM|BLR|PNR|flight|fare|ticket|hotel|check-in|nonstop|IndiGo|Air India|SpiceJet|Vistara|Akasa)\b)/i.test(
+        text,
+      ) || Boolean(contactName && text.toLowerCase().includes(contactName.toLowerCase()))
+
     // Tier 1 & Tier 2: Check Zero-Token Fast-Path & Workspace Semantic Q&A Memory
-    const memoryHit = await lookupSemanticMemory(db, accountId, latestText, contactName, {
-      skipGreetingFastPath: messages.length === 1,
-    })
+    const memoryHit = isUnsafeForSharedSemanticMemory(latestText)
+      ? { hitType: 'none' as const, reply: null, similarity: 0, hint: null }
+      : await lookupSemanticMemory(db, accountId, latestText, contactName, {
+          skipGreetingFastPath: messages.length === 1,
+        })
     let finalText = ''
 
     if (
       (memoryHit.hitType === 'fast_path' ||
         memoryHit.hitType === 'exact_memory' ||
         memoryHit.hitType === 'semantic_memory') &&
-      memoryHit.reply
+      memoryHit.reply &&
+      !isUnsafeForSharedSemanticMemory(memoryHit.reply)
     ) {
       finalText = memoryHit.reply
       onDiagnostic?.(
@@ -248,11 +256,7 @@ export async function dispatchInboundToAiReply(
 
       // Save only generic, non-personalized, non-live-fare answers to workspace semantic memory.
       // Never cache live flight/hotel/fare quotes or customer-specific replies across conversations.
-      const isLiveTravelOrPersonalized =
-        /(?:₹|\$|€|£|\b(?:INR|USD|EUR|AED|DEL|DXN|HDO|SXR|BOM|BLR|PNR|flight|fare|ticket|hotel|check-in|nonstop|IndiGo|Air India|SpiceJet|Vistara|Akasa)\b)/i.test(
-          `${latestText} ${finalText}`,
-        ) || (contactName && finalText.toLowerCase().includes(contactName.toLowerCase()))
-      if (!isLiveTravelOrPersonalized) {
+      if (!isUnsafeForSharedSemanticMemory(`${latestText} ${finalText}`)) {
         void saveToSemanticMemory(db, accountId, latestText, finalText)
       }
     }
