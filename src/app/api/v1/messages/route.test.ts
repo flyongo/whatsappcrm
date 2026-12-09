@@ -5,7 +5,16 @@ const mocks = vi.hoisted(() => ({
   resolveConversationByPhone: vi.fn(),
   sendMessageToConversation: vi.fn(),
   dispatchWebhookEvent: vi.fn(),
-  supabase: { __client: true },
+  supabase: {
+    __client: true,
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: { id: 'account-1' }, error: null }),
+        }),
+      }),
+    }),
+  },
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
