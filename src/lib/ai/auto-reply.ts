@@ -246,8 +246,15 @@ export async function dispatchInboundToAiReply(
         )
         .trim()
 
-      // Save reusable travel answers to workspace semantic memory (fire-and-forget)
-      void saveToSemanticMemory(db, accountId, latestText, finalText)
+      // Save only generic, non-personalized, non-live-fare answers to workspace semantic memory.
+      // Never cache live flight/hotel/fare quotes or customer-specific replies across conversations.
+      const isLiveTravelOrPersonalized =
+        /(?:₹|\$|€|£|\b(?:INR|USD|EUR|AED|DEL|DXN|HDO|SXR|BOM|BLR|PNR|flight|fare|ticket|hotel|check-in|nonstop|IndiGo|Air India|SpiceJet|Vistara|Akasa)\b)/i.test(
+          `${latestText} ${finalText}`,
+        ) || (contactName && finalText.toLowerCase().includes(contactName.toLowerCase()))
+      if (!isLiveTravelOrPersonalized) {
+        void saveToSemanticMemory(db, accountId, latestText, finalText)
+      }
     }
 
     if (
