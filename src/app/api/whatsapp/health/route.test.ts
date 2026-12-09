@@ -57,6 +57,7 @@ describe('GET /api/whatsapp/health', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, max-age=300')
     expect(await res.json()).toEqual({
       state: 'connected',
+      callingQuality: 'UNKNOWN',
       displayPhoneNumber: '+44 7700 900123',
       quality: 'GREEN',
       limit: { kind: 'tier', perDay: 2000 },
