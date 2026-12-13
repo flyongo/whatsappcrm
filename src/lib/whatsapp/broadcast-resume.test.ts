@@ -243,12 +243,16 @@ describe('planBroadcastResume', () => {
     expect(plan.planned).toEqual([
       {
         recipientRowId: 'r1',
+        contactId: undefined,
         phone: '15551234567',
+        waUserId: null,
         params: ['A123', 'Friday'],
       },
       {
         recipientRowId: 'r2',
+        contactId: undefined,
         phone: '15559876543',
+        waUserId: null,
         params: ['B456', 'Monday'],
       },
     ]);
