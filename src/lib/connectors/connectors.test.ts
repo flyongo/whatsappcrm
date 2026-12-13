@@ -32,8 +32,8 @@ import {
 } from '@/lib/ai/sales-agent'
 
 describe('Universal Connectors Catalog & Secrets', () => {
-  it('covers all 64 providers across CRM, E-Commerce, Automation, Search/RAG, Ad Attribution, and LLM Fallback', () => {
-    expect(CRM_CONNECTOR_CATALOG.length).toBe(64)
+  it('covers all 77 providers across CRM, E-Commerce, Automation, Search/RAG, Ad Attribution, and LLM Fallback', () => {
+    expect(CRM_CONNECTOR_CATALOG.length).toBe(77)
     const openSourceEntries = CRM_CONNECTOR_CATALOG.filter((e) => e.openSource)
     expect(openSourceEntries.map((e) => e.provider)).toEqual(
       expect.arrayContaining(['woocommerce', 'opencart', 'n8n', 'searxng', 'duckduckgo', 'ollama', 'vllm', 'huggingface']),
