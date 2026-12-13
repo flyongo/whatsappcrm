@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Settings2,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,6 +32,7 @@ type CatalogTab =
   | 'flights'
   | 'destinations'
   | 'hotels'
+  | 'storefront'
   | 'inventory'
   | 'feeds'
   | 'jobs'
@@ -79,6 +81,7 @@ const TABS: Array<{ id: CatalogTab; label: string; icon: typeof Layers }> = [
   { id: 'flights', label: 'Flights', icon: Plane },
   { id: 'destinations', label: 'Destinations', icon: MapPin },
   { id: 'hotels', label: 'Hotels', icon: Building2 },
+  { id: 'storefront', label: 'Native WA Storefront', icon: ShoppingBag },
   { id: 'inventory', label: 'Inventory Management', icon: Database },
   { id: 'feeds', label: 'Data Sources & Feeds', icon: FileSpreadsheet },
   { id: 'jobs', label: 'Synchronization Jobs', icon: RefreshCw },
@@ -109,6 +112,21 @@ export default function MetaTravelCatalogsPage() {
   const [feeds, setFeeds] = useState<Array<Record<string, unknown>>>([]);
   const [jobs, setJobs] = useState<Array<Record<string, unknown>>>([]);
   const [auditLogs, setAuditLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [storefrontData, setStorefrontData] = useState<{
+    storefront: Record<string, unknown> | null;
+    wabaLinks: Array<Record<string, unknown>>;
+    legacyConflictCatalogId: string;
+    legacyEscalationTemplate: string;
+    liveWriteEnabled: boolean;
+    proposedStorefrontConfig?: {
+      catalogName: string;
+      vertical: string;
+      targetWabaId: string;
+      targetPhoneNumberId: string;
+      sections: string[];
+      complianceNotes: string[];
+    };
+  } | null>(null);
 
   // Quick test-item draft form
   const [draftVertical, setDraftVertical] = useState<'flights' | 'destinations' | 'hotels'>('flights');
@@ -130,6 +148,11 @@ export default function MetaTravelCatalogsPage() {
         setJobs(data.jobs ?? []);
         setAuditLogs(data.auditLogs ?? []);
       }
+      const sfRes = await fetch('/api/travel-catalogs/storefront', { cache: 'no-store' });
+      if (sfRes.ok) {
+        const sfJson = await sfRes.json().catch(() => null);
+        if (sfJson) setStorefrontData(sfJson);
+      }
     } catch {
       toast.error('Failed to load Meta Travel Catalogs');
     } finally {
@@ -140,6 +163,25 @@ export default function MetaTravelCatalogsPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const handleVerifyStorefront = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/travel-catalogs/storefront', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Storefront verification failed');
+      toast.success(`Storefront checked: ${data.result?.overall_status ?? 'verified'}`);
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Storefront verification failed');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSeedVerified = async () => {
     setBusy(true);
@@ -524,6 +566,87 @@ export default function MetaTravelCatalogsPage() {
                       ))}
                     </div>
                   )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {tab === 'storefront' && (
+            <div className="space-y-4">
+              <Card className="border-[#290DAD]/25 bg-[#FBF3E5]/40 dark:bg-card">
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-base text-[#290DAD] dark:text-indigo-300">
+                      <ShoppingBag className="h-4 w-4 text-[#FF6045]" />
+                      Native WhatsApp Storefront &amp; WABA Linkage
+                    </CardTitle>
+                    <CardDescription>
+                      Read-only Meta Cloud API v27.0 state for WABA 1837201667431153 &amp; Phone 1571598012695024.
+                      Linkage, storefront visibility, and cart eligibility are tracked separately.
+                    </CardDescription>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={handleVerifyStorefront}
+                    disabled={busy}
+                    className="bg-[#290DAD] text-white hover:bg-[#290DAD]/90"
+                  >
+                    {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+                    Verify Storefront (Read-Only)
+                  </Button>
+                </CardHeader>
+                <CardContent className="grid gap-3 sm:grid-cols-3 text-xs">
+                  <div className="rounded-lg border border-border bg-background p-3">
+                    <p className="text-muted-foreground">Overall Storefront Status</p>
+                    <p className="mt-1 font-semibold uppercase tracking-wide text-[#290DAD] dark:text-indigo-300">
+                      {String(storefrontData?.storefront?.overall_status ?? 'not_configured')}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-3">
+                    <p className="text-muted-foreground">Storefront Visibility</p>
+                    <p className="mt-1 font-semibold">
+                      {storefrontData?.storefront?.storefront_active ? 'Visible (Show)' : 'Hidden / Not Linked'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-3">
+                    <p className="text-muted-foreground">Cart Eligibility</p>
+                    <p className="mt-1 font-semibold">
+                      {storefrontData?.storefront?.cart_active ? 'Enabled' : 'Disabled (Recommended for Travel)'}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {storefrontData?.proposedStorefrontConfig && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-sm">
+                      Proposed Configuration: {storefrontData.proposedStorefrontConfig.catalogName} (Requires Owner Approval)
+                    </CardTitle>
+                    <CardDescription>
+                      Live Meta writes are disabled. Vertical: {storefrontData.proposedStorefrontConfig.vertical} ·
+                      Sections: {storefrontData.proposedStorefrontConfig.sections.join(', ')}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-1.5 text-xs text-muted-foreground">
+                    {storefrontData.proposedStorefrontConfig.complianceNotes.map((note, idx) => (
+                      <p key={idx}>• {note}</p>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+
+              <Card className="border-[#FF6045]/30">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-sm text-[#FF6045]">
+                    <AlertTriangle className="h-4 w-4" />
+                    Protected Legacy Catalog ({storefrontData?.legacyConflictCatalogId ?? '643257817184779'}) — Redacted Meta Escalation
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <pre className="max-h-56 overflow-auto rounded bg-muted p-3 text-[11px] leading-relaxed">
+                    {storefrontData?.legacyEscalationTemplate ?? 'Loading escalation template...'}
+                  </pre>
                 </CardContent>
               </Card>
             </div>
