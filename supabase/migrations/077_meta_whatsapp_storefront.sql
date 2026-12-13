@@ -98,52 +98,32 @@ ALTER TABLE public.meta_whatsapp_storefront   ENABLE ROW LEVEL SECURITY;
 -- meta_waba_catalog_links policies
 CREATE POLICY "meta_waba_catalog_links_select_policy"
   ON public.meta_waba_catalog_links FOR SELECT
-  USING (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ));
+  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
 CREATE POLICY "meta_waba_catalog_links_insert_policy"
   ON public.meta_waba_catalog_links FOR INSERT
-  WITH CHECK (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ));
+  WITH CHECK (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
 CREATE POLICY "meta_waba_catalog_links_update_policy"
   ON public.meta_waba_catalog_links FOR UPDATE
-  USING (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ))
-  WITH CHECK (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ));
+  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()))
+  WITH CHECK (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
 CREATE POLICY "meta_waba_catalog_links_delete_policy"
   ON public.meta_waba_catalog_links FOR DELETE
-  USING (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ));
+  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
 
 -- meta_whatsapp_storefront policies
 CREATE POLICY "meta_whatsapp_storefront_select_policy"
   ON public.meta_whatsapp_storefront FOR SELECT
-  USING (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ));
+  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
 CREATE POLICY "meta_whatsapp_storefront_insert_policy"
   ON public.meta_whatsapp_storefront FOR INSERT
-  WITH CHECK (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ));
+  WITH CHECK (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
 CREATE POLICY "meta_whatsapp_storefront_update_policy"
   ON public.meta_whatsapp_storefront FOR UPDATE
-  USING (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ))
-  WITH CHECK (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ));
+  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()))
+  WITH CHECK (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
 CREATE POLICY "meta_whatsapp_storefront_delete_policy"
   ON public.meta_whatsapp_storefront FOR DELETE
-  USING (account_id IN (
-    SELECT account_id FROM account_members WHERE user_id = auth.uid()
-  ));
+  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
 
 
 -- 5. Keep redeem_invitation guard in sync with new storefront tables
