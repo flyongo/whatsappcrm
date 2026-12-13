@@ -9,8 +9,8 @@ import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
 import {
+  containsLiveTravelOrPersonalData,
   lookupSemanticMemory,
-  saveToSemanticMemory,
 } from './semantic-memory'
 import {
   engineSendText,
@@ -149,9 +149,8 @@ export async function dispatchInboundToAiReply(
     const contactName = (contactRes?.data as { name?: string | null } | null)?.name ?? null
 
     const isUnsafeForSharedSemanticMemory = (text: string): boolean =>
-      /(?:₹|\$|€|£|\b(?:INR|USD|EUR|AED|DEL|DXN|HDO|SXR|BOM|BLR|PNR|flight|fare|ticket|hotel|check-in|nonstop|IndiGo|Air India|SpiceJet|Vistara|Akasa)\b)/i.test(
-        text,
-      ) || Boolean(contactName && text.toLowerCase().includes(contactName.toLowerCase()))
+      containsLiveTravelOrPersonalData(text) ||
+      Boolean(contactName && text.toLowerCase().includes(contactName.toLowerCase()))
 
     // Tier 1 & Tier 2: Check Zero-Token Fast-Path & Workspace Semantic Q&A Memory
     const memoryHit = isUnsafeForSharedSemanticMemory(latestText)
@@ -254,11 +253,8 @@ export async function dispatchInboundToAiReply(
         )
         .trim()
 
-      // Save only generic, non-personalized, non-live-fare answers to workspace semantic memory.
-      // Never cache live flight/hotel/fare quotes or customer-specific replies across conversations.
-      if (!isUnsafeForSharedSemanticMemory(`${latestText} ${finalText}`)) {
-        void saveToSemanticMemory(db, accountId, latestText, finalText)
-      }
+      // Default-deny: automatically generated AI Concierge replies must never be
+      // written into workspace-wide shared semantic memory.
     }
 
     if (

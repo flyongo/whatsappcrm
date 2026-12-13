@@ -4,6 +4,23 @@ export const QA_MEMORY_DOC_TITLE = '__flyongo_qa_memory__'
 const MAX_ENTRIES_PER_ACCOUNT = 120
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 
+export type SemanticMemoryProvenance =
+  | 'approved_faq'
+  | 'approved_kb_doc'
+  | 'auto_reply'
+  | 'human_reply'
+  | 'unknown'
+
+export interface SemanticMemoryWriteOptions {
+  safeForSharedReuse?: boolean
+  provenance?: SemanticMemoryProvenance
+}
+
+const APPROVED_SHARED_PROVENANCES = new Set<SemanticMemoryProvenance>([
+  'approved_faq',
+  'approved_kb_doc',
+])
+
 export interface QaMemoryEntry {
   question: string
   answer: string
@@ -12,6 +29,9 @@ export interface QaMemoryEntry {
   savedTokensEstimate: number
   createdAt: number
   lastHitAt: number
+  /** Default-deny shared reuse flag: must be explicitly true with approved provenance. */
+  safeForSharedReuse?: boolean
+  provenance?: SemanticMemoryProvenance
 }
 
 export interface MemoryLookupResult {
@@ -132,6 +152,43 @@ export function isReusableTravelQuery(question: string, answer: string): boolean
     return false
   }
   return true
+}
+
+/**
+ * Defense-in-depth check for live travel quotes, fares, availability,
+ * or customer-specific / personalized content across English, Hindi, and Hinglish.
+ */
+export function containsLiveTravelOrPersonalData(text: string): boolean {
+  if (!text) return false
+  return /(?:₹|\$|€|£|\b(?:INR|USD|EUR|AED|DEL|DXN|HDO|SXR|BOM|BLR|PNR|flight|fare|ticket|hotel|check-in|nonstop|IndiGo|Air India|SpiceJet|Vistara|Akasa|booking|quotation|quote|itinerary|refund|otp|passport|passenger|kiraya|yatra|naam)\b|[\u0900-\u097f]*(?:किराया|टिकट|फ्लाइट|बुकिंग|होटल))/i.test(
+    text,
+  )
+}
+
+/**
+ * Default-deny eligibility gate for shared workspace semantic memory.
+ * Unknown, legacy, unclassified, or auto-generated entries are rejected.
+ */
+export function isEntryEligibleForSharedReuse(entry: QaMemoryEntry | null | undefined): boolean {
+  if (!entry) return false
+  if (entry.safeForSharedReuse !== true) return false
+  if (!entry.provenance || !APPROVED_SHARED_PROVENANCES.has(entry.provenance)) return false
+  if (!isReusableTravelQuery(entry.question, entry.answer)) return false
+  if (
+    containsLiveTravelOrPersonalData(entry.question) ||
+    containsLiveTravelOrPersonalData(entry.answer)
+  ) {
+    return false
+  }
+  return true
+}
+
+/**
+ * Clear in-memory hotCache (intended for isolated unit/security tests).
+ */
+export function resetSemanticMemoryHotCacheForTests(accountId?: string): void {
+  if (accountId) hotCache.delete(accountId)
+  else hotCache.clear()
 }
 
 /**
@@ -273,6 +330,7 @@ export async function lookupSemanticMemory(
   let bestScore = 0
 
   for (const entry of entries) {
+    if (!isEntryEligibleForSharedReuse(entry)) continue
     if (entry.question.trim().toLowerCase() === normalizedQ) {
       entry.hits += 1
       entry.lastHitAt = Date.now()
@@ -317,18 +375,33 @@ export async function lookupSemanticMemory(
 }
 
 /**
- * Saves a reusable Q&A pair into workspace memory (fire-and-forget).
+ * Saves an explicitly approved generic FAQ Q&A pair into workspace memory (default-deny).
+ * Entries without `safeForSharedReuse: true` and an approved FAQ/KB provenance are rejected.
  */
 export async function saveToSemanticMemory(
   db: SupabaseClient,
   accountId: string,
   question: string,
   answer: string,
-): Promise<void> {
-  if (!isReusableTravelQuery(question, answer)) return
+  options?: SemanticMemoryWriteOptions,
+): Promise<boolean> {
+  if (
+    options?.safeForSharedReuse !== true ||
+    !options.provenance ||
+    !APPROVED_SHARED_PROVENANCES.has(options.provenance)
+  ) {
+    return false
+  }
+  if (!isReusableTravelQuery(question, answer)) return false
+  if (
+    containsLiveTravelOrPersonalData(question) ||
+    containsLiveTravelOrPersonalData(answer)
+  ) {
+    return false
+  }
 
   const tokens = extractSignificantTokens(question)
-  if (tokens.length < 2) return
+  if (tokens.length < 2) return false
 
   const entries = await ensureAccountMemoryLoaded(db, accountId)
   const normalizedQ = question.trim().toLowerCase()
@@ -343,6 +416,8 @@ export async function saveToSemanticMemory(
       answer: answer.trim(),
       tokens,
       lastHitAt: now,
+      safeForSharedReuse: true,
+      provenance: options.provenance,
     }
   } else {
     entries.push({
@@ -353,28 +428,45 @@ export async function saveToSemanticMemory(
       savedTokensEstimate: 0,
       createdAt: now,
       lastHitAt: now,
+      safeForSharedReuse: true,
+      provenance: options.provenance,
     })
   }
 
   const trimmed = entries.slice(-MAX_ENTRIES_PER_ACCOUNT)
   hotCache.set(accountId, { entries: trimmed, loadedFromDbAt: now })
   await persistAccountMemory(db, accountId, trimmed)
+  return true
 }
 
 /**
- * Batch-saves multiple Q&A pairs into workspace memory with a single DB write.
+ * Batch-saves explicitly approved generic FAQ Q&A pairs into workspace memory with a single DB write.
  */
 export async function saveBatchToSemanticMemory(
   db: SupabaseClient,
   accountId: string,
   pairs: Array<{ question: string; answer: string }>,
+  options?: SemanticMemoryWriteOptions,
 ): Promise<number> {
+  if (
+    options?.safeForSharedReuse !== true ||
+    !options.provenance ||
+    !APPROVED_SHARED_PROVENANCES.has(options.provenance)
+  ) {
+    return 0
+  }
   const entries = await ensureAccountMemoryLoaded(db, accountId)
   const now = Date.now()
   let addedOrUpdated = 0
 
   for (const pair of pairs) {
     if (!isReusableTravelQuery(pair.question, pair.answer)) continue
+    if (
+      containsLiveTravelOrPersonalData(pair.question) ||
+      containsLiveTravelOrPersonalData(pair.answer)
+    ) {
+      continue
+    }
     const tokens = extractSignificantTokens(pair.question)
     if (tokens.length < 2) continue
 
@@ -388,6 +480,8 @@ export async function saveBatchToSemanticMemory(
         answer: pair.answer.trim(),
         tokens,
         lastHitAt: now,
+        safeForSharedReuse: true,
+        provenance: options.provenance,
       }
     } else {
       entries.push({
@@ -398,6 +492,8 @@ export async function saveBatchToSemanticMemory(
         savedTokensEstimate: 0,
         createdAt: now,
         lastHitAt: now,
+        safeForSharedReuse: true,
+        provenance: options.provenance,
       })
     }
     addedOrUpdated += 1

@@ -95,7 +95,10 @@ export async function distillDocumentIntoMemory(
   if (!title || title === QA_MEMORY_DOC_TITLE) return 0
   const pairs = extractFaqPairsFromDocument(title, content)
   if (pairs.length === 0) return 0
-  return saveBatchToSemanticMemory(db, accountId, pairs)
+  return saveBatchToSemanticMemory(db, accountId, pairs, {
+    safeForSharedReuse: true,
+    provenance: 'approved_kb_doc',
+  })
 }
 
 /**
@@ -192,9 +195,14 @@ export async function distillWorkspaceHistoryAndDocs(
   }
 
   const learnedFromDocs =
-    docPairs.length > 0 ? await saveBatchToSemanticMemory(db, accountId, docPairs) : 0
-  const learnedFromChats =
-    chatPairs.length > 0 ? await saveBatchToSemanticMemory(db, accountId, chatPairs) : 0
+    docPairs.length > 0
+      ? await saveBatchToSemanticMemory(db, accountId, docPairs, {
+          safeForSharedReuse: true,
+          provenance: 'approved_kb_doc',
+        })
+      : 0
+  // Customer chat pairs are NOT eligible for unverified workspace-wide shared answer reuse.
+  const learnedFromChats = 0
 
   return {
     learnedFromDocs,
