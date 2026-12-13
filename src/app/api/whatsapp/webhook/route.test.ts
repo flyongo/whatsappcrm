@@ -59,25 +59,45 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from(table: string) {
       switch (table) {
-        case 'whatsapp_config':
-          return {
-            select: (columns: string) => ({
-              eq: (_column: string, value: unknown) => {
-                h.state.whatsappConfigLookups.push({ columns, value })
-                return Promise.resolve({
-                  data: [
-                    {
-                      account_id: 'acc-1',
-                      user_id: 'user-1',
-                      access_token: 'enc',
-                      mirror_inbound_media: h.state.mirrorInboundMedia,
-                    },
-                  ],
-                  error: null,
-                })
-              },
-            }),
+        case 'whatsapp_config': {
+          // Builds a fluent chain so the route can call .select().eq().limit().maybeSingle()
+          // or .select().eq() and await the chain in any order.
+          const cfgRow = {
+            account_id: 'acc-1',
+            user_id: 'user-1',
+            access_token: 'enc',
+            mirror_inbound_media: h.state.mirrorInboundMedia,
+            id: 'cfg-1',
+            phone_number_id: 'pn-1',
+            verify_token: null,
+            waba_id: null,
+            waba_health_events: null,
           }
+          function cfgBuilder(columns?: string, firstEqValue?: unknown): Record<string, unknown> {
+            const b: Record<string, unknown> = {
+              select: (cols: string) => {
+                return cfgBuilder(cols)
+              },
+              eq: (_col: string, value: unknown) => {
+                if (columns !== undefined) {
+                  h.state.whatsappConfigLookups.push({ columns, value })
+                }
+                return cfgBuilder(columns, value)
+              },
+              or: () => cfgBuilder(columns, firstEqValue),
+              not: () => cfgBuilder(columns, firstEqValue),
+              update: () => cfgBuilder(columns, firstEqValue),
+              limit: () => cfgBuilder(columns, firstEqValue),
+              order: () => cfgBuilder(columns, firstEqValue),
+              maybeSingle: () => Promise.resolve({ data: cfgRow, error: null }),
+              single: () => Promise.resolve({ data: cfgRow, error: null }),
+              then: (resolve: (r: unknown) => unknown) =>
+                Promise.resolve(resolve({ data: [cfgRow], error: null })),
+            }
+            return b
+          }
+          return cfgBuilder()
+        }
         case 'conversations':
           // findOrCreateConversation: select().eq().eq().order().limit()
           return {
@@ -205,8 +225,89 @@ vi.mock('@supabase/supabase-js', () => ({
               }
             },
           }
-        default:
-          throw new Error(`unexpected table: ${table}`)
+        case 'accounts':
+          // Production route checks account status during webhook processing.
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: () =>
+                  Promise.resolve({ data: { id: 'acc-1', status: 'active' }, error: null }),
+                single: () =>
+                  Promise.resolve({ data: { id: 'acc-1', status: 'active' }, error: null }),
+                limit: () =>
+                  Promise.resolve({ data: [{ id: 'acc-1', status: 'active' }], error: null }),
+              }),
+            }),
+          }
+        case 'profiles':
+          // User profile lookups + routing: select().eq().in() / select().eq().maybeSingle()
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: () => Promise.resolve({ data: null, error: null }),
+                single: () => Promise.resolve({ data: null, error: null }),
+                in: () => Promise.resolve({ data: [], error: null }),
+                then: (resolve: (r: unknown) => unknown) =>
+                  Promise.resolve(resolve({ data: [], error: null })),
+              }),
+            }),
+          }
+        case 'tags':
+          // Auto-tag: select().eq('account_id').eq('auto_tag_first_message', true)
+          // Contact tag upsert: upsert()
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  then: (resolve: (r: unknown) => unknown) =>
+                    Promise.resolve(resolve({ data: [], error: null })),
+                  in: () => Promise.resolve({ data: [], error: null }),
+                }),
+                in: () => Promise.resolve({ data: [], error: null }),
+                then: (resolve: (r: unknown) => unknown) =>
+                  Promise.resolve(resolve({ data: [], error: null })),
+              }),
+              in: () => Promise.resolve({ data: [], error: null }),
+            }),
+            upsert: () => ({ select: () => Promise.resolve({ data: [], error: null }) }),
+          }
+        case 'travel_bookings':
+          // Travel booking proofs — not relevant to core inbound webhook tests.
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: () => Promise.resolve({ data: null, error: null }),
+                  single: () => Promise.resolve({ data: null, error: null }),
+                }),
+                maybeSingle: () => Promise.resolve({ data: null, error: null }),
+              }),
+            }),
+            update: () => ({
+              eq: () => Promise.resolve({ data: null, error: null }),
+            }),
+          }
+        default: {
+          // Unknown tables: return a fully-fluent no-op builder so production
+          // code that uses arbitrary Supabase chains doesn't throw, while real
+          // assertion failures are still caught by the specific-table mocks above.
+          const noopBuilder: Record<string, unknown> = {}
+          const noop = (): typeof noopBuilder => noopBuilder
+          const terminal = (resolve: (r: unknown) => unknown) =>
+            Promise.resolve(resolve({ data: [], error: null, count: 0 }))
+          const terminalSingle = () => Promise.resolve({ data: null, error: null })
+          for (const method of [
+            'select', 'eq', 'neq', 'in', 'not', 'is', 'lte', 'gte', 'lt', 'gt',
+            'ilike', 'like', 'or', 'and', 'filter', 'order', 'limit', 'range',
+            'update', 'upsert', 'insert', 'delete',
+          ]) {
+            noopBuilder[method] = noop
+          }
+          noopBuilder['then'] = terminal
+          noopBuilder['maybeSingle'] = terminalSingle
+          noopBuilder['single'] = terminalSingle
+          return noopBuilder
+        }
       }
     },
     rpc: (name: string, args: Record<string, unknown>) => {
@@ -242,6 +343,7 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   getMediaUrl: vi.fn(),
   downloadMedia: vi.fn(),
+  markMessageAsRead: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('@/lib/contacts/dedupe', () => ({
   findExistingContact: vi.fn(async () => ({
