@@ -60,6 +60,22 @@ export function createFakeDb(tables: FakeTables, failingTables: ReadonlySet<stri
         filters.push((r) => (readColumn(r, column) ?? null) === value);
         return builder;
       },
+      not: (column: string, operator: string, value: unknown) => {
+        // Negate: exclude rows where the column matches the given operator+value.
+        if (operator === "is") {
+          filters.push((r) => (readColumn(r, column) ?? null) !== value);
+        } else if (operator === "eq") {
+          filters.push((r) => readColumn(r, column) !== value);
+        }
+        return builder;
+      },
+      lte: (column: string, value: unknown) => {
+        filters.push((r) => {
+          const v = readColumn(r, column);
+          return v !== null && v !== undefined && String(v) <= String(value);
+        });
+        return builder;
+      },
       in: (column: string, values: unknown[]) => {
         filters.push((r) => values.includes(readColumn(r, column)));
         return builder;
