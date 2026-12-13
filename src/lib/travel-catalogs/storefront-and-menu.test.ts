@@ -14,6 +14,7 @@ import {
   buildHotelSearchPrompt,
   buildQuotationConfirmationPrompt,
   buildTravelWelcomeMenu,
+  handleTravelMenuInbound,
   routeTravelMenuReply,
 } from '@/lib/whatsapp/travel-menu'
 
@@ -162,5 +163,66 @@ describe('WhatsApp Travel Interactive Menu & Routing', () => {
     expect(routeTravelMenuReply('TRAVEL_MENU_HOTELS')).toBe('show_hotel_search')
     expect(routeTravelMenuReply('TRAVEL_MENU_EXPERT')).toBe('connect_expert')
     expect(routeTravelMenuReply('CONFIRM_BOOKING_Q-101')).toBe('unknown')
+  })
+
+  it('executes inbound routing -> outbound interactive flows for Flights, Packages, Hotels, Expert & Quotation without auto-confirming', async () => {
+    const sentLists: unknown[] = []
+    const sentButtons: unknown[] = []
+    const sentTexts: unknown[] = []
+
+    const sendListFn = (async (args: unknown) => {
+      sentLists.push(args)
+      return { messageId: 'wamid.list' }
+    }) as never
+    const sendButtonsFn = (async (args: unknown) => {
+      sentButtons.push(args)
+      return { messageId: 'wamid.btn' }
+    }) as never
+    const sendTextFn = (async (args: unknown) => {
+      sentTexts.push(args)
+      return { messageId: 'wamid.txt' }
+    }) as never
+
+    const base = {
+      phoneNumberId: FLYONGO_PHONE_NUMBER_IDS.primary,
+      accessToken: 'EAA_TEST',
+      to: '919876543210',
+      customerName: 'Aarav',
+      sendListFn,
+      sendButtonsFn,
+      sendTextFn,
+    }
+
+    const r1 = await handleTravelMenuInbound({ ...base, inboundText: 'travel menu' })
+    expect(r1).toMatchObject({ handled: true, action: 'welcome_menu', bookingConfirmed: false })
+
+    const r2 = await handleTravelMenuInbound({ ...base, interactiveReplyId: 'TRAVEL_MENU_FLIGHTS' })
+    expect(r2).toMatchObject({ handled: true, action: 'show_flight_search', bookingConfirmed: false })
+
+    const r3 = await handleTravelMenuInbound({ ...base, interactiveReplyId: 'TRAVEL_MENU_PACKAGES' })
+    expect(r3).toMatchObject({ handled: true, action: 'show_packages_menu', bookingConfirmed: false })
+
+    const r4 = await handleTravelMenuInbound({ ...base, interactiveReplyId: 'TRAVEL_MENU_HOTELS' })
+    expect(r4).toMatchObject({ handled: true, action: 'show_hotel_search', bookingConfirmed: false })
+
+    const r5 = await handleTravelMenuInbound({ ...base, interactiveReplyId: 'TRAVEL_MENU_EXPERT' })
+    expect(r5).toMatchObject({
+      handled: true,
+      action: 'connect_expert',
+      bookingConfirmed: false,
+      handoffToExpert: true,
+    })
+
+    const r6 = await handleTravelMenuInbound({ ...base, interactiveReplyId: 'CONFIRM_BOOKING_Q-101' })
+    expect(r6).toMatchObject({
+      handled: true,
+      action: 'quotation_confirmation_requested',
+      bookingConfirmed: false,
+      handoffToExpert: true,
+    })
+
+    expect(sentLists).toHaveLength(2)
+    expect(sentButtons).toHaveLength(2)
+    expect(sentTexts).toHaveLength(2)
   })
 })

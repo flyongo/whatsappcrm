@@ -18,6 +18,12 @@
  *    and customer confirmation are required before payment or booking.
  */
 
+import {
+  sendInteractiveButtons,
+  sendInteractiveList,
+  sendTextMessage,
+} from './meta-api'
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -416,4 +422,162 @@ export function routeTravelMenuReply(replyId: string): TravelMenuAction {
     return 'unknown' // handled by quotation flow
   }
   return 'unknown'
+}
+
+export interface TravelMenuInboundResult {
+  handled: boolean
+  action: TravelMenuAction | 'quotation_confirmation_requested' | 'quotation_changes_requested' | 'welcome_menu'
+  bookingConfirmed: false
+  handoffToExpert: boolean
+}
+
+export async function handleTravelMenuInbound(params: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  interactiveReplyId?: string | null
+  inboundText?: string | null
+  customerName?: string | null
+  sendListFn?: typeof sendInteractiveList
+  sendButtonsFn?: typeof sendInteractiveButtons
+  sendTextFn?: typeof sendTextMessage
+}): Promise<TravelMenuInboundResult> {
+  const {
+    phoneNumberId,
+    accessToken,
+    to,
+    interactiveReplyId,
+    inboundText,
+    customerName,
+    sendListFn = sendInteractiveList,
+    sendButtonsFn = sendInteractiveButtons,
+    sendTextFn = sendTextMessage,
+  } = params
+
+  const replyId = interactiveReplyId?.trim() ?? ''
+  const textLower = (inboundText ?? '').trim().toLowerCase()
+  const isWelcomeTrigger = textLower === 'travel menu' || textLower === 'flyongo menu'
+
+  if (!replyId && !isWelcomeTrigger) {
+    return { handled: false, action: 'unknown', bookingConfirmed: false, handoffToExpert: false }
+  }
+
+  if (replyId.startsWith('CONFIRM_BOOKING_')) {
+    const quotationRef = replyId.replace('CONFIRM_BOOKING_', '')
+    await sendTextFn({
+      phoneNumberId,
+      accessToken,
+      to,
+      text:
+        `Thank you! We received your confirmation request for quotation *${quotationRef}*.\n\n` +
+        'Our travel specialist will verify live seat/room availability and share your final payment link shortly. ' +
+        '(Note: this inquiry does not auto-confirm a reservation until payment & PNR issuance.)',
+    })
+    return {
+      handled: true,
+      action: 'quotation_confirmation_requested',
+      bookingConfirmed: false,
+      handoffToExpert: true,
+    }
+  }
+
+  if (replyId.startsWith('REQUEST_CHANGES_')) {
+    const quotationRef = replyId.replace('REQUEST_CHANGES_', '')
+    await sendTextFn({
+      phoneNumberId,
+      accessToken,
+      to,
+      text:
+        `Got it — please share the changes you would like for quotation *${quotationRef}* ` +
+        '(dates, cabin, hotel category, or passenger count) and our team will send a fresh quote.',
+    })
+    return {
+      handled: true,
+      action: 'quotation_changes_requested',
+      bookingConfirmed: false,
+      handoffToExpert: false,
+    }
+  }
+
+  const action: TravelMenuAction | 'welcome_menu' = isWelcomeTrigger
+    ? 'welcome_menu'
+    : routeTravelMenuReply(replyId)
+
+  if (action === 'unknown') {
+    return { handled: false, action: 'unknown', bookingConfirmed: false, handoffToExpert: false }
+  }
+
+  if (action === 'welcome_menu' || action === 'back_to_menu') {
+    const menu = buildTravelWelcomeMenu({ customerName: customerName ?? undefined })
+    await sendListFn({
+      phoneNumberId,
+      accessToken,
+      to,
+      headerText: menu.interactive.header?.text,
+      bodyText: menu.interactive.body.text,
+      footerText: menu.interactive.footer?.text,
+      buttonLabel: menu.interactive.action.button,
+      sections: menu.interactive.action.sections,
+    })
+    return { handled: true, action, bookingConfirmed: false, handoffToExpert: false }
+  }
+
+  if (action === 'show_flight_search') {
+    const prompt = buildFlightSearchPrompt()
+    await sendButtonsFn({
+      phoneNumberId,
+      accessToken,
+      to,
+      headerText: prompt.interactive.header?.text,
+      bodyText: prompt.interactive.body.text,
+      footerText: prompt.interactive.footer?.text,
+      buttons: prompt.interactive.action.buttons.map((b) => b.reply),
+    })
+    return { handled: true, action, bookingConfirmed: false, handoffToExpert: false }
+  }
+
+  if (action === 'show_hotel_search') {
+    const prompt = buildHotelSearchPrompt()
+    await sendButtonsFn({
+      phoneNumberId,
+      accessToken,
+      to,
+      headerText: prompt.interactive.header?.text,
+      bodyText: prompt.interactive.body.text,
+      footerText: prompt.interactive.footer?.text,
+      buttons: prompt.interactive.action.buttons.map((b) => b.reply),
+    })
+    return { handled: true, action, bookingConfirmed: false, handoffToExpert: false }
+  }
+
+  if (
+    action === 'show_packages_menu' ||
+    action === 'show_destinations' ||
+    action === 'show_weekend_getaways' ||
+    action === 'show_group_travel'
+  ) {
+    const pkgMenu = buildHolidayPackagesMenu()
+    await sendListFn({
+      phoneNumberId,
+      accessToken,
+      to,
+      headerText: pkgMenu.interactive.header?.text,
+      bodyText: pkgMenu.interactive.body.text,
+      footerText: pkgMenu.interactive.footer?.text,
+      buttonLabel: pkgMenu.interactive.action.button,
+      sections: pkgMenu.interactive.action.sections,
+    })
+    return { handled: true, action, bookingConfirmed: false, handoffToExpert: false }
+  }
+
+  // connect_expert
+  await sendTextFn({
+    phoneNumberId,
+    accessToken,
+    to,
+    text:
+      'Connecting you to a FLYONGO Travel Expert now. Please share your preferred dates, ' +
+      'route or destination, and number of travelers so our specialist can prepare a fresh quotation.',
+  })
+  return { handled: true, action, bookingConfirmed: false, handoffToExpert: true }
 }

@@ -40,6 +40,8 @@ import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { attachPaymentScreenshotProof } from '@/lib/travel/bookings'
 import { detectOptPreferenceKeyword } from '@/lib/whatsapp/opt-out'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
+import { isServerModuleEnabled } from '@/lib/travel-catalogs/feature-flags'
+import { handleTravelMenuInbound } from '@/lib/whatsapp/travel-menu'
 import {
   applyBroadcastRecipientStatus,
   flagBroadcastReply,
@@ -1746,11 +1748,34 @@ async function processMessage(
     }
   }
 
+  let travelMenuHandled = false
+  if (
+    isServerModuleEnabled() &&
+    !contentConsumed &&
+    !commerceHandled &&
+    !intentHandled &&
+    !proofHandled &&
+    !optAction &&
+    phoneNumberId &&
+    (interactiveReplyId || inboundText.trim())
+  ) {
+    const menuRes = await handleTravelMenuInbound({
+      phoneNumberId,
+      accessToken,
+      to: identity.phone || contactRecord.phone || '',
+      interactiveReplyId,
+      inboundText,
+      customerName: contactRecord.name ?? null,
+    }).catch(() => ({ handled: false, action: 'unknown' as const, bookingConfirmed: false as const, handoffToExpert: false }))
+    travelMenuHandled = menuRes.handled
+  }
+
   let aiReplied = false
   if (
     !contentConsumed &&
     !commerceHandled &&
     !intentHandled &&
+    !travelMenuHandled &&
     !interactiveReplyId &&
     !proofHandled &&
     !optAction &&
