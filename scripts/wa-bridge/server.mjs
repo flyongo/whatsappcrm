@@ -89,6 +89,7 @@ async function startSocket({ isReconnect = false } = {}) {
   latestQrDataUrl = null;
 
   await pendingCredsSave.catch(() => {});
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- Baileys auth helper, not a React hook
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion();
 
