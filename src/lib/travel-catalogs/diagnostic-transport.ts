@@ -5,6 +5,8 @@ const catalogs = new Map([
   ['1436591104894273', 'flights'], ['1159414086477789', 'destinations'], ['1138599052372304', 'hotels'],
 ])
 export function diagnosticMode() { return process.env.META_READ_ONLY_DIAGNOSTIC_MODE === 'true' }
+export function isolatedCatalogPublicationMode() { return process.env.META_ISOLATED_CATALOG_PUBLICATION_MODE === 'true' }
+export function externalMutationsBlockedMode() { return diagnosticMode() || isolatedCatalogPublicationMode() }
 type Row = Record<string, unknown>
 function row(value: unknown): Row { return value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {} }
 function rows(body: Row) { if (!Array.isArray(body.data)) throw Error(); return body.data.map(row) }
@@ -22,19 +24,49 @@ reads.set(base + diagnosticPhone + '/whatsapp_commerce_settings', body => ({ dat
 reads.set(base + diagnosticPhone + '?fields=id', body => { if (body.id !== diagnosticPhone) throw Error(); return { id: diagnosticPhone } })
 reads.set(base + diagnosticWaba + '/phone_numbers?fields=id', body => ({ data: rows(body).filter(r => r.id === diagnosticPhone).map(() => ({ id: diagnosticPhone })) }))
 
+const catalogWrites = new Set<string>()
+for (const [id, vertical] of catalogs) {
+  catalogWrites.add(base + id + '/' + vertical)
+}
+
 /** Accept only literal operations; never forward request objects, caller fetch options, provider payloads or redirects. */
 export function diagnosticFetch(fetchFn: typeof fetch = fetch): typeof fetch {
   return async (input, init) => {
-    if (!diagnosticMode()) return fetchFn(input, init)
-    const filter = typeof input === 'string' && reads.get(input)
-    if (!filter || (init?.method ?? 'GET') !== 'GET' || init?.body != null) throw Error('Diagnostic request denied')
+    const isDiag = diagnosticMode()
+    const isPub = isolatedCatalogPublicationMode()
+    if (!isDiag && !isPub) return fetchFn(input, init)
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const url = typeof input === 'string' ? input : ''
+    const isBatchStatusRead =
+      isPub &&
+      !isDiag &&
+      method === 'GET' &&
+      Array.from(catalogs.keys()).some((id) => url.startsWith(base + id + '/check_batch_request_status?handle=') && !url.includes('access_token='))
+    const isApprovedCatalogWrite = isPub && !isDiag && method === 'POST' && catalogWrites.has(url)
+    const filter = reads.get(url)
+    if (!isApprovedCatalogWrite && !isBatchStatusRead && (!filter || method !== 'GET' || init?.body != null)) {
+      throw Error('Diagnostic request denied')
+    }
     try {
       const headers = new Headers(init?.headers)
       const auth = headers.get('authorization')
-      if (!auth || !/^Bearer [^\s,]+$/.test(auth) || Array.from(headers.keys()).some(h => h !== 'authorization')) throw Error()
-      const res = await fetchFn(input, { method: 'GET', headers: { Authorization: auth }, redirect: 'error', credentials: 'omit', cache: 'no-store' })
+      const allowedHeaders = isApprovedCatalogWrite ? new Set(['authorization', 'content-type']) : new Set(['authorization'])
+      if (!auth || !/^Bearer [^\s,]+$/.test(auth) || Array.from(headers.keys()).some((h) => !allowedHeaders.has(h))) throw Error()
+      const forwardHeaders: Record<string, string> = { Authorization: auth }
+      if (isApprovedCatalogWrite && headers.get('content-type')) {
+        forwardHeaders['Content-Type'] = headers.get('content-type')!
+      }
+      const res = await fetchFn(url, {
+        method,
+        headers: forwardHeaders,
+        ...(isApprovedCatalogWrite && init?.body != null ? { body: init.body } : {}),
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+      })
       if (!res.ok || res.redirected) return Response.json({ error: { message: 'Diagnostic read failed' } }, { status: res.status === 401 || res.status === 403 ? res.status : 502 })
-      return Response.json(filter(row(await res.json())))
-    } catch { throw Error('Diagnostic read failed') }
+      const json = row(await res.json())
+      return Response.json(filter ? filter(json) : json)
+    } catch { throw Error('Diagnostic request denied') }
   }
 }

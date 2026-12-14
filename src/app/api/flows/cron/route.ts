@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { diagnosticMode } from '@/lib/travel-catalogs/diagnostic-transport'
+import { externalMutationsBlockedMode } from '@/lib/travel-catalogs/diagnostic-transport'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { checkRunTimeout, markRunTimedOut } from '@/lib/flows/timeout'
 import { resumeScheduledFlowRuns } from '@/lib/flows/engine'
@@ -38,7 +38,7 @@ interface TimedOutRunRow {
  * tenants.
  */
 export async function GET(request: Request) {
-  if (diagnosticMode()) {
+  if (externalMutationsBlockedMode()) {
     return NextResponse.json(
       { error: 'Background jobs are disabled in META_READ_ONLY_DIAGNOSTIC_MODE.' },
       { status: 403 }

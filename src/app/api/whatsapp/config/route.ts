@@ -29,9 +29,9 @@ import {
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { resolveVerifyTokenForSave } from '@/lib/whatsapp/verify-token'
 import {
-  diagnosticMode,
   diagnosticPhone,
   diagnosticWaba,
+  externalMutationsBlockedMode,
 } from '@/lib/travel-catalogs/diagnostic-transport'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
@@ -331,7 +331,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (diagnosticMode()) {
+    if (externalMutationsBlockedMode()) {
       if (phone_number_id !== diagnosticPhone || waba_id !== diagnosticWaba) {
         return NextResponse.json(
           { error: 'Only approved diagnostic WABA and phone number IDs are permitted in META_READ_ONLY_DIAGNOSTIC_MODE.' },
@@ -474,7 +474,7 @@ export async function POST(request: Request) {
     // is not a failure, just an incomplete-but-valid save.
     let registrationSkipped = false
 
-    const readOnlyDiagnosticMode = process.env.META_READ_ONLY_DIAGNOSTIC_MODE === 'true'
+    const readOnlyDiagnosticMode = externalMutationsBlockedMode()
     const needsRegistration =
       !readOnlyDiagnosticMode && (!sameNumber || (typeof pin === 'string' && pin.length > 0))
     if (needsRegistration) {

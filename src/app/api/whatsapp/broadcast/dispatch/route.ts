@@ -1,5 +1,5 @@
 import { after, NextResponse } from 'next/server'
-import { diagnosticMode } from '@/lib/travel-catalogs/diagnostic-transport'
+import { externalMutationsBlockedMode } from '@/lib/travel-catalogs/diagnostic-transport'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { deliverBroadcast, BroadcastError } from '@/lib/whatsapp/broadcast-core'
 import {
@@ -16,7 +16,7 @@ export const maxDuration = 300
  * closing the browser tab does not stall the campaign.
  */
 export async function POST(request: Request) {
-  if (diagnosticMode()) {
+  if (externalMutationsBlockedMode()) {
     return NextResponse.json(
       { error: 'Broadcast dispatch is disabled in META_READ_ONLY_DIAGNOSTIC_MODE.' },
       { status: 403 }

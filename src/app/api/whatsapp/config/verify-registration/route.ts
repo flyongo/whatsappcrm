@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { diagnosticMode } from '@/lib/travel-catalogs/diagnostic-transport'
+import { externalMutationsBlockedMode } from '@/lib/travel-catalogs/diagnostic-transport'
 import { createClient } from '@/lib/supabase/server'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { runAuthoritativeMetaVerification } from '@/lib/whatsapp/verify-registration'
@@ -17,7 +17,7 @@ const t = getT('Api')
  * Supports PIN-deprecated Cloud API numbers and reconciles stale registered_at=NULL.
  */
 export async function GET() {
-  if (diagnosticMode()) {
+  if (externalMutationsBlockedMode()) {
     return NextResponse.json(
       { error: 'Registration verification is disabled in META_READ_ONLY_DIAGNOSTIC_MODE.' },
       { status: 403 }

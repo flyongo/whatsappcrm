@@ -200,4 +200,52 @@ describe('META_READ_ONLY_DIAGNOSTIC_MODE transport & lifecycle guards', () => {
       expect(res.status).toBe(403)
     }
   })
+
+  it('allows only approved catalog batch writes while keeping sends, registration, and cron blocked in isolated publication mode', async () => {
+    delete process.env.META_READ_ONLY_DIAGNOSTIC_MODE
+    process.env.META_ISOLATED_CATALOG_PUBLICATION_MODE = 'true'
+    try {
+      const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === 'https://graph.facebook.com/v27.0/1436591104894273/flights' && init?.method === 'POST') {
+          return Response.json({ handles: ['batch-handle-1'] })
+        }
+        return Response.json({}, { status: 404 })
+      })
+      vi.stubGlobal('fetch', mockFetch)
+
+      const batchRes = await pushTravelCatalogBatch({
+        catalogId: '1436591104894273',
+        vertical: 'flights',
+        accessToken: 'synthetic-token',
+        items: [{ flight_id: 'FL-1', orig_airport: 'DEL', dest_airport: 'BOM' }],
+        dryRun: false,
+        fetchFn: mockFetch as typeof fetch,
+      })
+      expect(batchRes.dryRun).toBe(false)
+      expect(batchRes.succeeded).toBe(1)
+      expect(batchRes.batchHandle).toBe('batch-handle-1')
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+
+      await expect(
+        sendTextMessage({ phoneNumberId: diagnosticPhone, accessToken: 'tok', to: '919999999999', text: 'hi' }),
+      ).rejects.toThrow('Diagnostic request denied')
+
+      await expect(
+        registerPhoneNumber({ phoneNumberId: diagnosticPhone, accessToken: 'tok', pin: '123456' }),
+      ).rejects.toThrow('Diagnostic request denied')
+
+      await expect(
+        subscribeWabaToApp({ wabaId: diagnosticWaba, accessToken: 'tok' }),
+      ).rejects.toThrow('Diagnostic request denied')
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+
+      const { POST: sendPost } = await import('@/app/api/whatsapp/send/route')
+      const { GET: travelCron } = await import('@/app/api/travel/cron/route')
+      expect((await sendPost(new Request('http://localhost/api/whatsapp/send', { method: 'POST' }))).status).toBe(403)
+      expect((await travelCron(new Request('http://localhost/api/travel/cron'))).status).toBe(403)
+    } finally {
+      delete process.env.META_ISOLATED_CATALOG_PUBLICATION_MODE
+    }
+  })
 })

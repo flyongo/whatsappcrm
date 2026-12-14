@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { diagnosticMode } from '@/lib/travel-catalogs/diagnostic-transport'
+import { externalMutationsBlockedMode } from '@/lib/travel-catalogs/diagnostic-transport'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import {
@@ -28,7 +28,7 @@ const t = getT('Api')
 // conversation, delegate, then map `SendMessageError` back onto the
 // dashboard's internal `{ error }` shape.
 export async function POST(request: Request) {
-  if (diagnosticMode()) {
+  if (externalMutationsBlockedMode()) {
     return NextResponse.json(
       { error: 'Outbound WhatsApp sends are disabled in META_READ_ONLY_DIAGNOSTIC_MODE.' },
       { status: 403 }
