@@ -48,7 +48,8 @@
     "commerce": "커머스",
     "forms": "양식 및 목록",
     "tasks": "작업",
-    "channels": "Meta 채널"
+    "channels": "Meta 채널",
+    "travelCatalogs": "여행 카탈로그"
   },
   "Header": {
     "dashboard": "대시보드",

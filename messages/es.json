@@ -48,7 +48,8 @@
     "commerce": "Comercio",
     "forms": "Formularios y Listas",
     "tasks": "Tareas",
-    "channels": "Canales Meta"
+    "channels": "Canales Meta",
+    "travelCatalogs": "Catálogos de Viaje"
   },
   "Header": {
     "dashboard": "Panel",

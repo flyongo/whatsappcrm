@@ -91,39 +91,41 @@ CREATE INDEX IF NOT EXISTS idx_meta_waba_catalog_links_account
 CREATE INDEX IF NOT EXISTS idx_meta_whatsapp_storefront_account
   ON public.meta_whatsapp_storefront(account_id);
 
--- 4. RLS
+-- 4. RLS & Grants
 ALTER TABLE public.meta_waba_catalog_links    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.meta_whatsapp_storefront   ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.meta_waba_catalog_links TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.meta_whatsapp_storefront TO authenticated, service_role;
 
--- meta_waba_catalog_links policies
+-- meta_waba_catalog_links policies (canonical is_account_member helper: viewer reads, admin+ mutates)
 CREATE POLICY "meta_waba_catalog_links_select_policy"
   ON public.meta_waba_catalog_links FOR SELECT
-  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
+  USING (public.is_account_member(account_id, 'viewer'));
 CREATE POLICY "meta_waba_catalog_links_insert_policy"
   ON public.meta_waba_catalog_links FOR INSERT
-  WITH CHECK (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
+  WITH CHECK (public.is_account_member(account_id, 'admin'));
 CREATE POLICY "meta_waba_catalog_links_update_policy"
   ON public.meta_waba_catalog_links FOR UPDATE
-  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()))
-  WITH CHECK (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
+  USING (public.is_account_member(account_id, 'admin'))
+  WITH CHECK (public.is_account_member(account_id, 'admin'));
 CREATE POLICY "meta_waba_catalog_links_delete_policy"
   ON public.meta_waba_catalog_links FOR DELETE
-  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
+  USING (public.is_account_member(account_id, 'admin'));
 
--- meta_whatsapp_storefront policies
+-- meta_whatsapp_storefront policies (canonical is_account_member helper: viewer reads, admin+ mutates)
 CREATE POLICY "meta_whatsapp_storefront_select_policy"
   ON public.meta_whatsapp_storefront FOR SELECT
-  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
+  USING (public.is_account_member(account_id, 'viewer'));
 CREATE POLICY "meta_whatsapp_storefront_insert_policy"
   ON public.meta_whatsapp_storefront FOR INSERT
-  WITH CHECK (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
+  WITH CHECK (public.is_account_member(account_id, 'admin'));
 CREATE POLICY "meta_whatsapp_storefront_update_policy"
   ON public.meta_whatsapp_storefront FOR UPDATE
-  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()))
-  WITH CHECK (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
+  USING (public.is_account_member(account_id, 'admin'))
+  WITH CHECK (public.is_account_member(account_id, 'admin'));
 CREATE POLICY "meta_whatsapp_storefront_delete_policy"
   ON public.meta_whatsapp_storefront FOR DELETE
-  USING (account_id IN (SELECT account_id FROM public.profiles WHERE user_id = auth.uid()));
+  USING (public.is_account_member(account_id, 'admin'));
 
 
 -- 5. Keep redeem_invitation guard in sync with new storefront tables

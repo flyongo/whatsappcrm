@@ -48,7 +48,8 @@
     "commerce": "Commerce",
     "forms": "Forms & Lists",
     "tasks": "Tasks",
-    "channels": "Meta Channels"
+    "channels": "Meta Channels",
+    "travelCatalogs": "Travel Catalogs"
   },
   "Header": {
     "dashboard": "Dashboard",
