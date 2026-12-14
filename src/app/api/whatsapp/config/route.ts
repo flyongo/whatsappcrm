@@ -28,6 +28,11 @@ import {
 } from '@/lib/whatsapp/waba-pairing'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { resolveVerifyTokenForSave } from '@/lib/whatsapp/verify-token'
+import {
+  diagnosticMode,
+  diagnosticPhone,
+  diagnosticWaba,
+} from '@/lib/travel-catalogs/diagnostic-transport'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
 
@@ -322,6 +327,21 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: t('whatsappConfig.pinDigits') },
           { status: 400 }
+        )
+      }
+    }
+
+    if (diagnosticMode()) {
+      if (phone_number_id !== diagnosticPhone || waba_id !== diagnosticWaba) {
+        return NextResponse.json(
+          { error: 'Only approved diagnostic WABA and phone number IDs are permitted in META_READ_ONLY_DIAGNOSTIC_MODE.' },
+          { status: 403 }
+        )
+      }
+      if (typeof pin === 'string' && pin.trim().length > 0) {
+        return NextResponse.json(
+          { error: 'Phone registration PIN is disabled in META_READ_ONLY_DIAGNOSTIC_MODE.' },
+          { status: 403 }
         )
       }
     }

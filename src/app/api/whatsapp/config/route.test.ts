@@ -266,3 +266,44 @@ describe('GET /api/whatsapp/config', () => {
     expect(JSON.stringify(body)).not.toContain('enc-token')
   })
 })
+
+describe('META_READ_ONLY_DIAGNOSTIC_MODE config lifecycle', () => {
+  it('blocks non-approved assets and PIN, skips registration/subscription on save, and cleans up locally', async () => {
+    const prevMode = process.env.META_READ_ONLY_DIAGNOSTIC_MODE
+    process.env.META_READ_ONLY_DIAGNOSTIC_MODE = 'true'
+    try {
+      const wrongAsset = await saveConfig({ phone_number_id: '999999', waba_id: '1837201667431153', pin: '' })
+      expect(wrongAsset.status).toBe(403)
+      expect(metaCallCount()).toBe(0)
+
+      const withPin = await saveConfig({ phone_number_id: '1571598012695024', waba_id: '1837201667431153', pin: '123456' })
+      expect(withPin.status).toBe(403)
+      expect(metaCallCount()).toBe(0)
+
+      meta.verifyPhoneNumber.mockResolvedValueOnce({ id: '1571598012695024', display_phone_number: '+91 96503 88585' })
+      meta.listWabaPhoneNumbers.mockResolvedValueOnce([{ id: '1571598012695024' }])
+
+      const okSave = await saveConfig({
+        phone_number_id: '1571598012695024',
+        waba_id: '1837201667431153',
+        pin: '',
+      })
+      expect(okSave.status).toBe(200)
+      expect(meta.verifyPhoneNumber).toHaveBeenCalledTimes(1)
+      expect(meta.listWabaPhoneNumbers).toHaveBeenCalledTimes(1)
+      expect(meta.registerPhoneNumber).not.toHaveBeenCalled()
+      expect(meta.subscribeWabaToApp).not.toHaveBeenCalled()
+      expect(configInserts).toHaveLength(1)
+
+      const callsBeforeDelete = metaCallCount()
+      storedConfig = { ...STORED_CONFIG, phone_number_id: '1571598012695024', waba_id: '1837201667431153' }
+      const delRes = await DELETE()
+      expect(delRes.status).toBe(200)
+      expect(configDeletes).toBe(1)
+      expect(metaCallCount()).toBe(callsBeforeDelete)
+    } finally {
+      if (prevMode === undefined) delete process.env.META_READ_ONLY_DIAGNOSTIC_MODE
+      else process.env.META_READ_ONLY_DIAGNOSTIC_MODE = prevMode
+    }
+  })
+})

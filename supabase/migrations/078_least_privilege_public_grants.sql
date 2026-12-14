@@ -1,22 +1,23 @@
 -- ============================================================
--- Migration 078: Least-Privilege Table & Sequence Grants
--- Ensures all public-schema tables and sequences created in
--- earlier migrations have explicit authenticated and service_role
--- privileges on fresh local/CI PostgreSQL bootstraps without
--- granting any privileges to anon.
+-- Migration 078: Explicit Narrowly Scoped Grants (Local/CI Parity)
+-- Grants only the explicit table privileges required by the CRM,
+-- authentication, WhatsApp config, and webhook paths for
+-- authenticated and service_role without blanket public-schema
+-- CRUD loops or any anon privileges.
+-- Migrations 073-075 and 077 grant access to their own tables.
 -- ============================================================
 
-DO $$
-DECLARE
-  r RECORD;
-BEGIN
-  FOR r IN
-    SELECT tablename
-    FROM pg_tables
-    WHERE schemaname = 'public'
-  LOOP
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO authenticated, service_role;', r.tablename);
-  END LOOP;
-END $$;
+GRANT SELECT, UPDATE ON TABLE public.profiles, public.accounts TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.whatsapp_config TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.account_invitations TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.contacts, public.conversations, public.messages TO authenticated;
 
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public.profiles,
+  public.accounts,
+  public.whatsapp_config,
+  public.account_invitations,
+  public.contacts,
+  public.conversations,
+  public.messages
+TO service_role;

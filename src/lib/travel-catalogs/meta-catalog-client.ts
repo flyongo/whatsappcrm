@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { diagnosticFetch, diagnosticMode } from './diagnostic-transport'
 import {
   LEGACY_CONFLICT_CATALOG_ID,
   type CatalogConnectivityStatus,
@@ -45,6 +46,7 @@ export async function verifyTravelCatalogAccess(params: {
   fetchFn?: typeof fetch
 }): Promise<MetaCatalogVerificationResult> {
   const { catalogId, vertical, accessToken, fetchFn = fetch } = params
+  const safeFetch = diagnosticFetch(fetchFn)
   const checkedAt = new Date().toISOString()
 
   try {
@@ -64,7 +66,7 @@ export async function verifyTravelCatalogAccess(params: {
   }
 
   try {
-    const metaRes = await fetchFn(
+    const metaRes = await safeFetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(catalogId)}?fields=id,name,vertical,product_count,feed_count`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     )
@@ -99,7 +101,7 @@ export async function verifyTravelCatalogAccess(params: {
     }
 
     // Verify vertical endpoint read access: /{catalog_id}/{vertical}?limit=1
-    const vertRes = await fetchFn(
+    const vertRes = await safeFetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(catalogId)}/${vertical}?limit=1`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     )
@@ -170,6 +172,10 @@ export async function pushTravelCatalogBatch(params: {
   payloadHash: string
 }> {
   const { catalogId, vertical, accessToken, items, dryRun = true, fetchFn = fetch } = params
+  const safeFetch = diagnosticFetch(fetchFn)
+  if (!dryRun && diagnosticMode()) {
+    throw new Error('Live catalog batch writes are blocked in META_READ_ONLY_DIAGNOSTIC_MODE')
+  }
   assertNotLegacyConflictCatalog(catalogId)
   const payloadHash = computePayloadHash(items)
 
@@ -194,7 +200,7 @@ export async function pushTravelCatalogBatch(params: {
     let done = false
     while (attempt < 3 && !done) {
       attempt += 1
-      const res = await fetchFn(
+      const res = await safeFetch(
         `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(catalogId)}/${vertical}`,
         {
           method: 'POST',
@@ -240,10 +246,11 @@ export async function checkTravelCatalogBatchStatus(params: {
   raw?: unknown
 }> {
   const { catalogId, batchHandle, accessToken, fetchFn = fetch } = params
+  const safeFetch = diagnosticFetch(fetchFn)
   assertNotLegacyConflictCatalog(catalogId)
 
   const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(catalogId)}/check_batch_request_status?handle=${encodeURIComponent(batchHandle)}`
-  const res = await fetchFn(url, {
+  const res = await safeFetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
 

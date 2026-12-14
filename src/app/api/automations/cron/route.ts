@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
+import { diagnosticMode } from '@/lib/travel-catalogs/diagnostic-transport'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import {
   claimPendingExecution,
@@ -23,6 +24,12 @@ import { engineSendText } from '@/lib/flows/meta-send'
  * two-step UPDATE-by-id.
  */
 export async function GET(request: Request) {
+  if (diagnosticMode()) {
+    return NextResponse.json(
+      { error: 'Background jobs are disabled in META_READ_ONLY_DIAGNOSTIC_MODE.' },
+      { status: 403 }
+    )
+  }
   const expected = process.env.AUTOMATION_CRON_SECRET
   if (!expected) {
     return NextResponse.json({ error: 'cron not configured' }, { status: 503 })

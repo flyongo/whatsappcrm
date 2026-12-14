@@ -1,4 +1,5 @@
 import { after, NextResponse } from 'next/server'
+import { diagnosticMode } from '@/lib/travel-catalogs/diagnostic-transport'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { deliverBroadcast, BroadcastError } from '@/lib/whatsapp/broadcast-core'
 import {
@@ -15,6 +16,12 @@ export const maxDuration = 300
  * closing the browser tab does not stall the campaign.
  */
 export async function POST(request: Request) {
+  if (diagnosticMode()) {
+    return NextResponse.json(
+      { error: 'Broadcast dispatch is disabled in META_READ_ONLY_DIAGNOSTIC_MODE.' },
+      { status: 403 }
+    )
+  }
   try {
     const { supabase, accountId } = await requireRole('agent')
     const body = (await request.json().catch(() => null)) as {

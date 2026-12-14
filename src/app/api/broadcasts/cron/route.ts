@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
+import { diagnosticMode } from '@/lib/travel-catalogs/diagnostic-transport'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { deliverBroadcast } from '@/lib/whatsapp/broadcast-core'
 import {
@@ -30,6 +31,12 @@ function isAuthorizedCron(request: Request): boolean {
  * Safe against concurrent cron invocations via `claimBroadcastDelivery`.
  */
 export async function GET(request: Request) {
+  if (diagnosticMode()) {
+    return NextResponse.json(
+      { error: 'Background jobs are disabled in META_READ_ONLY_DIAGNOSTIC_MODE.' },
+      { status: 403 }
+    )
+  }
   if (!process.env.AUTOMATION_CRON_SECRET && !process.env.CRON_SECRET) {
     return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
   }

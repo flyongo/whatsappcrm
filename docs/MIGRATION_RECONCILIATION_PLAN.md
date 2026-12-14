@@ -30,18 +30,22 @@
    - `073_v3_travel_decision_ledger.sql`: replaced `public.account_members` with `public.is_account_member(account_id, 'viewer' | 'agent')` + explicit `authenticated, service_role` grants.
    - `074_meta_travel_catalogs.sql`: replaced `public.current_account_id()` with `public.is_account_member(account_id, 'viewer' | 'admin')` + explicit `authenticated, service_role` grants.
    - `075_meta_travel_catalogs_v1_1.sql`: replaced `account_members` with `public.is_account_member(account_id, 'viewer' | 'admin')` + explicit `authenticated, service_role` grants.
-3. **Least-Privilege Table & Sequence Grants (`078`)**:
-   - Added `078_least_privilege_public_grants.sql` granting `SELECT, INSERT, UPDATE, DELETE` on `public` tables and `USAGE, SELECT` on `public` sequences to `authenticated, service_role` only (zero `anon` privileges).
+3. **Explicit Narrowly Scoped Grants (`078`)**:
+   - Replaced the earlier blanket `pg_tables` loop with `078_least_privilege_public_grants.sql` granting only:
+     - `SELECT, UPDATE` on `public.profiles, public.accounts` to `authenticated` (matching their `SELECT`/`UPDATE` RLS policies).
+     - `SELECT, INSERT, UPDATE, DELETE` on `public.whatsapp_config, public.account_invitations, public.contacts, public.conversations, public.messages` to `authenticated` (all RLS-protected).
+     - `SELECT, INSERT, UPDATE, DELETE` on those same 7 tables to `service_role`.
+     - Zero `anon` privileges, zero sequence grants, and zero expansion on unrelated billing/API-key/audit tables.
 
 ---
 
 ## 3. Fresh-Installation vs. Existing-Deployment Reconciliation Strategy
 
-### A. Existing Deployments (where `001`–`076` are already applied)
+### A. Existing Deployments (where `001`–`076` or earlier `073`–`077` / `5eea56b` `078` may exist)
 1. Take a verified database backup / snapshot (`pg_dump` or Supabase Point-in-Time Recovery checkpoint).
-2. Inspect `SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;` on the target database before any change.
+2. Inspect `SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;` and `information_schema.role_table_grants` in an owner-approved read-only session before any change.
 3. **Remote Tracking Mapping (Requires Separate Owner Approval)**: If `064_fare_negotiation_two_layer_fees.sql` or `065_perisclaw_missions_and_approvals.sql` were already applied remotely under `064`/`065` or manual SQL, verify DDL equivalence via `pg_dump --schema-only` before updating `supabase_migrations.schema_migrations` — never mark unapplied DDL as applied.
-4. Apply `077_meta_whatsapp_storefront.sql` and `078_least_privilege_public_grants.sql` as additive forward migrations (zero table drops).
+4. **Earlier `073`–`077` or Blanket `078` Provenance**: Editing historical SQL does not update already-applied databases. If an existing deployment already ran earlier `073`–`075` (broken RLS references) or the earlier `5eea56b` blanket `078`, issue an explicit, owner-reviewed forward reconciliation migration (updating RLS policies / revoking unintended grants only after checking pre-existing hosted grants). Otherwise, apply `077_meta_whatsapp_storefront.sql` and `078_least_privilege_public_grants.sql` as additive forward migrations.
 
 ### B. Fresh Installations & CI Replay (`supabase db reset --local`)
 - Verified directly from the committed checkout with `supabase@2.113.0` (`001`–`078`), zero untracked renames, zero compatibility shims, and zero manual role grants.

@@ -28,6 +28,7 @@
  *  GET /{catalog_id}?fields=id,name,vertical,product_count,feed_count
  */
 
+import { diagnosticFetch } from './diagnostic-transport'
 import { redactSensitiveText } from './meta-catalog-client'
 
 const GRAPH_VERSION = 'v27.0'
@@ -206,7 +207,7 @@ export async function readWabaCommerceSettings(params: {
 
   try {
     const url = `${GRAPH_BASE}/${encodeURIComponent(targetNodeId)}/whatsapp_commerce_settings`
-    const res = await fetchFn(url, {
+    const res = await diagnosticFetch(fetchFn)(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
     })
 
@@ -341,7 +342,7 @@ export async function listWabaCatalogs(params: {
 
   try {
     const url = `${GRAPH_BASE}/${encodeURIComponent(wabaId)}/product_catalogs?fields=id,name,vertical`
-    const res = await fetchFn(url, {
+    const res = await diagnosticFetch(fetchFn)(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
     })
 
