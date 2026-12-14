@@ -454,7 +454,9 @@ export async function POST(request: Request) {
     // is not a failure, just an incomplete-but-valid save.
     let registrationSkipped = false
 
-    const needsRegistration = !sameNumber || (typeof pin === 'string' && pin.length > 0)
+    const readOnlyDiagnosticMode = process.env.META_READ_ONLY_DIAGNOSTIC_MODE === 'true'
+    const needsRegistration =
+      !readOnlyDiagnosticMode && (!sameNumber || (typeof pin === 'string' && pin.length > 0))
     if (needsRegistration) {
       if (!pin) {
         // No PIN provided. Meta TEST numbers (Developer Console) are
@@ -500,7 +502,7 @@ export async function POST(request: Request) {
     // has been written yet, so the user just fixes the cause and saves
     // again.
     let subscribedAppsAt: string | null = null
-    if (waba_id) {
+    if (waba_id && !readOnlyDiagnosticMode) {
       try {
         await subscribeWabaToApp({
           wabaId: waba_id,

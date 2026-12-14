@@ -108,27 +108,35 @@ DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'meta_travel_catalogs' AND policyname = 'meta_travel_catalogs_account_isolation') THEN
     CREATE POLICY meta_travel_catalogs_account_isolation ON public.meta_travel_catalogs
-      USING (account_id = public.current_account_id())
-      WITH CHECK (account_id = public.current_account_id());
+      USING (public.is_account_member(account_id, 'viewer'))
+      WITH CHECK (public.is_account_member(account_id, 'admin'));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'meta_travel_inventory' AND policyname = 'meta_travel_inventory_account_isolation') THEN
     CREATE POLICY meta_travel_inventory_account_isolation ON public.meta_travel_inventory
-      USING (account_id = public.current_account_id())
-      WITH CHECK (account_id = public.current_account_id());
+      USING (public.is_account_member(account_id, 'viewer'))
+      WITH CHECK (public.is_account_member(account_id, 'admin'));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'meta_travel_feeds' AND policyname = 'meta_travel_feeds_account_isolation') THEN
     CREATE POLICY meta_travel_feeds_account_isolation ON public.meta_travel_feeds
-      USING (account_id = public.current_account_id())
-      WITH CHECK (account_id = public.current_account_id());
+      USING (public.is_account_member(account_id, 'viewer'))
+      WITH CHECK (public.is_account_member(account_id, 'admin'));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'meta_travel_sync_jobs' AND policyname = 'meta_travel_sync_jobs_account_isolation') THEN
     CREATE POLICY meta_travel_sync_jobs_account_isolation ON public.meta_travel_sync_jobs
-      USING (account_id = public.current_account_id())
-      WITH CHECK (account_id = public.current_account_id());
+      USING (public.is_account_member(account_id, 'viewer'))
+      WITH CHECK (public.is_account_member(account_id, 'admin'));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'meta_travel_audit_logs' AND policyname = 'meta_travel_audit_logs_account_isolation') THEN
     CREATE POLICY meta_travel_audit_logs_account_isolation ON public.meta_travel_audit_logs
-      USING (account_id = public.current_account_id())
-      WITH CHECK (account_id = public.current_account_id());
+      USING (public.is_account_member(account_id, 'viewer'))
+      WITH CHECK (public.is_account_member(account_id, 'admin'));
   END IF;
 END $$;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.meta_travel_catalogs,
+  public.meta_travel_inventory,
+  public.meta_travel_feeds,
+  public.meta_travel_sync_jobs,
+  public.meta_travel_audit_logs
+TO authenticated, service_role;

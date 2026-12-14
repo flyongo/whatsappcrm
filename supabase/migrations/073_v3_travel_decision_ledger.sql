@@ -39,9 +39,11 @@ ALTER TABLE public.v3_decision_cases ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS v3_decision_cases_select ON public.v3_decision_cases;
 CREATE POLICY v3_decision_cases_select ON public.v3_decision_cases FOR SELECT
-  USING (account_id IN (SELECT account_id FROM public.account_members WHERE user_id = auth.uid()));
+  USING (public.is_account_member(account_id, 'viewer'));
 
 DROP POLICY IF EXISTS v3_decision_cases_write ON public.v3_decision_cases;
 CREATE POLICY v3_decision_cases_write ON public.v3_decision_cases FOR ALL
-  USING (account_id IN (SELECT account_id FROM public.account_members WHERE user_id = auth.uid()))
-  WITH CHECK (account_id IN (SELECT account_id FROM public.account_members WHERE user_id = auth.uid()));
+  USING (public.is_account_member(account_id, 'agent'))
+  WITH CHECK (public.is_account_member(account_id, 'agent'));
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.v3_decision_cases TO authenticated, service_role;

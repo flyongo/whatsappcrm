@@ -22,11 +22,16 @@
 
 ---
 
-## 2. Temporary Scratch Shims Used During Local Testing (Never Committed)
-To unblock full-stack local `supabase@2.113.0` testing without mutating upstream `001`–`076`, the following **scratch-only** shims were used inside the disposable `wacrm-catalog-staging` directory:
-1. Renamed `064_fare_negotiation_two_layer_fees.sql` → `0641_fare_negotiation_two_layer_fees.sql` and `065_perisclaw_missions_and_approvals.sql` → `0651_perisclaw_missions_and_approvals.sql` in scratch.
-2. Added `0721_staging_compat_account_members_view.sql` (`CREATE OR REPLACE VIEW public.account_members` over `profiles` + `CREATE OR REPLACE FUNCTION public.current_account_id()`).
-3. Applied `staging-grants.sql` (`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role` and `authenticated`) for `001`–`076` tables created by `postgres` on local Docker.
+## 2. Committed Local Reconciliation (Clean Replay Verified on `supabase@2.113.0`)
+1. **Duplicate Prefixes Resolved**:
+   - `064_fare_negotiation_two_layer_fees.sql` → `0641_fare_negotiation_two_layer_fees.sql`
+   - `065_perisclaw_missions_and_approvals.sql` → `0651_perisclaw_missions_and_approvals.sql`
+2. **Canonical Membership & RLS Fixed (`073`–`075`)**:
+   - `073_v3_travel_decision_ledger.sql`: replaced `public.account_members` with `public.is_account_member(account_id, 'viewer' | 'agent')` + explicit `authenticated, service_role` grants.
+   - `074_meta_travel_catalogs.sql`: replaced `public.current_account_id()` with `public.is_account_member(account_id, 'viewer' | 'admin')` + explicit `authenticated, service_role` grants.
+   - `075_meta_travel_catalogs_v1_1.sql`: replaced `account_members` with `public.is_account_member(account_id, 'viewer' | 'admin')` + explicit `authenticated, service_role` grants.
+3. **Least-Privilege Table & Sequence Grants (`078`)**:
+   - Added `078_least_privilege_public_grants.sql` granting `SELECT, INSERT, UPDATE, DELETE` on `public` tables and `USAGE, SELECT` on `public` sequences to `authenticated, service_role` only (zero `anon` privileges).
 
 ---
 
@@ -35,9 +40,9 @@ To unblock full-stack local `supabase@2.113.0` testing without mutating upstream
 ### A. Existing Deployments (where `001`–`076` are already applied)
 1. Take a verified database backup / snapshot (`pg_dump` or Supabase Point-in-Time Recovery checkpoint).
 2. Inspect `SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;` on the target database before any change.
-3. Apply `077_meta_whatsapp_storefront.sql` as an additive forward migration (zero table drops, zero history rewrites).
+3. **Remote Tracking Mapping (Requires Separate Owner Approval)**: If `064_fare_negotiation_two_layer_fees.sql` or `065_perisclaw_missions_and_approvals.sql` were already applied remotely under `064`/`065` or manual SQL, verify DDL equivalence via `pg_dump --schema-only` before updating `supabase_migrations.schema_migrations` — never mark unapplied DDL as applied.
+4. Apply `077_meta_whatsapp_storefront.sql` and `078_least_privilege_public_grants.sql` as additive forward migrations (zero table drops).
 
-### B. Fresh Installations & CI Replay (`supabase db reset --local`) — **Requires Separate Owner Approval**
-1. **Owner Approval Gate**: Explicitly approve renumbering the two duplicate files (`064_fare_negotiation_two_layer_fees.sql`, `065_perisclaw_missions_and_approvals.sql`) and updating `073`–`075` RLS policies to `public.is_account_member(...)` (or adding a canonical `072b` helper + policy normalization migration).
-2. **Remote History Integrity**: If `064`/`065` were already applied to production/staging under another version string or manual SQL, record the exact `schema_migrations` mapping **without** re-executing already-applied DDL, and verify schema equivalence via `pg_dump --schema-only` diff.
-3. **Rollback / Recovery**: Preserve all additive tables (`074`–`077`); never drop populated tables on application rollback. Use forward-repair migrations for any schema correction.
+### B. Fresh Installations & CI Replay (`supabase db reset --local`)
+- Verified directly from the committed checkout with `supabase@2.113.0` (`001`–`078`), zero untracked renames, zero compatibility shims, and zero manual role grants.
+- Rollback / Recovery: Preserve all additive tables (`074`–`078`); never drop populated tables on application rollback. Use forward-repair migrations for any schema correction.

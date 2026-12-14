@@ -64,20 +64,29 @@ BEGIN
     EXECUTE format('DROP POLICY IF EXISTS "%s_delete_policy" ON %I;', tbl, tbl);
 
     EXECUTE format(
-      'CREATE POLICY "%s_select_policy" ON %I FOR SELECT USING (account_id IN (SELECT account_id FROM account_members WHERE user_id = auth.uid()));',
+      'CREATE POLICY "%s_select_policy" ON %I FOR SELECT USING (public.is_account_member(account_id, ''viewer''));',
       tbl, tbl
     );
     EXECUTE format(
-      'CREATE POLICY "%s_insert_policy" ON %I FOR INSERT WITH CHECK (account_id IN (SELECT account_id FROM account_members WHERE user_id = auth.uid()));',
+      'CREATE POLICY "%s_insert_policy" ON %I FOR INSERT WITH CHECK (public.is_account_member(account_id, ''admin''));',
       tbl, tbl
     );
     EXECUTE format(
-      'CREATE POLICY "%s_update_policy" ON %I FOR UPDATE USING (account_id IN (SELECT account_id FROM account_members WHERE user_id = auth.uid())) WITH CHECK (account_id IN (SELECT account_id FROM account_members WHERE user_id = auth.uid()));',
+      'CREATE POLICY "%s_update_policy" ON %I FOR UPDATE USING (public.is_account_member(account_id, ''admin'')) WITH CHECK (public.is_account_member(account_id, ''admin''));',
       tbl, tbl
     );
     EXECUTE format(
-      'CREATE POLICY "%s_delete_policy" ON %I FOR DELETE USING (account_id IN (SELECT account_id FROM account_members WHERE user_id = auth.uid()));',
+      'CREATE POLICY "%s_delete_policy" ON %I FOR DELETE USING (public.is_account_member(account_id, ''admin''));',
       tbl, tbl
     );
   END LOOP;
 END $$;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.meta_travel_catalogs,
+  public.meta_travel_inventory,
+  public.meta_travel_feeds,
+  public.meta_travel_sync_jobs,
+  public.meta_travel_audit_logs,
+  public.meta_travel_publication_approvals
+TO authenticated, service_role;
