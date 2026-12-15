@@ -552,53 +552,103 @@ export async function POST(request: Request) {
               })
             }
           }
-          if (leads.length > 0) {
-            return NextResponse.json({ leads })
-          }
+          return NextResponse.json({ leads })
         }
-        return NextResponse.json(
-          {
-            error:
-              'Google Maps loads listings via JavaScript in your browser. Open Google Maps in Chrome and use the FLYONGO Lead Grabber Chrome Extension (scripts/flyongo-lead-extension), or copy & paste the results into Group / Bulk.',
-          },
-          { status: 400 },
-        )
+        return NextResponse.json({
+          leads: [],
+          message: 'Use Smart Free (OSM + Web) or OpenStreetMap with your keyword & city for instant results.',
+        })
       }
+
+      const extractFromHtml = (html: string, pageUrl: string) => {
+        const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i)
+        const siteTitle = titleMatch ? titleMatch[1].trim().slice(0, 60) : safeUrl.hostname
+        const emailMatch = html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)
+        const foundEmail = emailMatch ? emailMatch[0] : ''
+        const candidates = new Set<string>()
+
+        // 1. JSON-LD schema.org structured telephone numbers
+        for (const ld of html.matchAll(/"telephone"\s*:\s*"([^"]{7,25})"/gi)) {
+          candidates.add(ld[1])
+        }
+        // 2. Direct tel: / wa.me / whatsapp.com links
+        for (const m of html.matchAll(/(?:tel:|wa\.me\/|whatsapp\.com\/send\?phone=)(\+?\d[\d\s\-()]{6,18}\d)/gi)) {
+          candidates.add(m[1])
+        }
+        // 3. Visible international & labeled local numbers
+        const visibleText = html
+          .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+          .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+          .replace(/<[^>]+>/g, ' ')
+        for (const m of visibleText.matchAll(/(\+\d{1,3}[\s-]?\d{7,12})/g)) {
+          candidates.add(m[1])
+        }
+        for (const m of visibleText.matchAll(/(?:phone|call|mobile|whatsapp|tel|contact)\s*[:\-]?\s*(\+?\d[\d\s\-()]{7,16}\d)/gi)) {
+          candidates.add(m[1])
+        }
+
+        const out: DiscoveredLead[] = []
+        const seen = new Set<string>()
+        for (const cand of candidates) {
+          const phone = normalizeLeadPhone(cand, defaultCC)
+          if (!phone || seen.has(phone)) continue
+          seen.add(phone)
+          out.push({
+            name: siteTitle,
+            phone,
+            email: foundEmail,
+            company: siteTitle,
+            website: pageUrl,
+            source: 'website_extract',
+          })
+        }
+        return { out, html }
+      }
+
       const res = await fetch(safeUrl.toString(), {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; FLYONGO-CRM/2.0)' },
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WhatsAppCRM-LeadFinder/2.0)' },
         signal: AbortSignal.timeout(10_000),
       })
-      const html = await res.text()
-      const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i)
-      const siteTitle = titleMatch ? titleMatch[1].trim().slice(0, 60) : safeUrl.hostname
+      const mainHtml = await res.text()
+      const { out: leads } = extractFromHtml(mainHtml, safeUrl.toString())
 
-      const emailMatch = html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)
-      const foundEmail = emailMatch ? emailMatch[0] : ''
-
-      const candidates = new Set<string>()
-      for (const m of html.matchAll(/(?:tel:|wa\.me\/|whatsapp\.com\/send\?phone=)(\+?\d[\d\s\-()]{6,18}\d)/gi)) {
-        candidates.add(m[1])
-      }
-      // Also catch visible +91 / international numbers in stripped body text
-      const visibleText = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
-      for (const m of visibleText.matchAll(/(\+\d{1,3}[\s-]?\d{7,12})/g)) {
-        candidates.add(m[1])
-      }
-
-      const leads: DiscoveredLead[] = []
-      const seen = new Set<string>()
-      for (const cand of candidates) {
-        const phone = normalizeLeadPhone(cand, defaultCC)
-        if (!phone || seen.has(phone)) continue
-        seen.add(phone)
-        leads.push({
-          name: siteTitle,
-          phone,
-          email: foundEmail,
-          company: siteTitle,
-          website: safeUrl.toString(),
-          source: 'website_extract',
-        })
+      // Auto-crawl up to 2 /contact or /about links on same origin if homepage had < 2 numbers
+      if (leads.length < 2) {
+        const contactLinks = new Set<string>()
+        for (const hrefMatch of mainHtml.matchAll(/href=["']([^"']*(?:contact|about|reach|support)[^"']*)["']/gi)) {
+          try {
+            const resolved = new URL(hrefMatch[1], safeUrl)
+            if (resolved.origin === safeUrl.origin && resolved.toString() !== safeUrl.toString()) {
+              contactLinks.add(resolved.toString())
+              if (contactLinks.size >= 2) break
+            }
+          } catch {
+            // ignore invalid href
+          }
+        }
+        const extraPages = await Promise.all(
+          Array.from(contactLinks).map(async (link) => {
+            try {
+              const r = await fetch(link, {
+                headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WhatsAppCRM-LeadFinder/2.0)' },
+                signal: AbortSignal.timeout(6_000),
+              })
+              if (!r.ok) return []
+              return extractFromHtml(await r.text(), link).out
+            } catch {
+              return []
+            }
+          }),
+        )
+        const seenPhones = new Set(leads.map((l) => l.phone))
+        for (const list of extraPages) {
+          for (const item of list) {
+            if (!seenPhones.has(item.phone)) {
+              seenPhones.add(item.phone)
+              leads.push(item)
+            }
+          }
+        }
       }
 
       return NextResponse.json({ leads })

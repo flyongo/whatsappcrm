@@ -1715,8 +1715,8 @@ export function UltraAddContactModal({
                   className="h-8 text-xs"
                   onClick={() => setLeadSource('website_extract')}
                 >
-                  <Search className="mr-1.5 h-3.5 w-3.5" />
-                  Extension &amp; Directories
+                  <Globe className="mr-1.5 h-3.5 w-3.5" />
+                  Website &amp; Page Extractor
                 </Button>
               </div>
 
@@ -1903,12 +1903,10 @@ export function UltraAddContactModal({
 
                   <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
                     <p className="text-[11px] font-medium text-foreground">
-                      Justdial / Sulekha / Google Maps Quick Search &amp; Paste
+                      Built-In Deep Contact Extractor (Zero Extension Needed)
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      Open a directory with your keyword + city, copy the visible
-                      results, and paste them into <strong>Group / Bulk</strong> to
-                      auto-extract every business name &amp; phone number.
+                      Paste any business website, directory page, or Google Maps search URL above. The CRM automatically extracts <code>tel:</code>, <code>wa.me/</code>, JSON-LD business numbers, and crawls <code>/contact</code> pages — no browser extension required.
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       <a
