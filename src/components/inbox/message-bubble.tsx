@@ -146,13 +146,13 @@ function StatusIcon({
 }) {
   switch (status) {
     case "sending":
-      return <Clock className="h-3 w-3 text-muted-foreground" />;
+      return <Clock className="h-3 w-3 text-[var(--wa-outgoing-foreground,var(--primary-foreground))]/65" />;
     case "sent":
-      return <Check className="h-3 w-3 text-muted-foreground" />;
+      return <Check className="h-3 w-3 text-[var(--wa-outgoing-foreground,var(--primary-foreground))]/65" />;
     case "delivered":
-      return <CheckCheck className="h-3 w-3 text-muted-foreground" />;
+      return <CheckCheck className="h-3 w-3 text-[var(--wa-outgoing-foreground,var(--primary-foreground))]/65" />;
     case "read":
-      return <CheckCheck className="h-3 w-3 text-blue-400" />;
+      return <CheckCheck className="h-3 w-3 text-[var(--wa-tick-read,#53bdeb)]" />;
     case "failed":
       return (
         <span className="inline-flex" title={title ?? undefined}>
@@ -399,10 +399,10 @@ export function MessageBubble({
     >
       <div
         className={cn(
-          "relative rounded-2xl px-3 py-2",
+          "relative rounded-2xl px-3 py-2 shadow-2xs",
           isAgent
-            ? "rounded-br-md bg-primary text-primary-foreground"
-            : "rounded-bl-md bg-muted text-foreground",
+            ? "rounded-br-md bg-[var(--wa-outgoing,var(--primary))] text-[var(--wa-outgoing-foreground,var(--primary-foreground))]"
+            : "rounded-bl-md bg-[var(--wa-incoming,var(--muted))] text-[var(--wa-incoming-foreground,var(--foreground))]",
         )}
       >
         {reply && (
@@ -431,7 +431,7 @@ export function MessageBubble({
               glance. */}
           {message.ai_generated && (
             <span
-              className="inline-flex items-center gap-0.5 rounded-full bg-primary-foreground/20 px-1.5 py-px text-[9px] font-semibold uppercase leading-none tracking-wide text-primary-foreground"
+              className="inline-flex items-center gap-0.5 rounded-full bg-current/15 px-1.5 py-px text-[9px] font-semibold uppercase leading-none tracking-wide text-[var(--wa-outgoing-foreground,var(--primary-foreground))]"
               title={t("aiBadgeTitle")}
             >
               <Sparkles className="h-2.5 w-2.5" />
@@ -441,11 +441,9 @@ export function MessageBubble({
           <span
             className={cn(
               "text-[10px]",
-              // Outbound bubbles sit on the primary fill, so the
-              // timestamp must read against that (not the neutral
-              // foreground) — otherwise it goes low-contrast in light
-              // mode. Inbound bubbles use the muted surface.
-              isAgent ? "text-primary-foreground/70" : "text-muted-foreground",
+              isAgent
+                ? "text-[var(--wa-outgoing-foreground,var(--primary-foreground))]/70"
+                : "text-muted-foreground",
             )}
           >
             {time}

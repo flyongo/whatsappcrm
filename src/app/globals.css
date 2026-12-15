@@ -258,18 +258,85 @@ html[data-theme="rose"] {
   --sidebar-ring: oklch(0.645 0.22 16);
 }
 
-html[data-theme="whatsapp"] {
-  --primary: #00A884;
+html[data-theme="whatsapp"],
+html[data-theme="whatsapp"][data-mode="light"] {
+  --background: #ffffff;
+  --foreground: #111b21;
+  --card: #ffffff;
+  --card-2: #f0f2f5;
+  --card-foreground: #111b21;
+  --popover: #ffffff;
+  --popover-foreground: #111b21;
+  --secondary: #f0f2f5;
+  --secondary-foreground: #111b21;
+  --muted: #f0f2f5;
+  --muted-foreground: #667781;
+  --accent: #f5f6f6;
+  --accent-foreground: #111b21;
+  --border: #e9edef;
+  --input: #e9edef;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #111b21;
+  --sidebar-accent: #f0f2f5;
+  --sidebar-accent-foreground: #111b21;
+  --sidebar-border: #e9edef;
+  --primary: #00a884;
   --primary-foreground: #ffffff;
   --primary-hover: #008f70;
   --primary-soft: rgba(0, 168, 132, 0.12);
   --primary-soft-2: rgba(0, 168, 132, 0.22);
-  --ring: #00A884;
-  --chart-1: #00A884;
-  --chart-2: #075E54;
-  --sidebar-primary: #00A884;
+  --ring: #00a884;
+  --chart-1: #00a884;
+  --chart-2: #075e54;
+  --sidebar-primary: #00a884;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-ring: #00A884;
+  --sidebar-ring: #00a884;
+  --wa-wallpaper: #efeae2;
+  --wa-outgoing: #d9fdd3;
+  --wa-outgoing-foreground: #111b21;
+  --wa-incoming: #ffffff;
+  --wa-incoming-foreground: #111b21;
+  --wa-tick-read: #53bdeb;
+}
+
+html[data-theme="whatsapp"][data-mode="dark"] {
+  --background: #111b21;
+  --foreground: #e9edef;
+  --card: #202c33;
+  --card-2: #182229;
+  --card-foreground: #e9edef;
+  --popover: #202c33;
+  --popover-foreground: #e9edef;
+  --secondary: #202c33;
+  --secondary-foreground: #e9edef;
+  --muted: #202c33;
+  --muted-foreground: #8696a0;
+  --accent: #2a3942;
+  --accent-foreground: #e9edef;
+  --border: #2a3942;
+  --input: #2a3942;
+  --sidebar: #111b21;
+  --sidebar-foreground: #e9edef;
+  --sidebar-accent: #202c33;
+  --sidebar-accent-foreground: #e9edef;
+  --sidebar-border: #2a3942;
+  --primary: #00a884;
+  --primary-foreground: #111b21;
+  --primary-hover: #06cf9c;
+  --primary-soft: rgba(0, 168, 132, 0.16);
+  --primary-soft-2: rgba(0, 168, 132, 0.28);
+  --ring: #00a884;
+  --chart-1: #00a884;
+  --chart-2: #25d366;
+  --sidebar-primary: #00a884;
+  --sidebar-primary-foreground: #111b21;
+  --sidebar-ring: #00a884;
+  --wa-wallpaper: #0b141a;
+  --wa-outgoing: #005c4b;
+  --wa-outgoing-foreground: #e9edef;
+  --wa-incoming: #202c33;
+  --wa-incoming-foreground: #e9edef;
+  --wa-tick-read: #53bdeb;
 }
 
 @layer base {
@@ -294,6 +361,10 @@ html[data-theme="whatsapp"] {
     background-image:
       radial-gradient(at 0% 0%, rgba(94, 71, 255, 0.12) 0px, transparent 48%),
       radial-gradient(at 100% 0%, rgba(255, 96, 69, 0.07) 0px, transparent 52%);
+  }
+  html[data-theme="whatsapp"] body,
+  html[data-theme="whatsapp"][data-mode="dark"] body {
+    background-image: none;
   }
   .recharts-cartesian-axis-tick-value {
     fill: var(--muted-foreground);

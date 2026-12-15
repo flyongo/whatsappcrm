@@ -175,7 +175,7 @@ const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string 
  * if we ever switch the asset, both spots update together.
  */
 const DOODLE_BG_CLASSES =
-  "bg-[#f8f1e4] bg-[url('/inbox-doodle.svg')] bg-repeat dark:bg-background";
+  "bg-[var(--wa-wallpaper,#f8f1e4)] bg-[url('/inbox-doodle.svg')] bg-repeat dark:bg-[var(--wa-wallpaper,var(--background))]";
 
 export function MessageThread({
   conversation,
