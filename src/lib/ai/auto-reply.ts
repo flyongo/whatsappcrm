@@ -1,7 +1,12 @@
 import { supabaseAdmin } from './admin-client'
 import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
-import { retrieveKnowledge } from './knowledge'
+import {
+  retrieveKnowledge,
+  retrieveKnowledgeAttachment,
+  type KnowledgeAttachmentMatch,
+} from './knowledge'
+import { sendMessageToConversation } from '@/lib/whatsapp/send-message'
 import { gatherConciergeIntelligence } from './live-travel-intel'
 import { evaluateConciergePolicyBlockers } from './flight-concierge-playbook'
 import { runSalesAgentTurn } from './sales-agent'
@@ -159,6 +164,7 @@ export async function dispatchInboundToAiReply(
           skipGreetingFastPath: messages.length === 1,
         })
     let finalText = ''
+    let kbAttachment: KnowledgeAttachmentMatch | null = null
 
     if (
       (memoryHit.hitType === 'fast_path' ||
@@ -183,10 +189,14 @@ export async function dispatchInboundToAiReply(
       }
 
       // Ground the reply in the account's knowledge base + live weather/travel + customer memory (bounded 1.2s KB lookup).
-      const [kbKnowledge, liveIntel] = await Promise.all([
+      const [kbKnowledge, matchedAttachment, liveIntel] = await Promise.all([
         Promise.race([
           retrieveKnowledge(db, accountId, config, latestText),
           new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 1_200)),
+        ]),
+        Promise.race([
+          retrieveKnowledgeAttachment(db, accountId, latestText).catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_200)),
         ]),
         gatherConciergeIntelligence({
           db,
@@ -195,6 +205,7 @@ export async function dispatchInboundToAiReply(
           messages,
         }),
       ])
+      kbAttachment = matchedAttachment
       const knowledge = [
         ...(memoryHit.hint ? [memoryHit.hint] : []),
         ...liveIntel,
@@ -305,6 +316,39 @@ export async function dispatchInboundToAiReply(
       text: finalText,
       aiGenerated: true,
     })
+
+    // If a Knowledge Base PDF/brochure matched the customer's query (e.g.
+    // "Kerala 4 nights 5 days itinerary") and wasn't already sent in this
+    // thread recently, deliver the PDF document automatically right after.
+    if (kbAttachment?.attachmentUrl) {
+      const targetUrl = kbAttachment.attachmentUrl
+      const targetFilename = kbAttachment.attachmentFilename
+      const targetTitle = kbAttachment.title
+      try {
+        const { data: recentDocs } = await db
+          .from('messages')
+          .select('media_url')
+          .eq('conversation_id', conversationId)
+          .eq('content_type', 'document')
+          .order('created_at', { ascending: false })
+          .limit(5)
+        const alreadySent = (recentDocs ?? []).some(
+          (r: { media_url?: string | null }) => r.media_url === targetUrl,
+        )
+        if (!alreadySent) {
+          await sendMessageToConversation(db, accountId, {
+            conversationId,
+            messageType: 'document',
+            mediaUrl: targetUrl,
+            filename: targetFilename,
+            contentText: targetTitle,
+            senderId: configOwnerUserId,
+          })
+        }
+      } catch (docErr) {
+        console.warn('[ai auto-reply] KB PDF attachment send failed (non-fatal):', docErr)
+      }
+    }
     return true
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'AI provider error'

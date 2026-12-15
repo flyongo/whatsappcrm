@@ -22,12 +22,22 @@ const t = getT('Api')
 export async function GET() {
   try {
     const { supabase, accountId } = await getCurrentAccount()
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('ai_knowledge_documents')
-      .select('id, title, updated_at')
+      .select('id, title, updated_at, attachment_url, attachment_filename, attachment_mime')
       .eq('account_id', accountId)
       .neq('title', QA_MEMORY_DOC_TITLE)
       .order('updated_at', { ascending: false })
+    if (error?.code === '42703') {
+      const fb = await supabase
+        .from('ai_knowledge_documents')
+        .select('id, title, updated_at')
+        .eq('account_id', accountId)
+        .neq('title', QA_MEMORY_DOC_TITLE)
+        .order('updated_at', { ascending: false })
+      data = fb.data as typeof data
+      error = fb.error
+    }
     if (error) {
       console.error('[ai/knowledge GET] error:', error)
       return NextResponse.json(
@@ -56,6 +66,18 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     const title = typeof body?.title === 'string' ? body.title.trim() : ''
     const content = typeof body?.content === 'string' ? body.content.trim() : ''
+    const attachmentUrl =
+      typeof body?.attachment_url === 'string' && body.attachment_url.trim().startsWith('https://')
+        ? body.attachment_url.trim()
+        : null
+    const attachmentFilename =
+      typeof body?.attachment_filename === 'string' && body.attachment_filename.trim()
+        ? body.attachment_filename.trim().slice(0, 200)
+        : null
+    const attachmentMime =
+      typeof body?.attachment_mime === 'string' && body.attachment_mime.trim()
+        ? body.attachment_mime.trim().slice(0, 120)
+        : null
     if (!title || !content) {
       return NextResponse.json(
         { error: t('ai.knowledge.titleContentRequired') },
@@ -65,7 +87,19 @@ export async function POST(request: Request) {
 
     const { data: doc, error } = await supabase
       .from('ai_knowledge_documents')
-      .insert({ account_id: accountId, created_by: userId, title, content })
+      .insert({
+        account_id: accountId,
+        created_by: userId,
+        title,
+        content,
+        ...(attachmentUrl
+          ? {
+              attachment_url: attachmentUrl,
+              attachment_filename: attachmentFilename,
+              attachment_mime: attachmentMime,
+            }
+          : {}),
+      })
       .select('id')
       .single()
     if (error || !doc) {

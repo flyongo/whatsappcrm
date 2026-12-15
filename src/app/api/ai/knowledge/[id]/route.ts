@@ -21,12 +21,22 @@ export async function GET(_request: Request, { params }: Params) {
   try {
     const { supabase, accountId } = await getCurrentAccount()
     const { id } = await params
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('ai_knowledge_documents')
-      .select('id, title, content, updated_at')
+      .select('id, title, content, updated_at, attachment_url, attachment_filename, attachment_mime')
       .eq('account_id', accountId)
       .eq('id', id)
       .maybeSingle()
+    if (error?.code === '42703') {
+      const fb = await supabase
+        .from('ai_knowledge_documents')
+        .select('id, title, content, updated_at')
+        .eq('account_id', accountId)
+        .eq('id', id)
+        .maybeSingle()
+      data = fb.data as typeof data
+      error = fb.error
+    }
     if (error) {
       console.error('[ai/knowledge/[id] GET] error:', error)
       return NextResponse.json({ error: t('ai.knowledge.loadDocFailed') }, { status: 500 })
@@ -62,9 +72,27 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: t('ai.knowledge.contentEmpty') }, { status: 400 })
     }
 
-    const update: Record<string, string> = {}
+    const update: Record<string, string | null> = {}
     if (title !== undefined) update.title = title
     if (content !== undefined) update.content = content
+    if ('attachment_url' in (body ?? {})) {
+      update.attachment_url =
+        typeof body?.attachment_url === 'string' && body.attachment_url.trim().startsWith('https://')
+          ? body.attachment_url.trim()
+          : null
+    }
+    if ('attachment_filename' in (body ?? {})) {
+      update.attachment_filename =
+        typeof body?.attachment_filename === 'string' && body.attachment_filename.trim()
+          ? body.attachment_filename.trim().slice(0, 200)
+          : null
+    }
+    if ('attachment_mime' in (body ?? {})) {
+      update.attachment_mime =
+        typeof body?.attachment_mime === 'string' && body.attachment_mime.trim()
+          ? body.attachment_mime.trim().slice(0, 120)
+          : null
+    }
 
     const { data: updated, error } = await supabase
       .from('ai_knowledge_documents')

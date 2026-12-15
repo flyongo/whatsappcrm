@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '@/hooks/use-auth';
 import { toast } from 'sonner';
 import {
   Brain,
@@ -26,6 +27,8 @@ interface MemoryStats {
 }
 
 export function SelfLearningMemoryCard() {
+  const { whatsappBusinessName, account } = useAuth();
+  const brandName = whatsappBusinessName || account?.name || 'Business';
   const [stats, setStats] = useState<MemoryStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [training, setTraining] = useState(false);
@@ -87,7 +90,7 @@ export function SelfLearningMemoryCard() {
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
             <Brain className="h-4 w-4 text-primary" />
-            FlyOnGo Self-Learning Memory &amp; Zero-Token Cache
+            {brandName} Self-Learning Memory &amp; Knowledge Brain
           </CardTitle>
           <CardDescription>
             Automatically learns from every uploaded Knowledge Base document,

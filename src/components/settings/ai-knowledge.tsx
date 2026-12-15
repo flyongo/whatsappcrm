@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2, Pencil, RefreshCw, BookOpen } from 'lucide-react';
+import { Loader2, Plus, Trash2, Pencil, RefreshCw, BookOpen, Upload, FileText, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,6 +20,8 @@ interface DocSummary {
   id: string;
   title: string;
   updated_at: string;
+  attachment_url?: string | null;
+  attachment_filename?: string | null;
 }
 
 /** Editor target: 'new' when creating, a doc id when editing, null when closed. */
@@ -39,7 +41,12 @@ export function AiKnowledgeCard({
   const [editing, setEditing] = useState<EditTarget>(null);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
+  const [attachmentFilename, setAttachmentFilename] = useState<string | null>(null);
+  const [attachmentMime, setAttachmentMime] = useState<string | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [reindexing, setReindexing] = useState(false);
   const loadedAccountIdRef = useRef<string | null>(null);
   const t = useTranslations('Settings.aiKnowledge');
@@ -68,6 +75,9 @@ export function AiKnowledgeCard({
     setEditing('new');
     setTitle('');
     setContent('');
+    setAttachmentUrl(null);
+    setAttachmentFilename(null);
+    setAttachmentMime(null);
   };
 
   const openEdit = async (id: string) => {
@@ -81,6 +91,9 @@ export function AiKnowledgeCard({
       setEditing(id);
       setTitle(data.title ?? '');
       setContent(data.content ?? '');
+      setAttachmentUrl(data.attachment_url ?? null);
+      setAttachmentFilename(data.attachment_filename ?? null);
+      setAttachmentMime(data.attachment_mime ?? null);
     } catch {
       toast.error(t('openFailed'));
     }
@@ -90,6 +103,45 @@ export function AiKnowledgeCard({
     setEditing(null);
     setTitle('');
     setContent('');
+    setAttachmentUrl(null);
+    setAttachmentFilename(null);
+    setAttachmentMime(null);
+  };
+
+  const handleFileUpload = async (file: File) => {
+    setUploadingFile(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/ai/knowledge/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? 'Failed to upload file');
+        return;
+      }
+      setAttachmentUrl(data.url ?? null);
+      setAttachmentFilename(data.filename ?? file.name);
+      setAttachmentMime(data.mime ?? file.type ?? 'application/pdf');
+      if (!title.trim()) {
+        setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
+      }
+      if (data.extractedText && typeof data.extractedText === 'string') {
+        setContent((prev) => (prev.trim() ? `${prev.trim()}\n\n${data.extractedText}` : data.extractedText));
+        toast.success(`Uploaded ${file.name} & extracted text for AI Brain!`);
+      } else {
+        if (!content.trim()) {
+          setContent(`PDF Brochure / Document: ${file.name}. Share this document when customers ask about ${file.name.replace(/\.[^.]+$/, '')}.`);
+        }
+        toast.success(`Attached ${file.name} (add summary keywords below so AI knows when to send it)`);
+      }
+    } catch {
+      toast.error('Failed to upload file');
+    } finally {
+      setUploadingFile(false);
+    }
   };
 
   const save = async () => {
@@ -105,7 +157,13 @@ export function AiKnowledgeCard({
         {
           method: isNew ? 'POST' : 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: title.trim(), content: content.trim() }),
+          body: JSON.stringify({
+            title: title.trim(),
+            content: content.trim(),
+            attachment_url: attachmentUrl,
+            attachment_filename: attachmentFilename,
+            attachment_mime: attachmentMime,
+          }),
         },
       );
       const data = await res.json();
@@ -208,9 +266,17 @@ export function AiKnowledgeCard({
                     key={doc.id}
                     className="flex items-center justify-between gap-2 px-3 py-2"
                   >
-                    <span className="min-w-0 truncate text-sm text-foreground">
-                      {doc.title}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm text-foreground">
+                        {doc.title}
+                      </span>
+                      {doc.attachment_url && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                          <FileText className="h-3 w-3" />
+                          {doc.attachment_filename || 'PDF'}
+                        </span>
+                      )}
+                    </div>
                     {canEdit && (
                       <span className="flex shrink-0 gap-1">
                         <Button
@@ -240,6 +306,63 @@ export function AiKnowledgeCard({
 
             {editing !== null ? (
               <div className="space-y-3 rounded-md border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-primary/40 bg-primary/5 p-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-foreground">
+                      Attach PDF / Brochure / Price Sheet (Auto-Sent on WhatsApp)
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Upload a PDF, TXT, MD, or CSV. AI extracts its knowledge and automatically sends the PDF when customers ask for it.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,.txt,.md,.csv,.json"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleFileUpload(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={uploadingFile || saving}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {uploadingFile ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      {uploadingFile ? 'Uploading…' : 'Upload PDF / File'}
+                    </Button>
+                  </div>
+                </div>
+                {attachmentUrl && (
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs">
+                    <span className="flex items-center gap-1.5 truncate text-emerald-700 dark:text-emerald-300">
+                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                      Attached: <strong>{attachmentFilename || 'Document'}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachmentUrl(null);
+                        setAttachmentFilename(null);
+                        setAttachmentMime(null);
+                      }}
+                      className="text-muted-foreground hover:text-foreground"
+                      title="Remove attachment"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="kb-title">{t('editDocTitle')}</Label>
                   <Input

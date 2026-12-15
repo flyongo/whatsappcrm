@@ -153,3 +153,69 @@ export async function retrieveKnowledge(
 
   return Array.from(picked.values()).slice(0, k)
 }
+
+export interface KnowledgeAttachmentMatch {
+  id: string
+  title: string
+  attachmentUrl: string
+  attachmentFilename: string
+  attachmentMime: string
+}
+
+function normalizeMatchTokens(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/(\d+)\s*nights?\s*(\d+)\s*days?/gi, '$1n $2d $1 nights $2 days')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2)
+}
+
+/**
+ * Finds the best matching Knowledge Base document that has a downloadable
+ * PDF / brochure attachment for a customer's query (e.g. "Kerala 4 nights 5 days").
+ */
+export async function retrieveKnowledgeAttachment(
+  db: SupabaseClient,
+  accountId: string,
+  queryText: string,
+): Promise<KnowledgeAttachmentMatch | null> {
+  const query = queryText.trim()
+  if (!query) return null
+
+  const { data: docs, error } = await db
+    .from('ai_knowledge_documents')
+    .select('id, title, content, attachment_url, attachment_filename, attachment_mime')
+    .eq('account_id', accountId)
+    .not('attachment_url', 'is', null)
+    .limit(50)
+
+  if (error || !docs || docs.length === 0) return null
+
+  const queryTokens = new Set(normalizeMatchTokens(query))
+  if (queryTokens.size === 0) return null
+
+  let best: { doc: (typeof docs)[number]; score: number } | null = null
+  for (const doc of docs) {
+    if (!doc.attachment_url) continue
+    const titleTokens = new Set(normalizeMatchTokens(String(doc.title || '')))
+    const contentTokens = new Set(normalizeMatchTokens(String(doc.content || '').slice(0, 2000)))
+    let score = 0
+    for (const tok of queryTokens) {
+      if (titleTokens.has(tok)) score += 3
+      else if (contentTokens.has(tok)) score += 1
+    }
+    if (score >= 3 && (!best || score > best.score)) {
+      best = { doc, score }
+    }
+  }
+
+  if (!best) return null
+  return {
+    id: best.doc.id as string,
+    title: best.doc.title as string,
+    attachmentUrl: best.doc.attachment_url as string,
+    attachmentFilename: (best.doc.attachment_filename as string) || `${best.doc.title}.pdf`,
+    attachmentMime: (best.doc.attachment_mime as string) || 'application/pdf',
+  }
+}
