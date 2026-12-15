@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2, Pencil, RefreshCw, BookOpen, Upload, FileText, X } from 'lucide-react';
+import { Loader2, Plus, Trash2, Pencil, RefreshCw, BookOpen, Upload, FileText, X, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -45,8 +45,11 @@ export function AiKnowledgeCard({
   const [attachmentFilename, setAttachmentFilename] = useState<string | null>(null);
   const [attachmentMime, setAttachmentMime] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const quickUploadRef = useRef<HTMLInputElement | null>(null);
   const [reindexing, setReindexing] = useState(false);
   const loadedAccountIdRef = useRef<string | null>(null);
   const t = useTranslations('Settings.aiKnowledge');
@@ -141,6 +144,56 @@ export function AiKnowledgeCard({
       toast.error('Failed to upload file');
     } finally {
       setUploadingFile(false);
+    }
+  };
+
+  const handleQuickUploadFiles = async (files: FileList | File[]) => {
+    const arr = Array.from(files);
+    if (arr.length === 0) return;
+    setBulkUploading(true);
+    let saved = 0;
+    try {
+      for (const file of arr) {
+        const fd = new FormData();
+        fd.append('file', file);
+        const upRes = await fetch('/api/ai/knowledge/upload', {
+          method: 'POST',
+          body: fd,
+        });
+        const upData = await upRes.json().catch(() => ({}));
+        if (!upRes.ok) {
+          toast.error(`${file.name}: ${upData.error ?? 'Upload failed'}`);
+          continue;
+        }
+        const docTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || file.name;
+        const docContent =
+          typeof upData.extractedText === 'string' && upData.extractedText.trim()
+            ? upData.extractedText.trim()
+            : `Document / Brochure: ${docTitle}. Share this PDF when customers ask about ${docTitle}.`;
+        const saveRes = await fetch('/api/ai/knowledge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: docTitle,
+            content: docContent,
+            attachment_url: upData.url ?? null,
+            attachment_filename: upData.filename ?? file.name,
+            attachment_mime: upData.mime ?? file.type ?? 'application/pdf',
+          }),
+        });
+        if (saveRes.ok) {
+          saved += 1;
+        } else {
+          const saveErr = await saveRes.json().catch(() => ({}));
+          toast.error(`${file.name}: ${saveErr.error ?? 'Save failed'}`);
+        }
+      }
+      if (saved > 0) {
+        await fetchDocs();
+        toast.success(`Added ${saved} PDF/document${saved > 1 ? 's' : ''} to AI Knowledge Brain!`);
+      }
+    } finally {
+      setBulkUploading(false);
     }
   };
 
@@ -247,6 +300,64 @@ export function AiKnowledgeCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {canEdit && editing === null && (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              if (e.dataTransfer.files?.length) {
+                void handleQuickUploadFiles(e.dataTransfer.files);
+              }
+            }}
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed p-3.5 transition ${
+              dragActive
+                ? 'border-primary bg-primary/10'
+                : 'border-primary/35 bg-primary/5'
+            }`}
+          >
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-xs font-semibold text-foreground">
+                Drop PDFs, Brochures, or Price Sheets Here (Auto-Indexed &amp; Auto-Sent)
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Upload one or multiple PDFs (e.g. Kerala 4N/5D, 5N/6D, product catalogs, SOPs). AI extracts every page and automatically delivers the matching PDF on WhatsApp.
+              </p>
+            </div>
+            <div>
+              <input
+                ref={quickUploadRef}
+                type="file"
+                multiple
+                accept=".pdf,.txt,.md,.csv,.json"
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files?.length) {
+                    void handleQuickUploadFiles(e.target.files);
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={bulkUploading}
+                onClick={() => quickUploadRef.current?.click()}
+              >
+                {bulkUploading ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                {bulkUploading ? 'Processing PDFs…' : 'Quick Upload PDFs'}
+              </Button>
+            </div>
+          </div>
+        )}
         {loading ? (
           <div className="flex items-center py-4 text-sm text-muted-foreground">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('loading')}
@@ -271,10 +382,17 @@ export function AiKnowledgeCard({
                         {doc.title}
                       </span>
                       {doc.attachment_url && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                        <a
+                          href={doc.attachment_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                          title="Open attached PDF"
+                        >
                           <FileText className="h-3 w-3" />
                           {doc.attachment_filename || 'PDF'}
-                        </span>
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
                       )}
                     </div>
                     {canEdit && (

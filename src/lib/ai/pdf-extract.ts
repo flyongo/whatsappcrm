@@ -26,51 +26,63 @@ function decodePdfHexString(hex: string): string {
 }
 
 function extractTextOperators(chunk: string): string {
-  const parts: string[] = []
-  // Match BT ... ET text blocks
+  const lines: string[] = []
   const btBlocks = chunk.match(/BT[\s\S]*?ET/g) ?? [chunk]
   for (const block of btBlocks) {
-    // Tj / ' / " literal strings: (text) Tj
-    const tjRegex = /\((?:\\.|[^\\()])*\)\s*(?:Tj|'|")/g
-    let m: RegExpExecArray | null
-    while ((m = tjRegex.exec(block)) !== null) {
-      const inner = m[0].replace(/\)\s*(?:Tj|'|")$/, '').slice(1)
-      parts.push(decodePdfLiteralString(inner))
-    }
-    // Hex strings: <FEFF...> Tj
-    const hexRegex = /<([0-9a-fA-F\s]+)>\s*Tj/g
-    while ((m = hexRegex.exec(block)) !== null) {
-      parts.push(decodePdfHexString(m[1]))
-    }
-    // TJ arrays: [(Hello) -20 (World)] TJ
-    const tjArrRegex = /\[([\s\S]*?)\]\s*TJ/g
-    while ((m = tjArrRegex.exec(block)) !== null) {
-      const arrBody = m[1]
-      const segRegex = /\((?:\\.|[^\\()])*\)|<([0-9a-fA-F\s]+)>/g
-      let seg: RegExpExecArray | null
-      const lineParts: string[] = []
-      while ((seg = segRegex.exec(arrBody)) !== null) {
-        if (seg[0].startsWith('(')) {
-          lineParts.push(decodePdfLiteralString(seg[0].slice(1, -1)))
-        } else if (seg[1]) {
-          lineParts.push(decodePdfHexString(seg[1]))
-        }
+    const blockParts: string[] = []
+    // Split roughly by text positioning / newline operators to preserve Day 1 / Day 2 lines
+    const segments = block.split(/(?:\bT\*|\bTd|\bTD)\b/)
+    for (const seg of segments) {
+      const segParts: string[] = []
+      const tjRegex = /\((?:\\.|[^\\()])*\)\s*(?:Tj|'|")/g
+      let m: RegExpExecArray | null
+      while ((m = tjRegex.exec(seg)) !== null) {
+        const inner = m[0].replace(/\)\s*(?:Tj|'|")$/, '').slice(1)
+        const decoded = decodePdfLiteralString(inner).trim()
+        if (decoded) segParts.push(decoded)
       }
-      if (lineParts.length > 0) parts.push(lineParts.join(''))
+      const hexRegex = /<([0-9a-fA-F\s]+)>\s*Tj/g
+      while ((m = hexRegex.exec(seg)) !== null) {
+        const decoded = decodePdfHexString(m[1]).trim()
+        if (decoded) segParts.push(decoded)
+      }
+      const tjArrRegex = /\[([\s\S]*?)\]\s*TJ/g
+      while ((m = tjArrRegex.exec(seg)) !== null) {
+        const arrBody = m[1]
+        const itemRegex = /\((?:\\.|[^\\()])*\)|<([0-9a-fA-F\s]+)>/g
+        let item: RegExpExecArray | null
+        const lineParts: string[] = []
+        while ((item = itemRegex.exec(arrBody)) !== null) {
+          if (item[0].startsWith('(')) {
+            lineParts.push(decodePdfLiteralString(item[0].slice(1, -1)))
+          } else if (item[1]) {
+            lineParts.push(decodePdfHexString(item[1]))
+          }
+        }
+        const joined = lineParts.join('').trim()
+        if (joined) segParts.push(joined)
+      }
+      if (segParts.length > 0) {
+        blockParts.push(segParts.join(' '))
+      }
+    }
+    if (blockParts.length > 0) {
+      lines.push(blockParts.join('\n'))
     }
   }
-  return parts.join(' ').replace(/\s+/g, ' ').trim()
+  return lines.join('\n').replace(/[ \t]+/g, ' ').trim()
 }
 
 /**
  * Pure-Node PDF text extractor (no native canvas/worker dependencies).
- * Decompresses FlateDecode streams and extracts BT/ET text operators.
+ * Decompresses FlateDecode streams and extracts BT/ET text operators while
+ * preserving line structure for itineraries, brochures, and price sheets.
  */
 export function extractTextFromPdfBuffer(buffer: Buffer): string {
   const raw = buffer.toString('latin1')
   const collected: string[] = []
 
-  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g
+  const streamRegex = /stream[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*endstream/g
   let match: RegExpExecArray | null
   while ((match = streamRegex.exec(raw)) !== null) {
     const streamBytes = Buffer.from(match[1], 'latin1')
@@ -95,7 +107,6 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string {
 
   return collected
     .join('\n')
-    .replace(/\s+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }

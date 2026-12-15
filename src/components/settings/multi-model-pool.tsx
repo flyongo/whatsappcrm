@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle, FlaskConical, Eye, EyeOff, RefreshCw, Sparkles } from 'lucide-react';
+import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle, FlaskConical, Eye, EyeOff, RefreshCw, Sparkles, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -68,6 +68,68 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
   useEffect(() => {
     void loadPool();
   }, [loadPool]);
+
+  // Handle OpenRouter OAuth PKCE callback (?code=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const verifier = window.sessionStorage.getItem('openrouter_pkce_verifier');
+    if (!code || !verifier) return;
+    window.sessionStorage.removeItem('openrouter_pkce_verifier');
+    params.delete('code');
+    const cleanSearch = params.toString();
+    window.history.replaceState(
+      {},
+      '',
+      `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`,
+    );
+
+    void (async () => {
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code,
+            code_verifier: verifier,
+            code_challenge_method: 'S256',
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { key?: string };
+        if (!res.ok || !data.key) {
+          toast.error('OpenRouter OAuth login did not return a key');
+          return;
+        }
+        selectPreset('openrouter');
+        setApiKey(data.key);
+        toast.success('Connected with OpenRouter! Click "Fetch Live" or "Auto-Save" to activate models.');
+      } catch {
+        toast.error('Failed to complete OpenRouter OAuth exchange');
+      }
+    })();
+  }, []);
+
+  async function startOpenRouterOAuth() {
+    try {
+      const bytes = new Uint8Array(32);
+      window.crypto.getRandomValues(bytes);
+      const verifier = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      const digest = await window.crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(verifier),
+      );
+      const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+      window.sessionStorage.setItem('openrouter_pkce_verifier', verifier);
+      const callbackUrl = `${window.location.origin}/agents`;
+      window.location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(callbackUrl)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`;
+    } catch {
+      toast.error('Unable to start OpenRouter browser login');
+    }
+  }
 
   function selectPreset(id: string) {
     const found = AI_PROVIDER_PRESETS.find((p) => p.id === id);
@@ -409,7 +471,22 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
 
         {canEdit && (
           <div className="space-y-3 rounded-xl border border-border/70 bg-background/70 p-4">
-            <Label className="text-xs font-semibold">Add Active Model to Ensemble Pool</Label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-xs font-semibold">Add Active Model to Ensemble Pool</Label>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-[11px]"
+                onClick={() => void startOpenRouterOAuth()}
+              >
+                <KeyRound className="mr-1.5 h-3 w-3 text-primary" />
+                1-Click Login with OpenRouter (GPT / Claude / Gemini)
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Use <strong>1-Click Login with OpenRouter</strong> for browser OAuth access to GPT, Claude, Gemini, Grok &amp; DeepSeek without copying keys, or paste any provider API key below. <em>(Direct consumer chatgpt.com / gemini.google.com logins do not offer third-party API OAuth.)</em>
+            </p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label className="text-[11px]">Provider</Label>
