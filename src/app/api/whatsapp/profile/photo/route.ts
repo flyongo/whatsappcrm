@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const { supabase, accountId } = await requireRole('admin')
     const { data: cfg } = await supabase
       .from('whatsapp_config')
-      .select('phone_number_id, access_token')
+      .select('phone_number_id, access_token, meta_app_id')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     }
 
     const accessToken = decrypt(cfg.access_token)
-    let appId = (process.env.META_APP_ID ?? '').trim()
+    let appId = ((cfg as { meta_app_id?: string | null }).meta_app_id ?? process.env.META_APP_ID ?? '').trim()
     if (!appId) {
       const appRes = await fetch(`${META_API_BASE}/app`, {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -91,7 +91,19 @@ export async function POST(request: Request) {
     const profile = await getWhatsAppBusinessProfile({
       phoneNumberId: cfg.phone_number_id,
       accessToken,
-    }).catch(() => ({}))
+    }).catch(() => ({} as Record<string, unknown>))
+
+    const pictureUrl =
+      typeof (profile as { profile_picture_url?: unknown }).profile_picture_url === 'string'
+        ? (profile as { profile_picture_url: string }).profile_picture_url
+        : null
+
+    if (pictureUrl) {
+      await supabase
+        .from('accounts')
+        .update({ logo_url: pictureUrl })
+        .eq('id', accountId)
+    }
 
     return NextResponse.json({ ok: true, handle, profile })
   } catch (err) {

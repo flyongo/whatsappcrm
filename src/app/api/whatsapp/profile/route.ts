@@ -22,7 +22,27 @@ export async function GET() {
     const profile = await getWhatsAppBusinessProfile({
       phoneNumberId: cfg.phone_number_id,
       accessToken: decrypt(cfg.access_token),
-    }).catch(() => ({}))
+    }).catch(() => ({} as Record<string, unknown>))
+
+    const pictureUrl =
+      typeof (profile as { profile_picture_url?: unknown }).profile_picture_url === 'string'
+        ? (profile as { profile_picture_url: string }).profile_picture_url
+        : null
+
+    if (pictureUrl) {
+      const { data: acc } = await supabase
+        .from('accounts')
+        .select('logo_url')
+        .eq('id', accountId)
+        .maybeSingle()
+
+      if (acc && !acc.logo_url) {
+        await supabase
+          .from('accounts')
+          .update({ logo_url: pictureUrl })
+          .eq('id', accountId)
+      }
+    }
 
     return NextResponse.json({ configured: true, profile })
   } catch (err) {

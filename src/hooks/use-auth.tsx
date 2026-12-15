@@ -54,6 +54,7 @@ interface AccountSummary {
   number_masking_for_agents?: boolean;
   business_type: AccountBusinessType;
   enabled_modules: AccountEnabledModules;
+  logo_url?: string | null;
 }
 
 /**
@@ -145,6 +146,7 @@ interface AuthContextValue {
   maskPhones: boolean;
   businessType: AccountBusinessType;
   enabledModules: AccountEnabledModules;
+  logoUrl: string | null;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -254,7 +256,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .from("accounts")
             // default_currency added in migration 021; narrowed to the
             // USD fallback below for older schemas where it reads null.
-            .select("id, name, default_currency, chat_settings, business_type, enabled_modules")
+            .select("id, name, default_currency, chat_settings, business_type, enabled_modules, logo_url")
             .eq("id", data.account_id)
             .maybeSingle();
           if (accountErr?.code === "42703") {
@@ -291,6 +293,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               number_masking_for_agents: chatCfg.number_masking_for_agents,
               business_type: businessType,
               enabled_modules: enabledModules,
+              logo_url: (account as { logo_url?: string | null }).logo_url ?? null,
             };
           }
         }
@@ -480,6 +483,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }),
         businessType: account?.business_type ?? "travel",
         enabledModules: account?.enabled_modules ?? DEFAULT_ENABLED_MODULES_TRAVEL,
+        logoUrl: account?.logo_url ?? null,
         ...derived,
       }}
     >
@@ -526,6 +530,7 @@ export function useAuth(): AuthContextValue {
       maskPhones: false,
       businessType: "travel",
       enabledModules: DEFAULT_ENABLED_MODULES_TRAVEL,
+      logoUrl: null,
     };
   }
   return ctx;

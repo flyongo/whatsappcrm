@@ -136,6 +136,52 @@ describe('runAuthoritativeMetaVerification', () => {
     expect(res.checks.application_subscription).toBe('FAIL')
   })
 
+  it('verifies a non-FLYONGO business when expectedAppId is null (any subscribed app) or matches its own Meta App ID', async () => {
+    h.verifyPhoneNumber.mockResolvedValue(PROD_PHONE_RESPONSE)
+    h.getSubscribedApps.mockResolvedValue([
+      { whatsapp_business_api_data: { id: '222333444555666', name: 'RefareTourismApp' } },
+    ])
+
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => PROD_WABA_HEALTH,
+    }) as unknown as typeof fetch
+
+    const withNullExpected = await runAuthoritativeMetaVerification({
+      phoneNumberId: '1423996020806047',
+      wabaId: '987654321000',
+      accessToken: 'sanitized-token',
+      verifyTokenConfigured: true,
+      existingRegisteredAt: null,
+      hasInboundMessages: false,
+      hasOutboundMessages: false,
+      hasConversations: false,
+      expectedAppId: null,
+      fetchFn,
+    })
+
+    expect(withNullExpected.live).toBe(true)
+    expect(withNullExpected.overall_status).toBe('VERIFIED')
+    expect(withNullExpected.checks.application_subscription).toBe('PASS')
+
+    const withOwnAppId = await runAuthoritativeMetaVerification({
+      phoneNumberId: '1423996020806047',
+      wabaId: '987654321000',
+      accessToken: 'sanitized-token',
+      verifyTokenConfigured: true,
+      existingRegisteredAt: null,
+      hasInboundMessages: false,
+      hasOutboundMessages: false,
+      hasConversations: false,
+      expectedAppId: '222333444555666',
+      fetchFn,
+    })
+
+    expect(withOwnAppId.live).toBe(true)
+    expect(withOwnAppId.overall_status).toBe('VERIFIED')
+    expect(withOwnAppId.checks.application_subscription).toBe('PASS')
+  })
+
   it('fails when wrong app is subscribed to WABA', async () => {
     h.verifyPhoneNumber.mockResolvedValue(PROD_PHONE_RESPONSE)
     h.getSubscribedApps.mockResolvedValue([

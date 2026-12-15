@@ -337,7 +337,29 @@ export async function POST(request: Request) {
   }
   const signature = request.headers.get('x-hub-signature-256')
 
-  if (!verifyMetaWebhookSignature(rawBody, signature)) {
+  let sigValid = verifyMetaWebhookSignature(rawBody, signature)
+  if (!sigValid && signature) {
+    try {
+      const parsed = JSON.parse(rawBody) as {
+        entry?: Array<{ changes?: Array<{ value?: { metadata?: { phone_number_id?: string } } }> }>
+      }
+      const phoneId = parsed?.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id
+      if (phoneId) {
+        const { data: cfg } = await supabaseAdmin()
+          .from('whatsapp_config')
+          .select('meta_app_secret')
+          .eq('phone_number_id', phoneId)
+          .maybeSingle()
+        if (cfg?.meta_app_secret) {
+          sigValid = verifyMetaWebhookSignature(rawBody, signature, [decrypt(cfg.meta_app_secret)])
+        }
+      }
+    } catch {
+      // ignore parse/decrypt errors; sigValid remains false
+    }
+  }
+
+  if (!sigValid) {
     // 401 (not 200) — we want Meta's delivery dashboard to show failures
     // loudly if a misconfiguration causes signatures to stop matching,
     // rather than silently eating events.

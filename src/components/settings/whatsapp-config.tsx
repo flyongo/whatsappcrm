@@ -102,6 +102,10 @@ export function WhatsAppConfig() {
 
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [wabaId, setWabaId] = useState('');
+  const [metaAppId, setMetaAppId] = useState('');
+  const [metaAppSecret, setMetaAppSecret] = useState('');
+  const [showAppSecret, setShowAppSecret] = useState(false);
+  const [appSecretEdited, setAppSecretEdited] = useState(false);
   const [accessToken, setAccessToken] = useState('');
   const [verifyToken, setVerifyToken] = useState('');
   const [pin, setPin] = useState('');
@@ -168,6 +172,9 @@ export function WhatsAppConfig() {
         setConfig(data);
         setPhoneNumberId(data.phone_number_id || '');
         setWabaId(data.waba_id || '');
+        setMetaAppId((data as { meta_app_id?: string | null }).meta_app_id || '');
+        setMetaAppSecret((data as { meta_app_secret?: string | null }).meta_app_secret ? MASKED_TOKEN : '');
+        setAppSecretEdited(false);
         setAccessToken(MASKED_TOKEN);
         // Same treatment as the access token: the row carries the encrypted
         // value, which is enough to know one exists. Show a mask instead of
@@ -321,6 +328,10 @@ export function WhatsAppConfig() {
       const payload: Record<string, unknown> = {
         phone_number_id: phoneNumberId.trim(),
         waba_id: wabaId.trim() || null,
+        meta_app_id: metaAppId.trim() || null,
+        ...(appSecretEdited && metaAppSecret !== MASKED_TOKEN
+          ? { meta_app_secret: metaAppSecret.trim() || null }
+          : {}),
         // Only sent when the user actually typed one. Left out otherwise
         // (undefined is dropped from the JSON body) so the server keeps the
         // stored token instead of nulling it — see resolveVerifyTokenForSave.
@@ -798,6 +809,47 @@ export function WhatsAppConfig() {
                 onChange={(e) => setWabaId(e.target.value)}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label className="text-muted-foreground">Meta App ID</Label>
+                <Input
+                  placeholder="e.g. 1696046812108402"
+                  value={metaAppId}
+                  onChange={(e) => setMetaAppId(e.target.value)}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Your business&apos;s Meta App ID for webhook &amp; profile verification.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-muted-foreground">Meta App Secret</Label>
+                <div className="relative">
+                  <Input
+                    type={showAppSecret ? 'text' : 'password'}
+                    placeholder="Enter Meta App Secret"
+                    value={metaAppSecret}
+                    onChange={(e) => {
+                      setMetaAppSecret(e.target.value);
+                      setAppSecretEdited(true);
+                    }}
+                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAppSecret((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={showAppSecret ? 'Hide Meta App Secret' : 'Show Meta App Secret'}
+                  >
+                    {showAppSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Encrypted at rest; used to verify webhook signatures for this business.
+                </p>
+              </div>
             </div>
 
             <div className="space-y-2">

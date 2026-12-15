@@ -131,6 +131,25 @@ describe("verifyMetaWebhookSignature", () => {
       expect(verifyMetaWebhookSignature(body, signedHeader(body, ""))).toBe(false);
     });
   });
+
+  describe("per-account extraSecrets (multi-tenant Meta apps)", () => {
+    it("accepts a signature matching an extra per-account secret even when env secret differs", () => {
+      const body = '{"entry":[{"id":"waba-tenant-2"}]}';
+      const tenantSecret = "tenant-specific-meta-app-secret";
+      expect(verifyMetaWebhookSignature(body, signedHeader(body, tenantSecret))).toBe(false);
+      expect(
+        verifyMetaWebhookSignature(body, signedHeader(body, tenantSecret), [tenantSecret]),
+      ).toBe(true);
+    });
+
+    it("rejects tampered body or mismatched extraSecrets", () => {
+      const body = '{"entry":[{"id":"waba-tenant-2"}]}';
+      const tenantSecret = "tenant-specific-meta-app-secret";
+      expect(
+        verifyMetaWebhookSignature(body, signedHeader(body, "other-secret"), [tenantSecret]),
+      ).toBe(false);
+    });
+  });
 });
 
 describe("verifyTokenMatches", () => {

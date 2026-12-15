@@ -11,8 +11,16 @@ export async function GET() {
       .eq('user_id', userId)
       .maybeSingle()
 
+    const staleMs = 10 * 60 * 1000
+    const isStale =
+      !data?.last_seen_at || Date.now() - Date.parse(data.last_seen_at) > staleMs
+    const availability =
+      isStale || (data?.status !== 'online' && data?.status !== 'away' && data?.status !== 'offline')
+        ? 'online'
+        : (data.status as string)
+
     return NextResponse.json({
-      availability: (data?.status as string) || 'online',
+      availability,
       last_seen_at: data?.last_seen_at ?? null,
     })
   } catch (err) {

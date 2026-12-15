@@ -110,7 +110,7 @@ export async function GET() {
     hasConversations: (convRes.data?.length ?? 0) > 0,
     hasInboundMessages: (inboundRes.data?.length ?? 0) > 0,
     hasOutboundMessages: (outboundRes.data?.length ?? 0) > 0,
-    expectedAppId: process.env.META_APP_ID ?? null,
+    expectedAppId: (config as { meta_app_id?: string | null }).meta_app_id || null,
   })
 
   // Reconcile stale registered_at=NULL when authoritative Meta API evidence proves live
