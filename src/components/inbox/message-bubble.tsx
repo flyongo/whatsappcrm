@@ -45,6 +45,7 @@ interface MessageBubbleProps {
   template?: MessageTemplate | null;
   /** Pre-computed quote info for messages that reply to another. */
   reply?: { authorLabel: string; preview: string } | null;
+  broadcastTemplateReply?: string | null;
   reactions?: MessageReaction[];
   onToggleReaction?: (emoji: string) => void;
   /**
@@ -378,6 +379,7 @@ export function MessageBubble({
   message,
   template = null,
   reply,
+  broadcastTemplateReply = null,
   reactions,
   onToggleReaction,
   onOpenMedia,
@@ -405,6 +407,12 @@ export function MessageBubble({
             : "rounded-bl-md bg-[var(--wa-incoming,var(--muted))] text-[var(--wa-incoming-foreground,var(--foreground))]",
         )}
       >
+        {broadcastTemplateReply && !isAgent && (
+          <div className="mb-1.5 inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+            <span>Replied to Broadcast:</span>
+            <span className="font-mono font-semibold">{broadcastTemplateReply}</span>
+          </div>
+        )}
         {reply && (
           <ReplyQuote
             authorLabel={reply.authorLabel}

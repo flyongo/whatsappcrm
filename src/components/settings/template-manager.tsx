@@ -216,6 +216,56 @@ const INDIA_TEMPLATE_PRESETS: Array<{
   },
 ];
 
+const GENERAL_TEMPLATE_PRESETS: Array<{ label: string; form: Partial<TemplateFormData> }> = [
+  {
+    label: 'Special Offer',
+    form: {
+      name: 'special_offer_promo',
+      category: 'Marketing',
+      language: 'en',
+      header_format: 'text',
+      header_content: 'Exclusive Offer Inside',
+      body_text:
+        'Hi {{1}}, enjoy {{2}} on your next order with us! Valid till {{3}}. Tap below to claim.',
+      footer_text: 'Reply STOP to opt out',
+      buttons: [
+        { type: 'URL', text: 'Claim Offer', url: 'https://example.com/{{1}}' },
+        { type: 'QUICK_REPLY', text: 'Talk to Support' },
+      ],
+    },
+  },
+  {
+    label: 'Payment Receipt (Utility)',
+    form: {
+      name: 'payment_receipt_utility',
+      category: 'Utility',
+      language: 'en',
+      header_format: 'text',
+      header_content: 'Payment Confirmed',
+      body_text:
+        'Thank you {{1}}! We received {{2}} for order {{3}}. Your confirmation is ready.',
+      footer_text: 'Official Confirmation',
+      buttons: [{ type: 'QUICK_REPLY', text: 'Download Invoice' }],
+    },
+  },
+  {
+    label: 'Appointment Reminder',
+    form: {
+      name: 'appointment_reminder',
+      category: 'Utility',
+      language: 'en',
+      header_format: 'none',
+      body_text:
+        'Hi {{1}}, reminder for your scheduled appointment on {{2}} at {{3}}. Reply below if you need to reschedule.',
+      footer_text: 'Reply STOP to opt out',
+      buttons: [
+        { type: 'QUICK_REPLY', text: 'Confirm' },
+        { type: 'QUICK_REPLY', text: 'Reschedule' },
+      ],
+    },
+  },
+];
+
 function emptyButton(type: TemplateButton['type']): TemplateButton {
   switch (type) {
     case 'QUICK_REPLY':
@@ -239,7 +289,10 @@ export function TemplateManager() {
   const categoryLabel = (category: string) =>
     t.has(`categoryLabels.${category}`) ? t(`categoryLabels.${category}`) : category;
   const supabase = createClient();
-  const { user, accountId, loading: authLoading } = useAuth();
+  const { user, accountId, loading: authLoading, businessType, enabledModules } = useAuth();
+  const isTravelWorkspace = businessType === 'travel' || enabledModules.travel_desk;
+  const activePresets = isTravelWorkspace ? INDIA_TEMPLATE_PRESETS : GENERAL_TEMPLATE_PRESETS;
+  const [showAiOptions, setShowAiOptions] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -1226,14 +1279,14 @@ export function TemplateManager() {
             </div>
           )}
 
-          <div className="grid gap-6 py-2 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <div className="grid gap-6 py-2 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
           <div className="space-y-4">
-            {/* India-First Quick Presets + AI Template Studio & Scorer (Meta v27.0) */}
-            <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-3">
+            {/* Sleek AI Template Studio & Meta v27.0 Scorer */}
+            <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <Sparkles className="size-4 text-primary" />
-                  <span>AI Template Studio &amp; Meta v27.0 Scorer</span>
+                  <span>AI Template Studio</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px]">
                   <Badge
@@ -1251,18 +1304,25 @@ export function TemplateManager() {
                   <Badge variant="outline">
                     Reply {(aiAssistResult?.audit ?? liveAudit).predicted_reply_rate}
                   </Badge>
+                  <button
+                    type="button"
+                    onClick={() => setShowAiOptions((v) => !v)}
+                    className="ml-1 rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    {showAiOptions ? 'Hide options' : 'Options'}
+                  </button>
                 </div>
               </div>
 
               {!editingId && (
                 <div className="flex flex-wrap gap-1.5">
-                  {INDIA_TEMPLATE_PRESETS.map((preset) => (
+                  {activePresets.map((preset) => (
                     <Button
                       key={preset.label}
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-6 px-2 text-[11px]"
+                      className="h-6 px-2.5 text-[11px] rounded-full"
                       onClick={() =>
                         setForm((prev) => ({
                           ...emptyForm,
@@ -1282,7 +1342,11 @@ export function TemplateManager() {
                 <Input
                   value={aiPrompt}
                   onChange={(e) => setAiPrompt(e.target.value)}
-                  placeholder="Describe goal (e.g. Delhi-Dubai INR deal in Hinglish with GST receipt CTA)"
+                  placeholder={
+                    isTravelWorkspace
+                      ? 'Describe your offer (e.g. Delhi-Dubai flight deal with quick reply CTA)'
+                      : 'Describe your template goal (e.g. Festive discount offer with CTA button)'
+                  }
                   className="bg-background border-border text-xs h-8 flex-1"
                 />
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1346,65 +1410,68 @@ export function TemplateManager() {
                 </div>
               )}
 
-              {/* AiSensy Generate with AI: Style & Optimization Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-muted-foreground mr-1">Style:</span>
-                  {(
-                    [
-                      { id: 'normal', label: 'Normal' },
-                      { id: 'poetic', label: 'Poetic' },
-                      { id: 'exciting', label: 'Exciting' },
-                      { id: 'funny', label: 'Funny' },
-                    ] as const
-                  ).map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setAiStyle(s.id)}
-                      className={`rounded-full border px-2 py-0.5 transition ${
-                        aiStyle === s.id
-                          ? 'border-primary bg-primary/15 text-foreground font-medium'
-                          : 'border-border bg-background text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
+              {showAiOptions && (
+                <div className="space-y-2.5 border-t border-border/60 pt-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-muted-foreground mr-1">Style:</span>
+                      {(
+                        [
+                          { id: 'normal', label: 'Normal' },
+                          { id: 'poetic', label: 'Poetic' },
+                          { id: 'exciting', label: 'Exciting' },
+                          { id: 'funny', label: 'Funny' },
+                        ] as const
+                      ).map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setAiStyle(s.id)}
+                          className={`rounded-full border px-2 py-0.5 transition ${
+                            aiStyle === s.id
+                              ? 'border-primary bg-primary/15 text-foreground font-medium'
+                              : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
 
-                <div className="flex items-center gap-1">
-                  <span className="text-muted-foreground mr-1">Optimize:</span>
-                  {(
-                    [
-                      { id: 'click_rate', label: 'Click Rate' },
-                      { id: 'reply_rate', label: 'Reply Rate' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setAiOptimizeFor(opt.id)}
-                      className={`rounded-full border px-2 py-0.5 transition ${
-                        aiOptimizeFor === opt.id
-                          ? 'border-primary bg-primary/15 text-foreground font-medium'
-                          : 'border-border bg-background text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                    <div className="flex items-center gap-1">
+                      <span className="text-muted-foreground mr-1">Optimize:</span>
+                      {(
+                        [
+                          { id: 'click_rate', label: 'Click Rate' },
+                          { id: 'reply_rate', label: 'Reply Rate' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAiOptimizeFor(opt.id)}
+                          className={`rounded-full border px-2 py-0.5 transition ${
+                            aiOptimizeFor === opt.id
+                              ? 'border-primary bg-primary/15 text-foreground font-medium'
+                              : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                <Switch
-                  checked={aiIncludeSearch}
-                  onCheckedChange={setAiIncludeSearch}
-                />
-                <Globe className="size-3.5" />
-                Enrich with Live Web Search points (SearXNG / Tavily / DuckDuckGo)
-              </label>
+                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                    <Switch
+                      checked={aiIncludeSearch}
+                      onCheckedChange={setAiIncludeSearch}
+                    />
+                    <Globe className="size-3.5" />
+                    Enrich with Live Web Search points (SearXNG / Tavily / DuckDuckGo)
+                  </label>
+                </div>
+              )}
 
               {((aiAssistResult?.audit ?? liveAudit).risks.length > 0 ||
                 (aiAssistResult?.audit ?? liveAudit).india_tips.length > 0 ||

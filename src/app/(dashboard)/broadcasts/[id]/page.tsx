@@ -57,6 +57,65 @@ interface StatCardProps {
   color: string;
 }
 
+function explainBroadcastFailure(raw: string | null | undefined): {
+  title: string;
+  hint: string;
+} {
+  const msg = (raw || '').trim();
+  if (!msg) {
+    return {
+      title: 'Unknown delivery failure',
+      hint: 'Check Meta Business Manager message logs or retry failed recipients.',
+    };
+  }
+  if (/131026|not a whatsapp|undeliverable/i.test(msg)) {
+    return {
+      title: 'Undeliverable / Not on WhatsApp (131026)',
+      hint: 'Recipient number is not registered on WhatsApp or blocked business messages.',
+    };
+  }
+  if (/131047|re-engagement/i.test(msg)) {
+    return {
+      title: '24h Customer Service Window Closed (131047)',
+      hint: 'Use an approved Meta template instead of a free-form session message.',
+    };
+  }
+  if (/131050|marketing.*opt|stopped|opt-?out/i.test(msg)) {
+    return {
+      title: 'Recipient Opted Out / Marketing Stopped (131050)',
+      hint: 'User opted out of marketing messages; keep on DND list.',
+    };
+  }
+  if (/131049|ecosystem|frequency|healthy ecosystem/i.test(msg)) {
+    return {
+      title: 'Meta Frequency Cap Reached (131049)',
+      hint: 'Meta paused marketing delivery to protect user engagement; retry later.',
+    };
+  }
+  if (/130472|experiment/i.test(msg)) {
+    return {
+      title: 'Meta Experiment Holdout (130472)',
+      hint: 'Recipient is in a Meta control/experiment group and cannot receive this send.',
+    };
+  }
+  if (/132000|132001|132012|template|parameter/i.test(msg)) {
+    return {
+      title: 'Template / Variable Mismatch (132000)',
+      hint: 'Verify template approval status, language code, and {{1}} variable values.',
+    };
+  }
+  if (/190|oauth|access token|expired/i.test(msg)) {
+    return {
+      title: 'Meta Access Token Expired (190)',
+      hint: 'Update your permanent System User Token in Settings → WhatsApp.',
+    };
+  }
+  return {
+    title: msg.slice(0, 90),
+    hint: 'Review the recipient row error details or retry failed sends.',
+  };
+}
+
 function StatCard({ label, value, total, icon, color }: StatCardProps) {
   const pct = total > 0 ? Math.round((value / total) * 100) : 0;
   return (
@@ -333,6 +392,25 @@ export default function BroadcastDetailPage() {
 
   const pendingCount = recipients.filter((r) => r.status === 'pending').length;
   const retryableCount = recipients.filter((r) => r.status === 'failed').length;
+  const failureBreakdown = (() => {
+    const failed = recipients.filter((r) => r.status === 'failed');
+    if (failed.length === 0) return [];
+    const groups = new Map<
+      string,
+      { raw: string; count: number; title: string; hint: string }
+    >();
+    for (const r of failed) {
+      const raw = (r.error_message || 'Unknown error').trim();
+      const existing = groups.get(raw);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        const explained = explainBroadcastFailure(raw);
+        groups.set(raw, { raw, count: 1, ...explained });
+      }
+    }
+    return Array.from(groups.values()).sort((a, b) => b.count - a.count);
+  })();
   // A campaign whose tab went away sits in 'sending' with recipients
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
@@ -601,6 +679,75 @@ export default function BroadcastDetailPage() {
           <TrackedLinkCreator broadcastId={broadcastId} />
         </div>
       </div>
+
+      {/* Failure Diagnostics Breakdown — only when at least 1 recipient failed */}
+      {failureBreakdown.length > 0 && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-red-500" />
+              <h3 className="text-sm font-semibold text-foreground">
+                Failure Breakdown ({retryableCount} failed)
+              </h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                onClick={() => setStatusFilter('failed')}
+              >
+                Show Failed Only
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                onClick={() => {
+                  const rows = recipients
+                    .filter((r) => r.status === 'failed')
+                    .map((r) => [
+                      `"${(r.contact?.phone || '').replace(/"/g, '""')}"`,
+                      `"${(r.contact?.name || '').replace(/"/g, '""')}"`,
+                      `"${(r.error_message || 'Unknown error').replace(/"/g, '""')}"`,
+                    ].join(','));
+                  const csv = ['Phone,Name,Failure Reason', ...rows].join('\n');
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `broadcast-${broadcastId}-failed.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+              >
+                <Download className="mr-1 h-3 w-3" />
+                Export Failed CSV
+              </Button>
+            </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {failureBreakdown.map((item) => (
+              <div
+                key={item.raw}
+                className="rounded-lg border border-red-500/20 bg-background/80 p-3 text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground truncate" title={item.title}>
+                    {item.title}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-red-500/15 px-2 py-0.5 font-semibold text-red-600 dark:text-red-400">
+                    {item.count}
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">{item.hint}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Recipients Table */}
       <div className="rounded-xl border border-border bg-card">

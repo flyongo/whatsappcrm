@@ -1345,6 +1345,24 @@ export function MessageThread({
                     const parent = msg.reply_to_message_id
                       ? messagesById.get(msg.reply_to_message_id)
                       : null;
+                    const broadcastTemplateReply =
+                      msg.sender_type === "customer"
+                        ? parent?.template_name ??
+                          (() => {
+                            const idx = messages.indexOf(msg);
+                            for (let i = idx - 1; i >= 0 && i >= idx - 3; i -= 1) {
+                              const prev = messages[i];
+                              if (
+                                (prev.sender_type === "agent" || prev.sender_type === "bot") &&
+                                prev.template_name
+                              ) {
+                                return prev.template_name;
+                              }
+                              if (prev.sender_type === "customer") break;
+                            }
+                            return null;
+                          })()
+                        : null;
                     const reply = parent
                       ? {
                           authorLabel:
@@ -1378,6 +1396,7 @@ export function MessageThread({
                               : null
                           }
                           reply={reply}
+                          broadcastTemplateReply={broadcastTemplateReply}
                           reactions={msgReactions}
                           onToggleReaction={handlePillToggle}
                           onOpenMedia={handleMediaChange}

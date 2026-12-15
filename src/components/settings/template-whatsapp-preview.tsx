@@ -12,6 +12,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/hooks/use-auth';
 import type { TemplateButton, TemplateCarouselCard } from '@/types';
 
 interface TemplateWhatsappPreviewProps {
@@ -51,6 +52,8 @@ export function TemplateWhatsappPreview({
   compact = false,
   className,
 }: TemplateWhatsappPreviewProps) {
+  const { logoUrl, whatsappBusinessName, account } = useAuth();
+  const displayBiz = whatsappBusinessName || account?.name || 'Business Account';
   const renderedBody = substituteVars(bodyText || 'Your message body will appear here…', bodySamples);
   const effectiveButtons = buttons ?? [];
   const effectiveCarousel = carouselCards ?? [];
@@ -58,24 +61,35 @@ export function TemplateWhatsappPreview({
   return (
     <div
       className={cn(
-        'overflow-hidden rounded-2xl border border-border bg-[#0b141a] text-slate-100 shadow-sm',
+        'overflow-hidden rounded-2xl border border-border bg-[#efeae2] text-[#111b21] shadow-md dark:bg-[#0b141a] dark:text-slate-100',
         className,
       )}
     >
       {/* WhatsApp-style top bar */}
-      <div className="flex items-center justify-between border-b border-white/10 bg-[#202c33] px-3.5 py-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-bold text-white">
-            W
-          </div>
+      <div className="flex items-center justify-between border-b border-black/10 bg-[#075e54] px-3.5 py-2.5 text-white dark:border-white/10 dark:bg-[#202c33]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt={displayBiz}
+              className="size-8 shrink-0 rounded-full border border-white/20 object-cover"
+            />
+          ) : (
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs font-bold text-white">
+              {displayBiz.charAt(0).toUpperCase()}
+            </div>
+          )}
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-white">
-              {name?.trim() || 'template_preview'}
+              {displayBiz}
             </p>
-            <p className="text-[10px] text-emerald-400">Official Business Preview</p>
+            <p className="truncate text-[10px] text-emerald-200 dark:text-emerald-400">
+              {name?.trim() || 'template_preview'} · Official Business
+            </p>
           </div>
         </div>
-        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-slate-300">
+        <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-white/90">
           {templateFormat && templateFormat !== 'DEFAULT' ? templateFormat.replace(/_/g, ' ') : 'WhatsApp'}
         </span>
       </div>
@@ -83,14 +97,14 @@ export function TemplateWhatsappPreview({
       {/* Chat wallpaper + bubble */}
       <div
         className={cn(
-          'space-y-2 bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.08),transparent_60%)] p-3.5',
+          "space-y-2 bg-[url('/inbox-doodle.svg')] bg-repeat p-3.5",
           compact ? 'max-h-72 overflow-y-auto' : '',
         )}
       >
-        <div className="max-w-[92%] overflow-hidden rounded-xl rounded-tl-xs bg-[#202c33] shadow-md">
+        <div className="max-w-[92%] overflow-hidden rounded-xl rounded-tl-xs bg-white text-[#111b21] shadow-sm dark:bg-[#202c33] dark:text-slate-100">
           {/* Header */}
           {headerType === 'text' && headerText && (
-            <div className="px-3 pt-2.5 text-[13px] font-bold text-white">
+            <div className="px-3 pt-2.5 text-[13px] font-bold text-inherit">
               {headerText}
             </div>
           )}
