@@ -1846,11 +1846,11 @@ export function UltraAddContactModal({
                           variant="secondary"
                           className="h-7 text-[11px]"
                           onClick={() => {
-                            setLeadSource('openstreetmap');
+                            setLeadSource('smart_free');
                             setLeadError(null);
                           }}
                         >
-                          Switch to Free OpenStreetMap
+                          Switch to Smart Free (OSM + Web)
                         </Button>
                       </div>
                     </div>
