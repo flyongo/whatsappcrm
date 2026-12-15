@@ -118,6 +118,7 @@ export function UltraAddContactModal({
   // WhatsApp Linked-Devices QR Bridge state
   const [bridgeUrl, setBridgeUrl] = useState('http://localhost:3101');
   const [cloudBridgeMode, setCloudBridgeMode] = useState(false);
+  const [cloudBridgeError, setCloudBridgeError] = useState<string | null>(null);
   const [bridgeSecret, setBridgeSecret] = useState('');
   const [showBridgeConfig, setShowBridgeConfig] = useState(false);
   const [bridgeOnline, setBridgeOnline] = useState<boolean | null>(null);
@@ -295,6 +296,11 @@ export function UltraAddContactModal({
       const cloudRes = await fetch('/api/contacts/wa-bridge');
       if (cloudRes.ok) {
         const cloudJson = await cloudRes.json();
+        if (cloudJson.configured) {
+          setCloudBridgeError(cloudJson.online ? null : cloudJson.error ?? 'Cloud bridge offline');
+        } else {
+          setCloudBridgeError(null);
+        }
         if (cloudJson.configured && cloudJson.online) {
           setCloudBridgeMode(true);
           setBridgeOnline(true);
@@ -1032,7 +1038,9 @@ export function UltraAddContactModal({
                           ? cloudBridgeMode
                             ? 'Cloud Bridge Online 24/7 — Ready to Generate QR'
                             : 'Bridge Online — Ready to Generate QR'
-                          : 'Bridge Offline (Local or VPS Needed)'}
+                          : cloudBridgeError
+                            ? `Cloud Bridge Issue: ${cloudBridgeError}`
+                            : 'Bridge Offline (Local or VPS Needed)'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">

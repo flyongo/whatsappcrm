@@ -3,7 +3,8 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 
 function getCloudBridgeConfig() {
-  const url = (process.env.WA_BRIDGE_URL ?? '').trim().replace(/\/$/, '')
+  const raw = (process.env.WA_BRIDGE_URL ?? '').trim().replace(/\/+$/, '')
+  const url = raw.replace(/\/(health|qr|connect)$/i, '')
   const secret = (process.env.WA_BRIDGE_SECRET ?? '').trim()
   return { url, secret }
 }
@@ -21,6 +22,14 @@ export async function GET() {
     if (!url) {
       return NextResponse.json({ configured: false, online: false })
     }
+    if (url.includes('whatsappcrm-orpin.vercel.app')) {
+      return NextResponse.json({
+        configured: true,
+        online: false,
+        error:
+          'WA_BRIDGE_URL points to the CRM website itself. It must point to your deployed scripts/wa-bridge container service.',
+      })
+    }
     try {
       const headers: Record<string, string> = {
         Accept: 'application/json',
@@ -33,14 +42,26 @@ export async function GET() {
         redirect: 'manual',
         signal: AbortSignal.timeout(10_000),
       })
-      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>
+      const json = (await res.json().catch(() => null)) as Record<string, unknown> | null
+      const isBridgePayload = Boolean(res.ok && json && json.ok === true)
       return NextResponse.json({
         configured: true,
-        online: res.ok,
-        ...json,
+        online: isBridgePayload,
+        statusCode: res.status,
+        error: isBridgePayload
+          ? null
+          : res.status === 401
+            ? 'WA_BRIDGE_SECRET mismatch (bridge returned 401).'
+            : `Cloud bridge /health returned HTTP ${res.status}.`,
+        ...(isBridgePayload && json ? json : {}),
       })
-    } catch {
-      return NextResponse.json({ configured: true, online: false })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unreachable'
+      return NextResponse.json({
+        configured: true,
+        online: false,
+        error: `Cloud bridge unreachable: ${msg}`,
+      })
     }
   } catch (err) {
     return toErrorResponse(err)
