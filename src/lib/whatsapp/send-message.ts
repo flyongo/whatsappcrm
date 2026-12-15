@@ -230,13 +230,22 @@ export async function sendMessageToConversation(
 
   const isMediaKind = (MEDIA_KINDS as readonly string[]).includes(messageType);
 
-  // Conversation + contact, account-scoped.
-  const { data: conversation, error: convError } = await db
-    .from('conversations')
-    .select('*, contact:contacts(*)')
-    .eq('id', conversationId)
-    .eq('account_id', accountId)
-    .single();
+  // Fetch conversation + contact and WhatsApp config in parallel to minimize
+  // outbound send latency before calling Meta Graph API.
+  const [convRes, cfgRes] = await Promise.all([
+    db
+      .from('conversations')
+      .select('*, contact:contacts(*)')
+      .eq('id', conversationId)
+      .eq('account_id', accountId)
+      .single(),
+    db
+      .from('whatsapp_config')
+      .select('*')
+      .eq('account_id', accountId)
+      .maybeSingle(),
+  ]);
+  const { data: conversation, error: convError } = convRes;
 
   if (convError || !conversation) {
     throw new SendMessageError('not_found', 'Conversation not found', 404);
@@ -334,12 +343,8 @@ export async function sendMessageToConversation(
   const hasValidPhone = resolvedTarget.isPhone;
   const sanitizedPhone = hasValidPhone ? sendTarget : '';
 
-  // WhatsApp config, account-scoped.
-  const { data: config, error: configError } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', accountId)
-    .single();
+  // WhatsApp config, account-scoped (already prefetched in parallel above).
+  const { data: config, error: configError } = cfgRes;
 
   if (configError || !config) {
     throw new SendMessageError(
@@ -598,8 +603,6 @@ export async function sendMessageToConversation(
     );
   }
 
-  await applyPendingMessageStatuses(supabaseAdmin(), accountId, waMessageId);
-
   const creditCat =
     messageType === 'template'
       ? mapTemplateCategoryToCreditCategory(templateRow?.category)
@@ -617,37 +620,41 @@ export async function sendMessageToConversation(
       ? interactivePayloadPreviewText(interactivePayload!)
       : persistedText || `[${messageType}]`;
 
-  await db
-    .from('conversations')
-    .update({
-      last_message_text: lastMessageText,
-      last_message_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', conversationId);
-
-  // Pause any active Flow run for this contact — the agent stepping in
-  // is the strongest "yield, human is here" signal. Best-effort.
-  try {
-    const { error: pauseErr } = await supabaseAdmin()
-      .from('flow_runs')
+  // Run post-insert status reconciliation, conversation preview update, and
+  // flow-run pause in parallel instead of sequentially.
+  await Promise.all([
+    applyPendingMessageStatuses(supabaseAdmin(), accountId, waMessageId),
+    db
+      .from('conversations')
       .update({
-        status: 'paused_by_agent',
-        ended_at: new Date().toISOString(),
-        end_reason: 'agent_replied',
+        last_message_text: lastMessageText,
+        last_message_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       })
-      .eq('account_id', accountId)
-      .eq('contact_id', contact.id)
-      .eq('status', 'active');
-    if (pauseErr) {
-      console.error('[flows] pause-on-agent-send failed:', pauseErr.message);
-    }
-  } catch (err) {
-    console.error(
-      '[flows] pause-on-agent-send threw:',
-      err instanceof Error ? err.message : err
-    );
-  }
+      .eq('id', conversationId),
+    (async () => {
+      try {
+        const { error: pauseErr } = await supabaseAdmin()
+          .from('flow_runs')
+          .update({
+            status: 'paused_by_agent',
+            ended_at: new Date().toISOString(),
+            end_reason: 'agent_replied',
+          })
+          .eq('account_id', accountId)
+          .eq('contact_id', contact.id)
+          .eq('status', 'active');
+        if (pauseErr) {
+          console.error('[flows] pause-on-agent-send failed:', pauseErr.message);
+        }
+      } catch (err) {
+        console.error(
+          '[flows] pause-on-agent-send threw:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    })(),
+  ]);
 
   return { messageId: messageRecord.id, whatsappMessageId: waMessageId };
 }

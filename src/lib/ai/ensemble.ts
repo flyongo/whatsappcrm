@@ -108,87 +108,109 @@ export async function generateBestEnsembleReply(args: {
     }
   }
 
-  // Smart First + Last + Fastest adaptive parallel race:
-  // Always includes the first saved model, the last saved model, and the fastest
-  // previously observed models (up to 4) so the quickest reliable provider wins in ~0.5–1.5s.
+  // Provider-diverse first wave (up to 4):
+  // Pick at least 1 model per unique (provider, baseUrl) first so a single
+  // provider's 503 maintenance_mode never fills all 4 slots and blocks healthy
+  // backup providers in the Multi-Model Pool.
   const modelSpeedCache =
     (globalThis as unknown as { __flyongoModelSpeed?: Map<string, number> }).__flyongoModelSpeed ??
     new Map<string, number>()
   ;(globalThis as unknown as { __flyongoModelSpeed?: Map<string, number> }).__flyongoModelSpeed =
     modelSpeedCache
 
+  const sortedBySpeed = [...pool].sort((a, b) => {
+    const ka = `${a.config.provider}:${a.config.model}`
+    const kb = `${b.config.provider}:${b.config.model}`
+    return (modelSpeedCache.get(ka) ?? 5_000) - (modelSpeedCache.get(kb) ?? 5_000)
+  })
+
   const prioritized: AiPoolEntry[] = []
   const pickedIds = new Set<string>()
+  const seenGateways = new Set<string>()
   const pushUnique = (e: AiPoolEntry | undefined) => {
     if (!e || pickedIds.has(e.id)) return
     pickedIds.add(e.id)
     prioritized.push(e)
   }
+
+  for (const e of sortedBySpeed) {
+    if (prioritized.length >= 4) break
+    const gw = `${e.config.provider}|${e.config.baseUrl ?? ''}`
+    if (!seenGateways.has(gw)) {
+      seenGateways.add(gw)
+      pushUnique(e)
+    }
+  }
   pushUnique(pool[0])
   pushUnique(pool[pool.length - 1])
-  const remainingBySpeed = [...pool].sort((a, b) => {
-    const ka = `${a.config.provider}:${a.config.model}`
-    const kb = `${b.config.provider}:${b.config.model}`
-    return (modelSpeedCache.get(ka) ?? 5_000) - (modelSpeedCache.get(kb) ?? 5_000)
-  })
-  for (const e of remainingBySpeed) {
+  for (const e of sortedBySpeed) {
     if (prioritized.length >= 4) break
     pushUnique(e)
   }
 
-  const activeSlice = prioritized
   type RaceHit = { entry: AiPoolEntry; res: GenerateResult; latencyMs: number }
   const successes: RaceHit[] = []
   let firstErr: unknown = null
 
-  await new Promise<void>((resolve) => {
-    let remaining = activeSlice.length
-    let settledDone = false
-    let graceTimer: ReturnType<typeof setTimeout> | null = null
+  const runWave = async (entries: AiPoolEntry[]) => {
+    if (entries.length === 0) return
+    await new Promise<void>((resolve) => {
+      let remaining = entries.length
+      let settledDone = false
+      let graceTimer: ReturnType<typeof setTimeout> | null = null
 
-    const finish = () => {
-      if (settledDone) return
-      settledDone = true
-      if (graceTimer) clearTimeout(graceTimer)
-      clearTimeout(hardTimer)
-      resolve()
-    }
+      const finish = () => {
+        if (settledDone) return
+        settledDone = true
+        if (graceTimer) clearTimeout(graceTimer)
+        clearTimeout(hardTimer)
+        resolve()
+      }
 
-    const hardTimer = setTimeout(finish, 6_500)
+      const hardTimer = setTimeout(finish, 6_500)
 
-    activeSlice.forEach((entry) => {
-      const started = performance.now()
-      void generateReply({
-        config: entry.config,
-        systemPrompt,
-        messages,
-      })
-        .then((res) => {
-          if (settledDone) return
-          if (res.text.trim() || res.handoff) {
-            const latencyMs = Math.round(performance.now() - started)
-            modelSpeedCache.set(`${entry.config.provider}:${entry.config.model}`, latencyMs)
-            successes.push({
-              entry,
-              res,
-              latencyMs,
-            })
-            const hitScore = heuristicScore(res.text, res.handoff)
-            if (!graceTimer && remaining > 1) {
-              // Strong reply? Wait just 200ms for any sibling; weak reply? Wait 600ms.
-              graceTimer = setTimeout(finish, hitScore >= 65 ? 200 : 600)
+      entries.forEach((entry) => {
+        const started = performance.now()
+        void generateReply({
+          config: entry.config,
+          systemPrompt,
+          messages,
+        })
+          .then((res) => {
+            if (settledDone) return
+            if (res.text.trim() || res.handoff) {
+              const latencyMs = Math.round(performance.now() - started)
+              modelSpeedCache.set(`${entry.config.provider}:${entry.config.model}`, latencyMs)
+              successes.push({
+                entry,
+                res,
+                latencyMs,
+              })
+              const hitScore = heuristicScore(res.text, res.handoff)
+              if (!graceTimer && remaining > 1) {
+                graceTimer = setTimeout(finish, hitScore >= 65 ? 200 : 600)
+              }
             }
-          }
-        })
-        .catch((err) => {
-          if (!firstErr) firstErr = err
-        })
-        .finally(() => {
-          remaining -= 1
-          if (remaining <= 0) finish()
-        })
+          })
+          .catch((err) => {
+            if (!firstErr) firstErr = err
+          })
+          .finally(() => {
+            remaining -= 1
+            if (remaining <= 0) finish()
+          })
+      })
     })
-  })
+  }
+
+  await runWave(prioritized)
+
+  // Wave 2 automatic failover: if every model in wave 1 failed (e.g. 503
+  // maintenance_mode), try any remaining active models from the pool.
+  if (successes.length === 0) {
+    const remainingEntries = pool.filter((e) => !pickedIds.has(e.id))
+    await runWave(remainingEntries)
+  }
 
   if (successes.length === 0) {
     throw firstErr instanceof Error ? firstErr : new Error('All active AI models failed to respond')

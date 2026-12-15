@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle, FlaskConical, Eye, EyeOff } from 'lucide-react';
+import { Layers, Loader2, Plus, Trash2, CheckCircle2, PauseCircle, FlaskConical, Eye, EyeOff, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { AI_PROVIDER_PRESETS, getProviderPreset } from '@/lib/ai/models';
+import { AI_PROVIDER_PRESETS, getProviderPreset, type AiModelOption } from '@/lib/ai/models';
 
 interface PoolConnector {
   id: string;
@@ -50,6 +50,8 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
   const [baseUrl, setBaseUrl] = useState('https://bedrock-mantle.us-east-1.api.aws/v1');
   const [apiKey, setApiKey] = useState('');
   const [customModelMode, setCustomModelMode] = useState(false);
+  const [liveModels, setLiveModels] = useState<AiModelOption[] | null>(null);
+  const [fetchingLive, setFetchingLive] = useState(false);
 
   const loadPool = useCallback(async () => {
     setLoading(true);
@@ -73,6 +75,83 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
     setPresetId(found.id);
     setModelId(found.defaultModel);
     setBaseUrl(found.baseUrl);
+    setLiveModels(null);
+  }
+
+  async function handleFetchLiveModels(autoSave = false) {
+    const preset = AI_PROVIDER_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    if (!apiKey.trim() && preset.id !== 'ollama') {
+      toast.error('Paste the API key first to fetch live models');
+      return;
+    }
+    setFetchingLive(true);
+    try {
+      const res = await fetch('/api/ai/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: preset.provider,
+          api_key: apiKey.trim() || undefined,
+          base_url: preset.provider === 'openai_compatible' ? baseUrl.trim() : undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(data.models) || data.models.length === 0) {
+        toast.error(data.error ?? 'Could not fetch live models from provider');
+        return;
+      }
+      const fetched = data.models as AiModelOption[];
+      setLiveModels(fetched);
+      setCustomModelMode(false);
+      setModelId(fetched[0].id);
+
+      if (autoSave) {
+        const existingKeys = new Set(
+          pool.map((p) => `${p.provider}|${p.config?.model ?? ''}|${p.config?.base_url ?? ''}`),
+        );
+        const picks: AiModelOption[] = [];
+        const flagship = fetched.find((m) => m.tier === 'flagship') ?? fetched[0];
+        const fast = fetched.find((m) => m.tier === 'fast' && m.id !== flagship?.id);
+        if (flagship) picks.push(flagship);
+        if (fast) picks.push(fast);
+        let savedCount = 0;
+        for (const m of picks) {
+          const dupKey = `${preset.connectorProvider}|${m.id}|${baseUrl.trim()}`;
+          if (existingKeys.has(dupKey)) continue;
+          const addRes = await fetch('/api/connectors', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              category: 'llm_fallback',
+              provider: preset.connectorProvider,
+              name: `${preset.label} · ${m.id}`,
+              is_active: true,
+              config: {
+                model: m.id,
+                ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}),
+              },
+              secrets: { api_key: apiKey.trim() || 'ollama' },
+            }),
+          });
+          if (addRes.ok) savedCount += 1;
+        }
+        if (savedCount > 0) {
+          await loadPool();
+          toast.success(`Fetched ${fetched.length} live models & auto-saved ${savedCount} to active pool!`);
+        } else {
+          toast.info(`Loaded ${fetched.length} live models (top models already in pool)`);
+        }
+      } else {
+        toast.success(
+          data.usedLive
+            ? `Loaded ${fetched.length} live models from ${preset.label}`
+            : `Loaded ${fetched.length} active models`,
+        );
+      }
+    } finally {
+      setFetchingLive(false);
+    }
   }
 
   async function handleTestNewKey() {
@@ -356,19 +435,44 @@ export function MultiModelPoolCard({ canEdit }: { canEdit: boolean }) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <Label className="text-[11px]">Model ID</Label>
-                  <button
-                    type="button"
-                    onClick={() => setCustomModelMode((v) => !v)}
-                    className="text-[10px] text-muted-foreground hover:text-foreground"
-                  >
-                    {customModelMode ? 'Use List' : 'Custom'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={fetchingLive}
+                      onClick={() => void handleFetchLiveModels(false)}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline disabled:opacity-50"
+                    >
+                      {fetchingLive ? (
+                        <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-2.5 w-2.5" />
+                      )}
+                      Fetch Live
+                    </button>
+                    <button
+                      type="button"
+                      disabled={fetchingLive}
+                      onClick={() => void handleFetchLiveModels(true)}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline disabled:opacity-50"
+                      title="Fetch live models and automatically save top flagship + fast models to the active pool"
+                    >
+                      <Sparkles className="h-2.5 w-2.5" />
+                      Auto-Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomModelMode((v) => !v)}
+                      className="text-[10px] text-muted-foreground hover:text-foreground"
+                    >
+                      {customModelMode ? 'Use List' : 'Custom'}
+                    </button>
+                  </div>
                 </div>
                 {(() => {
                   const activePreset = getProviderPreset(presetId);
-                  const models = activePreset?.models ?? [];
+                  const models = liveModels && liveModels.length > 0 ? liveModels : (activePreset?.models ?? []);
                   const inList = models.some((m) => m.id === modelId);
                   if (customModelMode || (!inList && modelId.trim() !== '')) {
                     return (
