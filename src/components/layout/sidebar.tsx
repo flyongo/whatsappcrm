@@ -21,6 +21,7 @@ import {
   LogOut,
   Megaphone,
   MessageSquare,
+  Phone,
   Plane,
   Radio,
   Settings,
@@ -159,7 +160,7 @@ import { useTranslations } from "next-intl";
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
-  const { profile, profileLoading, account, accountRole, enabledModules, signOut } = useAuth();
+  const { profile, profileLoading, account, accountRole, enabledModules, whatsappNumber, signOut } = useAuth();
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
   // Only surface the account-name strip when it actually carries
@@ -249,7 +250,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 CRM
               </span>
             </Link>
-          ) : !account?.name || /\bflyongo\b/i.test(account.name) ? (
+          ) : account?.name && /\bflyongo\b/i.test(account.name) ? (
             <Link href="/dashboard" className="flex items-center gap-2" aria-label={t("title")}>
               <FlyongoLogo wordmarkWidth={98} showCompactMark />
               <span className="rounded bg-[#FF6045]/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#FF6045]">
@@ -261,14 +262,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               href="/settings?tab=whatsapp"
               className="flex min-w-0 items-center gap-2 group"
               title="Upload WhatsApp Business profile logo"
-              aria-label={`${account.name} — Upload logo`}
+              aria-label={`${account?.name || "Your Business"} — Upload logo`}
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 bg-muted/50 text-[10px] font-semibold text-muted-foreground group-hover:border-primary group-hover:text-primary">
                 +
               </span>
               <div className="flex min-w-0 flex-col leading-tight">
                 <span className="truncate text-xs font-semibold text-foreground">
-                  {account.name}
+                  {account?.name || "Your Business"}
                 </span>
                 <span className="truncate text-[10px] text-muted-foreground group-hover:text-primary">
                   Upload logo
@@ -386,6 +387,18 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
 
         {/* User section */}
         <div className="shrink-0 border-t border-border p-3">
+          {!profileLoading ? (
+            <Link
+              href="/settings?tab=whatsapp"
+              className="mb-2 flex items-center gap-2 rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title={whatsappNumber ? `Linked WhatsApp: ${whatsappNumber}` : "Connect WhatsApp number"}
+            >
+              <Phone className="size-3.5 shrink-0 text-emerald-500" />
+              <span className="truncate font-medium">
+                {whatsappNumber ? whatsappNumber : "No WhatsApp linked"}
+              </span>
+            </Link>
+          ) : null}
           {/* Account name display — surfaced only when the account
               name differs from the user's own name (see
               `showAccountStrip`). For a default solo account the two

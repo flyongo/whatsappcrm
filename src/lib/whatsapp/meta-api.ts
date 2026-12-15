@@ -160,9 +160,12 @@ export async function getPhoneNumberHealth(
 ): Promise<MetaPhoneHealth> {
   const { phoneNumberId, accessToken } = args
   const headers = { Authorization: `Bearer ${accessToken}` }
-  const [response, limitResponse] = await Promise.all([
-    metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,quality_rating,calling_quality_rating`, { headers }),
+  const [response, limitResponse, callingResponse] = await Promise.all([
+    metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,quality_rating`, { headers }),
     metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=whatsapp_business_manager_messaging_limit`, { headers }).catch(
+      () => null
+    ),
+    metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=calling_quality_rating`, { headers }).catch(
       () => null
     ),
   ])
@@ -177,6 +180,15 @@ export async function getPhoneNumberHealth(
     > | null
     if (limit?.whatsapp_business_manager_messaging_limit) {
       health.whatsapp_business_manager_messaging_limit = limit.whatsapp_business_manager_messaging_limit
+    }
+  }
+  if (callingResponse?.ok) {
+    const calling = (await callingResponse.json().catch(() => null)) as Pick<
+      MetaPhoneHealth,
+      'calling_quality_rating'
+    > | null
+    if (calling?.calling_quality_rating) {
+      health.calling_quality_rating = calling.calling_quality_rating
     }
   }
   return health

@@ -7,3 +7,6 @@
 
 ALTER TABLE public.accounts
   ADD COLUMN IF NOT EXISTS logo_url TEXT;
+
+ALTER TABLE public.whatsapp_config
+  ADD COLUMN IF NOT EXISTS display_phone_number TEXT;

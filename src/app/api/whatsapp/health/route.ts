@@ -29,31 +29,59 @@ export async function GET() {
     const limit = checkRateLimit(`whatsapp-health:${userId}`, RATE_LIMITS.whatsappHealth)
     if (!limit.success) return rateLimitResponse(limit)
 
-    const { data: config } = await supabase
+    const primaryCfg = await supabase
       .from('whatsapp_config')
-      .select('phone_number_id, access_token, status')
+      .select('phone_number_id, access_token, status, display_phone_number')
       .eq('account_id', accountId)
       .maybeSingle()
+
+    let config = primaryCfg.data
+    if (primaryCfg.error?.code === '42703') {
+      const fallback = await supabase
+        .from('whatsapp_config')
+        .select('phone_number_id, access_token, status')
+        .eq('account_id', accountId)
+        .maybeSingle()
+      config = fallback.data as typeof config
+    }
 
     if (!config || config.status !== 'connected' || !config.phone_number_id) {
       return reply({ state: 'disconnected', ...EMPTY })
     }
+
+    const cachedDisplayNumber =
+      (config as { display_phone_number?: string | null }).display_phone_number ?? null
 
     try {
       const info = await getPhoneNumberHealth({
         phoneNumberId: config.phone_number_id,
         accessToken: decrypt(config.access_token),
       })
+      const displayNumber = info.display_phone_number ?? cachedDisplayNumber ?? null
+      if (info.display_phone_number && info.display_phone_number !== cachedDisplayNumber) {
+        try {
+          await supabase
+            .from('whatsapp_config')
+            .update({ display_phone_number: info.display_phone_number })
+            .eq('account_id', accountId)
+        } catch {
+          // Best-effort cache; never fail health check if update is unavailable
+        }
+      }
       return reply({
         state: 'connected',
-        displayPhoneNumber: info.display_phone_number ?? null,
+        displayPhoneNumber: displayNumber,
         quality: parseQualityRating(info.quality_rating),
         callingQuality: parseQualityRating(info.calling_quality_rating),
         limit: parseMessagingLimit(info.whatsapp_business_manager_messaging_limit),
       })
     } catch (err) {
       console.error('[whatsapp/health] lookup failed:', err instanceof Error ? err.message : err)
-      return reply({ state: 'unavailable', ...EMPTY })
+      return reply({
+        state: 'unavailable',
+        ...EMPTY,
+        displayPhoneNumber: cachedDisplayNumber,
+      })
     }
   } catch (err) {
     return toErrorResponse(err)

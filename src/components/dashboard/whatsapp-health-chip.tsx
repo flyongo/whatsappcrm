@@ -45,7 +45,9 @@ export function WhatsAppHealthChip() {
     health.state === 'disconnected'
       ? t('disconnected')
       : health.state === 'unavailable'
-        ? t('unavailable')
+        ? health.displayPhoneNumber
+          ? `${health.displayPhoneNumber} · ${t('unavailable')}`
+          : t('unavailable')
         : [health.displayPhoneNumber, t(`quality.${health.quality}`), limit].filter(Boolean).join(' · ')
 
   const dot =

@@ -55,6 +55,7 @@ interface AccountSummary {
   business_type: AccountBusinessType;
   enabled_modules: AccountEnabledModules;
   logo_url?: string | null;
+  whatsapp_number?: string | null;
 }
 
 /**
@@ -147,6 +148,7 @@ interface AuthContextValue {
   businessType: AccountBusinessType;
   enabledModules: AccountEnabledModules;
   logoUrl: string | null;
+  whatsappNumber: string | null;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -276,6 +278,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               code: accountErr.code,
             });
           } else if (account) {
+            let whatsappNumber: string | null = null;
+            const primaryWa = await supabase
+              .from("whatsapp_config")
+              .select("display_phone_number, phone_number_id")
+              .eq("account_id", data.account_id)
+              .maybeSingle();
+            let waCfg = primaryWa.data;
+            if (primaryWa.error?.code === "42703") {
+              const waFallback = await supabase
+                .from("whatsapp_config")
+                .select("phone_number_id")
+                .eq("account_id", data.account_id)
+                .maybeSingle();
+              waCfg = waFallback.data as typeof waCfg;
+            }
+            if (waCfg) {
+              whatsappNumber =
+                (waCfg as { display_phone_number?: string | null }).display_phone_number ||
+                waCfg.phone_number_id ||
+                null;
+            }
             const chatCfg = normalizeChatSettings(
               (account as { chat_settings?: unknown }).chat_settings,
             );
@@ -294,6 +317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               business_type: businessType,
               enabled_modules: enabledModules,
               logo_url: (account as { logo_url?: string | null }).logo_url ?? null,
+              whatsapp_number: whatsappNumber,
             };
           }
         }
@@ -484,6 +508,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         businessType: account?.business_type ?? "travel",
         enabledModules: account?.enabled_modules ?? DEFAULT_ENABLED_MODULES_TRAVEL,
         logoUrl: account?.logo_url ?? null,
+        whatsappNumber: account?.whatsapp_number ?? null,
         ...derived,
       }}
     >
@@ -531,6 +556,7 @@ export function useAuth(): AuthContextValue {
       businessType: "travel",
       enabledModules: DEFAULT_ENABLED_MODULES_TRAVEL,
       logoUrl: null,
+      whatsappNumber: null,
     };
   }
   return ctx;
