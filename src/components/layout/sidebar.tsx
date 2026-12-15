@@ -159,7 +159,7 @@ import { useTranslations } from "next-intl";
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
-  const { profile, profileLoading, account, accountRole, signOut } = useAuth();
+  const { profile, profileLoading, account, accountRole, enabledModules, signOut } = useAuth();
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
   // Only surface the account-name strip when it actually carries
@@ -254,7 +254,15 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 {section.title}
               </p>
               <ul className="flex flex-col gap-0.5">
-                {section.items.map((item) => {
+                {section.items
+                  .filter((item) => {
+                    if (item.href === "/travel") return enabledModules.travel_desk;
+                    if (item.href === "/travel-catalogs") return enabledModules.travel_catalogs;
+                    if (item.href === "/commerce") return enabledModules.commerce;
+                    if (item.href === "/ads") return enabledModules.ads;
+                    return true;
+                  })
+                  .map((item) => {
                   const isActive =
                     pathname === item.href ||
                     (item.href !== "/dashboard" && pathname.startsWith(item.href));

@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import {
+  normalizeBusinessType,
   normalizeCampaignSettings,
   normalizeChatSettings,
+  normalizeEnabledModules,
   normalizeOptinSettings,
   normalizeWaPayConfig,
 } from '@/lib/settings/workspace-settings'
@@ -12,7 +14,7 @@ export async function GET() {
     const { supabase, accountId, role } = await requireRole('viewer')
     const { data, error } = await supabase
       .from('accounts')
-      .select('optin_settings, chat_settings, campaign_settings, wa_pay_config, default_currency, default_timezone, default_country_code')
+      .select('business_type, enabled_modules, optin_settings, chat_settings, campaign_settings, wa_pay_config, default_currency, default_timezone, default_country_code')
       .eq('id', accountId)
       .maybeSingle()
 
@@ -20,8 +22,11 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
+    const businessType = normalizeBusinessType(data?.business_type)
     return NextResponse.json({
       role,
+      business_type: businessType,
+      enabled_modules: normalizeEnabledModules(data?.enabled_modules, businessType),
       optin_settings: normalizeOptinSettings(data?.optin_settings),
       chat_settings: normalizeChatSettings(data?.chat_settings),
       campaign_settings: normalizeCampaignSettings(data?.campaign_settings),
@@ -37,13 +42,27 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const { supabase, accountId } = await requireRole('admin')
+    const { supabase, accountId, role } = await requireRole('admin')
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     }
 
+    if (('business_type' in body || 'enabled_modules' in body) && role !== 'owner') {
+      return NextResponse.json(
+        { error: 'Only the account owner can update business type or enabled modules.' },
+        { status: 403 },
+      )
+    }
+
     const update: Record<string, unknown> = {}
+    if ('business_type' in body) {
+      update.business_type = normalizeBusinessType(body.business_type)
+    }
+    if ('enabled_modules' in body) {
+      const targetType = normalizeBusinessType(body.business_type ?? 'travel')
+      update.enabled_modules = normalizeEnabledModules(body.enabled_modules, targetType)
+    }
     if ('optin_settings' in body) {
       update.optin_settings = normalizeOptinSettings(body.optin_settings)
     }
@@ -65,14 +84,17 @@ export async function PATCH(request: Request) {
       .from('accounts')
       .update(update)
       .eq('id', accountId)
-      .select('optin_settings, chat_settings, campaign_settings, wa_pay_config')
+      .select('business_type, enabled_modules, optin_settings, chat_settings, campaign_settings, wa_pay_config')
       .single()
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
+    const businessType = normalizeBusinessType(data?.business_type)
     return NextResponse.json({
+      business_type: businessType,
+      enabled_modules: normalizeEnabledModules(data?.enabled_modules, businessType),
       optin_settings: normalizeOptinSettings(data?.optin_settings),
       chat_settings: normalizeChatSettings(data?.chat_settings),
       campaign_settings: normalizeCampaignSettings(data?.campaign_settings),

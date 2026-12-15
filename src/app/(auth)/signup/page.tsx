@@ -39,6 +39,8 @@ function SignupPageInner() {
   const t = useTranslations("SignupPage");
 
   const [fullName, setFullName] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [businessType, setBusinessType] = useState<"travel" | "general">("travel");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -84,6 +86,12 @@ function SignupPageInner() {
       options: {
         data: {
           full_name: fullName,
+          ...(inviteToken
+            ? {}
+            : {
+                business_name: businessName.trim() || fullName.trim(),
+                business_type: businessType,
+              }),
         },
         emailRedirectTo,
       },
@@ -185,6 +193,41 @@ function SignupPageInner() {
                 className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
+
+            {!inviteToken && (
+              <>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="businessName" className="text-muted-foreground">
+                    Business Name
+                  </Label>
+                  <Input
+                    id="businessName"
+                    type="text"
+                    placeholder="e.g. Acme Travels or Acme Retail"
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="businessType" className="text-muted-foreground">
+                    Business Type
+                  </Label>
+                  <select
+                    id="businessType"
+                    value={businessType}
+                    onChange={(e) =>
+                      setBusinessType(e.target.value === "general" ? "general" : "travel")
+                    }
+                    className="h-10 rounded-md border border-border bg-muted px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                  >
+                    <option value="travel">Travel Business (Flights, Hotels &amp; Holidays enabled)</option>
+                    <option value="general">Non-Travel / General Business (Travel modules off, toggleable later)</option>
+                  </select>
+                </div>
+              </>
+            )}
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="email" className="text-muted-foreground">

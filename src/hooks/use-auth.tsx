@@ -21,9 +21,13 @@ import {
   type AccountRole,
 } from "@/lib/auth/roles";
 import {
+  DEFAULT_ENABLED_MODULES_TRAVEL,
+  normalizeBusinessType,
   normalizeChatSettings,
+  normalizeEnabledModules,
   shouldMaskPhones,
 } from "@/lib/settings/workspace-settings";
+import type { AccountBusinessType, AccountEnabledModules } from "@/types";
 
 interface Profile {
   id: string;
@@ -48,6 +52,8 @@ interface AccountSummary {
    *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
   default_currency: string;
   number_masking_for_agents?: boolean;
+  business_type: AccountBusinessType;
+  enabled_modules: AccountEnabledModules;
 }
 
 /**
@@ -137,6 +143,8 @@ interface AuthContextValue {
   canSendMessages: boolean;
   /** AiSensy PREMIUM: True if agent/viewer phone masking is active. */
   maskPhones: boolean;
+  businessType: AccountBusinessType;
+  enabledModules: AccountEnabledModules;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -242,13 +250,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // account name lookup itself can't.
         let accountRow: AccountSummary | null = null;
         if (data.account_id) {
-          const { data: account, error: accountErr } = await supabase
+          let { data: account, error: accountErr } = await supabase
             .from("accounts")
             // default_currency added in migration 021; narrowed to the
             // USD fallback below for older schemas where it reads null.
-            .select("id, name, default_currency, chat_settings")
+            .select("id, name, default_currency, chat_settings, business_type, enabled_modules")
             .eq("id", data.account_id)
             .maybeSingle();
+          if (accountErr?.code === "42703") {
+            const fallback = await supabase
+              .from("accounts")
+              .select("id, name, default_currency, chat_settings")
+              .eq("id", data.account_id)
+              .maybeSingle();
+            account = fallback.data as typeof account;
+            accountErr = fallback.error;
+          }
           if (accountErr) {
             console.error("[AuthProvider] fetchAccount error:", {
               message: accountErr.message,
@@ -260,11 +277,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const chatCfg = normalizeChatSettings(
               (account as { chat_settings?: unknown }).chat_settings,
             );
+            const businessType = normalizeBusinessType(
+              (account as { business_type?: unknown }).business_type,
+            );
+            const enabledModules = normalizeEnabledModules(
+              (account as { enabled_modules?: unknown }).enabled_modules,
+              businessType,
+            );
             accountRow = {
               id: account.id,
               name: account.name,
               default_currency: account.default_currency ?? DEFAULT_CURRENCY,
               number_masking_for_agents: chatCfg.number_masking_for_agents,
+              business_type: businessType,
+              enabled_modules: enabledModules,
             };
           }
         }
@@ -452,6 +478,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         maskPhones: shouldMaskPhones(derived.accountRole ?? undefined, {
           number_masking_for_agents: Boolean(account?.number_masking_for_agents),
         }),
+        businessType: account?.business_type ?? "travel",
+        enabledModules: account?.enabled_modules ?? DEFAULT_ENABLED_MODULES_TRAVEL,
         ...derived,
       }}
     >
@@ -496,6 +524,8 @@ export function useAuth(): AuthContextValue {
       canEditSettings: false,
       canSendMessages: false,
       maskPhones: false,
+      businessType: "travel",
+      enabledModules: DEFAULT_ENABLED_MODULES_TRAVEL,
     };
   }
   return ctx;

@@ -929,6 +929,16 @@ export interface WorkspaceWaPayConfig {
   order_confirmation_text: string;
 }
 
+export type AccountBusinessType = 'travel' | 'general';
+
+export interface AccountEnabledModules {
+  travel_desk: boolean;
+  travel_catalogs: boolean;
+  commerce: boolean;
+  ads: boolean;
+  ai_concierge: boolean;
+}
+
 export interface OptConsentEvent {
   id: string;
   account_id: string;

@@ -239,6 +239,8 @@ export async function GET() {
       connected: true,
       phone_info: phoneInfo,
       waba_subscription: wabaSubscription,
+      meta_app_id: (config as { meta_app_id?: string | null }).meta_app_id ?? null,
+      has_meta_app_secret: Boolean((config as { meta_app_secret?: string | null }).meta_app_secret),
     })
   } catch (error) {
     console.error('Error in WhatsApp config GET:', error)
@@ -268,7 +270,15 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const body = await request.json()
-    const { phone_number_id, waba_id, verify_token, pin } = body
+    const { phone_number_id, waba_id, verify_token, pin, meta_app_id, meta_app_secret } = body
+    const cleanMetaAppId =
+      typeof meta_app_id === 'string' && meta_app_id.trim() ? meta_app_id.trim() : null
+    if (cleanMetaAppId && !isNumericMetaId(cleanMetaAppId)) {
+      return NextResponse.json(
+        { error: 'Meta App ID must contain digits only.', field: 'meta_app_id' },
+        { status: 400 }
+      )
+    }
     let access_token: string | undefined =
       typeof body.access_token === 'string' && body.access_token.trim()
         ? body.access_token.trim()
@@ -430,19 +440,23 @@ export async function POST(request: Request) {
     // rather than null it out.
     const { data: existing } = await supabase
       .from('whatsapp_config')
-      .select('id, registered_at, phone_number_id, verify_token')
+      .select('id, registered_at, phone_number_id, verify_token, meta_app_id, meta_app_secret')
       .eq('account_id', accountId)
       .maybeSingle()
 
     // Encrypt sensitive tokens before storing
     let encryptedAccessToken: string
     let encryptedVerifyToken: string | null
+    let encryptedMetaAppSecret: string | null = existing?.meta_app_secret ?? null
     try {
       encryptedAccessToken = encrypt(access_token)
       encryptedVerifyToken = resolveVerifyTokenForSave(
         verify_token,
         existing?.verify_token ?? null
       )
+      if (typeof meta_app_secret === 'string' && meta_app_secret.trim()) {
+        encryptedMetaAppSecret = encrypt(meta_app_secret.trim())
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown encryption error'
       console.error('Encryption failed:', message)
@@ -540,6 +554,8 @@ export async function POST(request: Request) {
     const baseRow = {
       phone_number_id,
       waba_id: waba_id || null,
+      meta_app_id: cleanMetaAppId ?? existing?.meta_app_id ?? null,
+      meta_app_secret: encryptedMetaAppSecret,
       access_token: encryptedAccessToken,
       verify_token: encryptedVerifyToken,
       status: registrationError ? 'disconnected' : 'connected',

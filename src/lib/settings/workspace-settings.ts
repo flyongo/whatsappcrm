@@ -1,4 +1,6 @@
 import type {
+  AccountBusinessType,
+  AccountEnabledModules,
   DayKey,
   InstagramQuickflowsConfig,
   RolePermissionMatrix,
@@ -471,5 +473,42 @@ export function normalizeRolePermissions(raw: unknown): RolePermissionMatrix {
   return {
     agent: pick('agent'),
     viewer: pick('viewer'),
+  }
+}
+
+export const DEFAULT_ENABLED_MODULES_TRAVEL: AccountEnabledModules = {
+  travel_desk: true,
+  travel_catalogs: true,
+  commerce: true,
+  ads: true,
+  ai_concierge: true,
+}
+
+export const DEFAULT_ENABLED_MODULES_GENERAL: AccountEnabledModules = {
+  travel_desk: false,
+  travel_catalogs: false,
+  commerce: true,
+  ads: true,
+  ai_concierge: true,
+}
+
+export function normalizeBusinessType(raw: unknown): AccountBusinessType {
+  return raw === 'general' ? 'general' : 'travel'
+}
+
+export function normalizeEnabledModules(
+  raw: unknown,
+  businessType: AccountBusinessType = 'travel',
+): AccountEnabledModules {
+  const defaults =
+    businessType === 'general' ? DEFAULT_ENABLED_MODULES_GENERAL : DEFAULT_ENABLED_MODULES_TRAVEL
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<AccountEnabledModules>
+  return {
+    travel_desk: typeof src.travel_desk === 'boolean' ? src.travel_desk : defaults.travel_desk,
+    travel_catalogs:
+      typeof src.travel_catalogs === 'boolean' ? src.travel_catalogs : defaults.travel_catalogs,
+    commerce: typeof src.commerce === 'boolean' ? src.commerce : defaults.commerce,
+    ads: typeof src.ads === 'boolean' ? src.ads : defaults.ads,
+    ai_concierge: typeof src.ai_concierge === 'boolean' ? src.ai_concierge : defaults.ai_concierge,
   }
 }
