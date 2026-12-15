@@ -218,7 +218,9 @@ export async function GET() {
     if (config.waba_id) {
       try {
         const subs = await getSubscribedApps({ wabaId: config.waba_id, accessToken })
-        const state = appSubscriptionState(subs, process.env.META_APP_ID)
+        const expectedAppId =
+          (config as { meta_app_id?: string | null }).meta_app_id?.trim() || null
+        const state = appSubscriptionState(subs, expectedAppId)
         wabaSubscription = {
           checked: true,
           subscribed: state.subscribed,

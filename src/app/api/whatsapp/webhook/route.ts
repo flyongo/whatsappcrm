@@ -341,9 +341,14 @@ export async function POST(request: Request) {
   if (!sigValid && signature) {
     try {
       const parsed = JSON.parse(rawBody) as {
-        entry?: Array<{ changes?: Array<{ value?: { metadata?: { phone_number_id?: string } } }> }>
+        entry?: Array<{
+          id?: string
+          changes?: Array<{ value?: { metadata?: { phone_number_id?: string } } }>
+        }>
       }
       const phoneId = parsed?.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id
+      const wabaId = parsed?.entry?.[0]?.id
+      const candidateSecrets: string[] = []
       if (phoneId) {
         const { data: cfg } = await supabaseAdmin()
           .from('whatsapp_config')
@@ -351,8 +356,23 @@ export async function POST(request: Request) {
           .eq('phone_number_id', phoneId)
           .maybeSingle()
         if (cfg?.meta_app_secret) {
-          sigValid = verifyMetaWebhookSignature(rawBody, signature, [decrypt(cfg.meta_app_secret)])
+          candidateSecrets.push(decrypt(cfg.meta_app_secret))
         }
+      }
+      if (candidateSecrets.length === 0 && wabaId) {
+        const { data: wabaCfgs } = await supabaseAdmin()
+          .from('whatsapp_config')
+          .select('meta_app_secret')
+          .eq('waba_id', wabaId)
+          .not('meta_app_secret', 'is', null)
+        for (const row of wabaCfgs ?? []) {
+          if (row.meta_app_secret) {
+            candidateSecrets.push(decrypt(row.meta_app_secret))
+          }
+        }
+      }
+      if (candidateSecrets.length > 0) {
+        sigValid = verifyMetaWebhookSignature(rawBody, signature, candidateSecrets)
       }
     } catch {
       // ignore parse/decrypt errors; sigValid remains false
