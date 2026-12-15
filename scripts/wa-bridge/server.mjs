@@ -11,19 +11,44 @@ import makeWASocket, {
 
 const PORT = Number(process.env.PORT || 3101);
 const SECRET = process.env.WA_BRIDGE_SECRET || '';
-const BRIDGE_VERSION = '2.2.0';
-const AUTH_DIR = path.resolve(process.cwd(), 'wa-bridge-auth');
+const BRIDGE_VERSION = '3.0.0';
+const AUTH_ROOT = path.resolve(process.cwd(), 'wa-bridge-auth');
 
-let sock = null;
-let status = 'disconnected'; // 'disconnected' | 'connecting' | 'qr_ready' | 'connected'
-let latestQrDataUrl = null;
-let lastError = null;
-let reconnectAttempts = 0;
-let manualLogout = false;
-let pendingCredsSave = Promise.resolve();
-let cachedGroups = null;
-let cachedGroupsAt = 0;
-const contactStore = new Map(); // phone -> { phone, name }
+/**
+ * Multi-tenant session store: each CRM accountId gets its own isolated
+ * Baileys socket, QR state, contact cache, group cache, and auth directory.
+ * Defaults to "default" when x-account-id is omitted (local single-user mode).
+ */
+const sessions = new Map();
+
+function sanitizeAccountId(raw) {
+  if (typeof raw !== 'string') return 'default';
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return cleaned.length > 0 && cleaned.length <= 64 ? cleaned : 'default';
+}
+
+function getSession(accountId) {
+  const id = sanitizeAccountId(accountId);
+  let s = sessions.get(id);
+  if (!s) {
+    s = {
+      accountId: id,
+      authDir: path.join(AUTH_ROOT, id),
+      sock: null,
+      status: 'disconnected', // 'disconnected' | 'connecting' | 'qr_ready' | 'connected'
+      latestQrDataUrl: null,
+      lastError: null,
+      reconnectAttempts: 0,
+      manualLogout: false,
+      pendingCredsSave: Promise.resolve(),
+      cachedGroups: null,
+      cachedGroupsAt: 0,
+      contactStore: new Map(),
+    };
+    sessions.set(id, s);
+  }
+  return s;
+}
 
 function jidToPhone(jid) {
   if (!jid || typeof jid !== 'string') return '';
@@ -41,15 +66,15 @@ function sendJson(res, code, body) {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, x-bridge-secret',
+    'Access-Control-Allow-Headers': 'Content-Type, x-bridge-secret, x-account-id',
     'Access-Control-Allow-Private-Network': 'true',
   });
   res.end(JSON.stringify(body));
 }
 
-function clearAuthDir() {
-  if (fs.existsSync(AUTH_DIR)) {
-    fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+function clearAuthDir(session) {
+  if (fs.existsSync(session.authDir)) {
+    fs.rmSync(session.authDir, { recursive: true, force: true });
   }
 }
 
@@ -71,51 +96,57 @@ function readJsonBody(req) {
   });
 }
 
-async function startSocket({ isReconnect = false } = {}) {
+async function startSocket(session, { isReconnect = false } = {}) {
   if (
     !isReconnect &&
-    sock &&
-    (status === 'connecting' || status === 'qr_ready' || status === 'connected')
+    session.sock &&
+    (session.status === 'connecting' ||
+      session.status === 'qr_ready' ||
+      session.status === 'connected')
   ) {
     return;
   }
 
-  manualLogout = false;
+  session.manualLogout = false;
   if (!isReconnect) {
-    reconnectAttempts = 0;
-    lastError = null;
+    session.reconnectAttempts = 0;
+    session.lastError = null;
   }
-  status = 'connecting';
-  latestQrDataUrl = null;
+  session.status = 'connecting';
+  session.latestQrDataUrl = null;
 
-  await pendingCredsSave.catch(() => {});
+  fs.mkdirSync(session.authDir, { recursive: true });
+  await session.pendingCredsSave.catch(() => {});
   // eslint-disable-next-line react-hooks/rules-of-hooks -- Baileys auth helper, not a React hook
-  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+  const { state, saveCreds } = await useMultiFileAuthState(session.authDir);
   const { version } = await fetchLatestBaileysVersion();
 
   // Strictly read-only, low-footprint WhatsApp Web session:
   // - syncFullHistory: false avoids downloading gigabytes of old chat history
-  // - markOnlineOnConnect: false keeps the personal phone offline/quiet
-  sock = makeWASocket({
+  // - markOnlineOnConnect: false keeps the phone offline/quiet
+  const sock = makeWASocket({
     version,
     auth: state,
     browser: Browsers.macOS('Chrome'),
-    printQRInTerminal: true,
+    printQRInTerminal: session.accountId === 'default',
     syncFullHistory: false,
     markOnlineOnConnect: false,
     connectTimeoutMs: 60_000,
     keepAliveIntervalMs: 30_000,
   });
+  session.sock = sock;
 
   sock.ev.on('creds.update', () => {
-    pendingCredsSave = pendingCredsSave.then(() => saveCreds()).catch(() => {});
+    session.pendingCredsSave = session.pendingCredsSave
+      .then(() => saveCreds())
+      .catch(() => {});
   });
 
   sock.ev.on('contacts.upsert', (contacts) => {
     for (const c of contacts) {
       const phone = extractPhone(c);
       if (phone.length >= 7) {
-        contactStore.set(phone, {
+        session.contactStore.set(phone, {
           phone,
           name: c.name || c.notify || c.verifiedName || phone,
         });
@@ -127,8 +158,8 @@ async function startSocket({ isReconnect = false } = {}) {
     for (const c of updates) {
       const phone = extractPhone(c);
       if (phone.length >= 7 && (c.name || c.notify)) {
-        const prev = contactStore.get(phone);
-        contactStore.set(phone, {
+        const prev = session.contactStore.get(phone);
+        session.contactStore.set(phone, {
           phone,
           name: c.name || c.notify || prev?.name || phone,
         });
@@ -140,7 +171,7 @@ async function startSocket({ isReconnect = false } = {}) {
     for (const c of contacts || []) {
       const phone = extractPhone(c);
       if (phone.length >= 7) {
-        contactStore.set(phone, {
+        session.contactStore.set(phone, {
           phone,
           name: c.name || c.notify || phone,
         });
@@ -151,25 +182,28 @@ async function startSocket({ isReconnect = false } = {}) {
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
-      status = 'qr_ready';
-      lastError = null;
-      latestQrDataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
+      session.status = 'qr_ready';
+      session.lastError = null;
+      session.latestQrDataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
     }
     if (connection === 'open') {
-      status = 'connected';
-      latestQrDataUrl = null;
-      lastError = null;
-      reconnectAttempts = 0;
-      console.log('[wa-bridge] Connected (read-only safe mode) as', sock?.user?.id);
+      session.status = 'connected';
+      session.latestQrDataUrl = null;
+      session.lastError = null;
+      session.reconnectAttempts = 0;
+      console.log(
+        `[wa-bridge][${session.accountId}] Connected (read-only safe mode) as`,
+        sock?.user?.id,
+      );
     } else if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
       const reasonMsg =
         lastDisconnect?.error?.message || `Connection closed (${code || 'unknown'})`;
-      sock = null;
-      latestQrDataUrl = null;
+      session.sock = null;
+      session.latestQrDataUrl = null;
 
-      if (manualLogout) {
-        status = 'disconnected';
+      if (session.manualLogout) {
+        session.status = 'disconnected';
         return;
       }
 
@@ -181,36 +215,56 @@ async function startSocket({ isReconnect = false } = {}) {
         code === 405;
 
       if (isBadSession) {
-        clearAuthDir();
-        status = 'disconnected';
-        lastError = `Session rejected (${code}). Click Generate QR to pair freshly.`;
+        clearAuthDir(session);
+        session.status = 'disconnected';
+        session.lastError = `Session rejected (${code}). Click Generate QR to pair freshly.`;
         return;
       }
 
-      // WhatsApp Multi-Device closes with 515 (restartRequired) right after QR scan.
-      // Wait for creds.json flush, then reconnect immediately with saved creds.
+      // WhatsApp Multi-Device closes with 515 (restartRequired) right after QR scan,
+      // or transient network drops in 24/7 cloud mode. Reconnect with backoff.
       const isRestart =
         code === DisconnectReason.restartRequired || code === 515;
-      if ((isRestart || reconnectAttempts < 5) && reconnectAttempts < 6) {
-        reconnectAttempts += 1;
-        status = 'connecting';
+      if (isRestart || session.reconnectAttempts < 8) {
+        session.reconnectAttempts += 1;
+        session.status = 'connecting';
+        const delayMs = isRestart
+          ? 500
+          : Math.min(30_000, 1500 * session.reconnectAttempts);
         console.log(
-          `[wa-bridge] Reconnecting after code=${code} (attempt ${reconnectAttempts})...`,
+          `[wa-bridge][${session.accountId}] Reconnecting after code=${code} (attempt ${session.reconnectAttempts})...`,
         );
-        await pendingCredsSave.catch(() => {});
+        await session.pendingCredsSave.catch(() => {});
         setTimeout(() => {
-          void startSocket({ isReconnect: true }).catch((err) => {
-            status = 'disconnected';
-            lastError = err instanceof Error ? err.message : 'Reconnect failed';
+          void startSocket(session, { isReconnect: true }).catch((err) => {
+            session.status = 'disconnected';
+            session.lastError = err instanceof Error ? err.message : 'Reconnect failed';
           });
-        }, isRestart ? 500 : 1500);
+        }, delayMs);
         return;
       }
 
-      status = 'disconnected';
-      lastError = reasonMsg;
+      session.status = 'disconnected';
+      session.lastError = reasonMsg;
     }
   });
+}
+
+function restoreExistingSessions() {
+  if (!fs.existsSync(AUTH_ROOT)) return;
+  const entries = fs.readdirSync(AUTH_ROOT, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const credsPath = path.join(AUTH_ROOT, entry.name, 'creds.json');
+    if (fs.existsSync(credsPath)) {
+      const session = getSession(entry.name);
+      console.log(`[wa-bridge] Auto-restoring 24/7 session for account=${session.accountId}`);
+      void startSocket(session, { isReconnect: true }).catch((err) => {
+        session.status = 'disconnected';
+        session.lastError = err instanceof Error ? err.message : 'Restore failed';
+      });
+    }
+  }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -218,7 +272,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, x-bridge-secret',
+      'Access-Control-Allow-Headers': 'Content-Type, x-bridge-secret, x-account-id',
       'Access-Control-Allow-Private-Network': 'true',
     });
     res.end();
@@ -231,35 +285,48 @@ const server = http.createServer(async (req, res) => {
   }
 
   const url = (req.url || '/').split('?')[0];
+  const session = getSession(req.headers['x-account-id']);
 
   try {
-    if (url === '/health' || url === '/qr') {
+    if (url === '/' || url === '/health' || url === '/qr') {
       sendJson(res, 200, {
         ok: true,
         bridgeVersion: BRIDGE_VERSION,
-        status,
-        qrDataUrl: latestQrDataUrl,
-        me: sock?.user ? { id: sock.user.id, name: sock.user.name } : null,
-        contactsCount: contactStore.size,
-        error: lastError,
+        multiTenant: true,
+        accountId: session.accountId,
+        status: session.status,
+        qrDataUrl: session.latestQrDataUrl,
+        me: session.sock?.user
+          ? { id: session.sock.user.id, name: session.sock.user.name }
+          : null,
+        contactsCount: session.contactStore.size,
+        activeSessions: sessions.size,
+        error: session.lastError,
         safeMode: 'read-only',
       });
       return;
     }
 
     if (url === '/connect' && req.method === 'POST') {
-      await startSocket();
+      await startSocket(session);
       const deadline = Date.now() + 3500;
-      while (!latestQrDataUrl && status === 'connecting' && Date.now() < deadline) {
+      while (
+        !session.latestQrDataUrl &&
+        session.status === 'connecting' &&
+        Date.now() < deadline
+      ) {
         await new Promise((r) => setTimeout(r, 200));
       }
       sendJson(res, 200, {
         ok: true,
         bridgeVersion: BRIDGE_VERSION,
-        status,
-        qrDataUrl: latestQrDataUrl,
-        me: sock?.user ? { id: sock.user.id, name: sock.user.name } : null,
-        error: lastError,
+        accountId: session.accountId,
+        status: session.status,
+        qrDataUrl: session.latestQrDataUrl,
+        me: session.sock?.user
+          ? { id: session.sock.user.id, name: session.sock.user.name }
+          : null,
+        error: session.lastError,
       });
       return;
     }
@@ -268,24 +335,26 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const digits = String(body.phone || '').replace(/\D/g, '');
       if (digits.length < 10) {
-        sendJson(res, 400, { error: 'Enter full phone number with country code (e.g. 919876543210)' });
+        sendJson(res, 400, {
+          error: 'Enter full phone number with country code (e.g. 919876543210)',
+        });
         return;
       }
-      await startSocket();
+      await startSocket(session);
       const deadline = Date.now() + 4000;
-      while (!sock && Date.now() < deadline) {
+      while (!session.sock && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 200));
       }
-      if (!sock) {
+      if (!session.sock) {
         sendJson(res, 500, { error: 'Socket not ready yet. Try again.' });
         return;
       }
-      const code = await sock.requestPairingCode(digits);
+      const code = await session.sock.requestPairingCode(digits);
       sendJson(res, 200, {
         ok: true,
         bridgeVersion: BRIDGE_VERSION,
         pairingCode: code,
-        status,
+        status: session.status,
       });
       return;
     }
@@ -293,21 +362,21 @@ const server = http.createServer(async (req, res) => {
     if (url === '/contacts') {
       sendJson(res, 200, {
         ok: true,
-        contacts: Array.from(contactStore.values()),
+        contacts: Array.from(session.contactStore.values()),
       });
       return;
     }
 
     if (url === '/groups') {
-      if (!sock || status !== 'connected') {
+      if (!session.sock || session.status !== 'connected') {
         sendJson(res, 400, { error: 'WhatsApp is not connected yet. Scan QR first.' });
         return;
       }
-      if (cachedGroups && Date.now() - cachedGroupsAt < 60_000) {
-        sendJson(res, 200, { ok: true, groups: cachedGroups, cached: true });
+      if (session.cachedGroups && Date.now() - session.cachedGroupsAt < 60_000) {
+        sendJson(res, 200, { ok: true, groups: session.cachedGroups, cached: true });
         return;
       }
-      const rawGroups = await sock.groupFetchAllParticipating();
+      const rawGroups = await session.sock.groupFetchAllParticipating();
       const groups = Object.values(rawGroups || {}).map((g) => ({
         id: g.id,
         subject: g.subject || 'Unnamed Group',
@@ -315,7 +384,7 @@ const server = http.createServer(async (req, res) => {
         participants: (g.participants || [])
           .map((p) => {
             const phone = extractPhone(p);
-            const cached = contactStore.get(phone);
+            const cached = session.contactStore.get(phone);
             return {
               phone,
               name: cached?.name || phone,
@@ -324,16 +393,17 @@ const server = http.createServer(async (req, res) => {
           })
           .filter((p) => p.phone.length >= 7),
       }));
-      cachedGroups = groups;
-      cachedGroupsAt = Date.now();
+      session.cachedGroups = groups;
+      session.cachedGroupsAt = Date.now();
       sendJson(res, 200, { ok: true, groups });
       return;
     }
 
     if (url === '/check-whatsapp' && req.method === 'POST') {
-      if (!sock || status !== 'connected') {
+      if (!session.sock || session.status !== 'connected') {
         sendJson(res, 400, {
-          error: 'WhatsApp QR bridge is not connected. Scan QR first to verify WhatsApp numbers.',
+          error:
+            'WhatsApp QR bridge is not connected. Scan QR first to verify WhatsApp numbers.',
         });
         return;
       }
@@ -350,7 +420,7 @@ const server = http.createServer(async (req, res) => {
       const results = {};
       const toQuery = [];
       for (const d of uniqueDigits) {
-        if (contactStore.has(d)) {
+        if (session.contactStore.has(d)) {
           results[d] = true;
         } else {
           toQuery.push(d);
@@ -362,7 +432,7 @@ const server = http.createServer(async (req, res) => {
         const chunk = toQuery.slice(i, i + 25);
         const jids = chunk.map((d) => `${d}@s.whatsapp.net`);
         try {
-          const waRes = await sock.onWhatsApp(...jids);
+          const waRes = await session.sock.onWhatsApp(...jids);
           const foundSet = new Set();
           for (const entry of waRes || []) {
             if (entry?.exists) {
@@ -395,21 +465,21 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url === '/logout' && req.method === 'POST') {
-      manualLogout = true;
+      session.manualLogout = true;
       try {
-        await sock?.logout();
+        await session.sock?.logout();
       } catch {
         // ignore
       }
-      sock = null;
-      status = 'disconnected';
-      latestQrDataUrl = null;
-      lastError = null;
-      cachedGroups = null;
-      cachedGroupsAt = 0;
-      contactStore.clear();
-      clearAuthDir();
-      sendJson(res, 200, { ok: true, status });
+      session.sock = null;
+      session.status = 'disconnected';
+      session.latestQrDataUrl = null;
+      session.lastError = null;
+      session.cachedGroups = null;
+      session.cachedGroupsAt = 0;
+      session.contactStore.clear();
+      clearAuthDir(session);
+      sendJson(res, 200, { ok: true, status: session.status });
       return;
     }
 
@@ -423,6 +493,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(
-    `[flyongo-wa-bridge v${BRIDGE_VERSION}] Read-only Safe-Sync Bridge (Baileys 7) listening on http://localhost:${PORT}`,
+    `[flyongo-wa-bridge v${BRIDGE_VERSION}] Multi-tenant 24/7 Safe-Sync Bridge (Baileys 7) listening on http://localhost:${PORT}`,
   );
+  restoreExistingSessions();
 });

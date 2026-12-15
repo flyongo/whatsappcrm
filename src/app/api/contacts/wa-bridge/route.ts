@@ -2,9 +2,54 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 
+function getCloudBridgeConfig() {
+  const url = (process.env.WA_BRIDGE_URL ?? '').trim().replace(/\/$/, '')
+  const secret = (process.env.WA_BRIDGE_SECRET ?? '').trim()
+  return { url, secret }
+}
+
+/**
+ * GET /api/contacts/wa-bridge
+ * Reports whether a managed 24/7 cloud bridge (WA_BRIDGE_URL) is configured
+ * on the server and currently reachable for this account — without ever
+ * exposing the internal bridge URL or secret to the browser.
+ */
+export async function GET() {
+  try {
+    const { accountId } = await requireRole('agent')
+    const { url, secret } = getCloudBridgeConfig()
+    if (!url) {
+      return NextResponse.json({ configured: false, online: false })
+    }
+    try {
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'x-account-id': accountId,
+      }
+      if (secret) headers['x-bridge-secret'] = secret
+      const res = await fetch(`${url}/health`, {
+        method: 'GET',
+        headers,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10_000),
+      })
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>
+      return NextResponse.json({
+        configured: true,
+        online: res.ok,
+        ...json,
+      })
+    } catch {
+      return NextResponse.json({ configured: true, online: false })
+    }
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+}
+
 export async function POST(request: Request) {
   try {
-    await requireRole('agent')
+    const { accountId } = await requireRole('agent')
     const body = (await request.json().catch(() => null)) as {
       bridge_url?: string
       secret?: string
@@ -12,16 +57,19 @@ export async function POST(request: Request) {
       phones?: string[]
     } | null
 
-    const baseUrl = body?.bridge_url?.trim().replace(/\/$/, '') ?? ''
+    const cloud = getCloudBridgeConfig()
+    const explicitUrl = body?.bridge_url?.trim().replace(/\/$/, '') ?? ''
+    const useCloud = !explicitUrl || explicitUrl === 'cloud'
+    const baseUrl = useCloud ? cloud.url : explicitUrl
     const action = body?.action ?? 'health'
     if (!baseUrl) {
       return NextResponse.json(
-        { error: 'bridge_url is required' },
+        { error: 'bridge_url is required (or configure WA_BRIDGE_URL on the server)' },
         { status: 400 },
       )
     }
 
-    if (!(await isDeliverableUrl(baseUrl))) {
+    if (!useCloud && !(await isDeliverableUrl(baseUrl))) {
       return NextResponse.json(
         {
           error:
@@ -39,9 +87,11 @@ export async function POST(request: Request) {
 
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      'x-account-id': accountId,
     }
-    if (body?.secret?.trim()) {
-      headers['x-bridge-secret'] = body.secret.trim()
+    const secretToSend = useCloud ? cloud.secret : body?.secret?.trim()
+    if (secretToSend) {
+      headers['x-bridge-secret'] = secretToSend
     }
     if (action === 'check-whatsapp') {
       headers['Content-Type'] = 'application/json'

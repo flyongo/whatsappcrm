@@ -117,6 +117,7 @@ export function UltraAddContactModal({
 
   // WhatsApp Linked-Devices QR Bridge state
   const [bridgeUrl, setBridgeUrl] = useState('http://localhost:3101');
+  const [cloudBridgeMode, setCloudBridgeMode] = useState(false);
   const [bridgeSecret, setBridgeSecret] = useState('');
   const [showBridgeConfig, setShowBridgeConfig] = useState(false);
   const [bridgeOnline, setBridgeOnline] = useState<boolean | null>(null);
@@ -225,6 +226,21 @@ export function UltraAddContactModal({
         | 'check-whatsapp',
       extraBody?: { phones?: string[] },
     ) => {
+      if (cloudBridgeMode) {
+        const res = await fetch('/api/contacts/wa-bridge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            bridge_url: 'cloud',
+            action,
+            ...(extraBody ?? {}),
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || `Bridge error (${res.status})`);
+        return json;
+      }
+
       const cleanUrl = bridgeUrl.trim().replace(/\/$/, '');
       if (typeof window !== 'undefined' && cleanUrl === window.location.origin) {
         throw new Error(
@@ -271,10 +287,29 @@ export function UltraAddContactModal({
       if (!res.ok) throw new Error(json.error || `Bridge error (${res.status})`);
       return json;
     },
-    [bridgeUrl, bridgeSecret],
+    [bridgeUrl, bridgeSecret, cloudBridgeMode],
   );
 
   const checkBridgeHealth = useCallback(async () => {
+    try {
+      const cloudRes = await fetch('/api/contacts/wa-bridge');
+      if (cloudRes.ok) {
+        const cloudJson = await cloudRes.json();
+        if (cloudJson.configured && cloudJson.online) {
+          setCloudBridgeMode(true);
+          setBridgeOnline(true);
+          setBridgeError(cloudJson.error ?? null);
+          setBridgeVersion(cloudJson.bridgeVersion ?? null);
+          if (cloudJson.status) setBridgeStatus(cloudJson.status);
+          if (cloudJson.me) setBridgeMe(cloudJson.me);
+          if (cloudJson.qrDataUrl) setQrDataUrl(cloudJson.qrDataUrl);
+          return;
+        }
+      }
+    } catch {
+      // fall back to local / custom bridge check
+    }
+    setCloudBridgeMode(false);
     try {
       const res = await callBridge('health');
       setBridgeOnline(true);
@@ -994,7 +1029,9 @@ export function UltraAddContactModal({
                       : bridgeStatus === 'connecting'
                         ? 'Completing WhatsApp Login…'
                         : bridgeOnline
-                          ? 'Bridge Online — Ready to Generate QR'
+                          ? cloudBridgeMode
+                            ? 'Cloud Bridge Online 24/7 — Ready to Generate QR'
+                            : 'Bridge Online — Ready to Generate QR'
                           : 'Bridge Offline (Local or VPS Needed)'}
                 </span>
               </div>
