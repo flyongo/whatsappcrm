@@ -35,7 +35,6 @@ type Status = "checking" | "ready" | "expired" | "done";
 
 export default function ResetPasswordPage() {
   const t = useTranslations("ResetPasswordPage");
-  const supabase = createClient();
 
   const [status, setStatus] = useState<Status>("checking");
   const [password, setPassword] = useState("");
@@ -45,15 +44,24 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     let cancelled = false;
-    // The callback wrote the session cookies server-side; the browser
-    // client reads them here. No user → the link didn't yield a session.
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!cancelled) setStatus(user ? "ready" : "expired");
-    });
+    async function checkSession() {
+      try {
+        const supabase = createClient();
+        // The callback wrote the session cookies server-side; the browser
+        // client reads them here. No user → the link didn't yield a session.
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!cancelled) setStatus(user ? "ready" : "expired");
+      } catch {
+        if (!cancelled) setStatus("expired");
+      }
+    }
+    void checkSession();
     return () => {
       cancelled = true;
     };
-  }, [supabase]);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,14 +78,20 @@ export default function ResetPasswordPage() {
     }
 
     setSaving(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setSaving(false);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({ password });
+      setSaving(false);
 
-    if (error) {
-      setError(error.message);
-      return;
+      if (error) {
+        setError(error.message);
+        return;
+      }
+      setStatus("done");
+    } catch (err) {
+      setSaving(false);
+      setError(err instanceof Error ? err.message : "Unable to update password");
     }
-    setStatus("done");
   };
 
   if (status === "checking") {
