@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Calendar, CheckCircle2, Download, Loader2, Plus, Search, Trash2 } from 'lucide-react'
+import { Calendar, CheckCircle2, Download, Loader2, MessageSquare, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
+import Link from 'next/link'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -28,6 +29,7 @@ export default function TasksPage() {
   const [priority, setPriority] = useState<CrmTask['priority']>('medium')
   const [assignedTo, setAssignedTo] = useState('')
   const [contactId, setContactId] = useState('')
+  const [remindBeforeMinutes, setRemindBeforeMinutes] = useState(10)
 
   const assignedInitRef = useRef(false)
 
@@ -74,6 +76,7 @@ export default function TasksPage() {
           priority,
           assigned_to: assignedTo || null,
           contact_id: contactId || null,
+          remind_before_minutes: remindBeforeMinutes,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -221,7 +224,7 @@ export default function TasksPage() {
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Quick Add Follow-up Task</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-2 md:grid-cols-7">
+        <CardContent className="grid gap-2 md:grid-cols-8">
           <Input
             className="md:col-span-2"
             placeholder="e.g. Call Rahul for passport copy & final PNR"
@@ -269,6 +272,18 @@ export default function TasksPage() {
                 {c.name || c.phone}
               </option>
             ))}
+          </select>
+          <select
+            className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+            value={remindBeforeMinutes}
+            onChange={(e) => setRemindBeforeMinutes(Number(e.target.value))}
+            aria-label="Reminder lead time"
+          >
+            <option value={5}>Alert 5m before</option>
+            <option value={10}>Alert 10m before</option>
+            <option value={15}>Alert 15m before</option>
+            <option value={30}>Alert 30m before</option>
+            <option value={60}>Alert 1h before</option>
           </select>
           <Button onClick={createTask} disabled={creating}>
             {creating ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <Plus className="mr-1.5 size-4" />}
@@ -421,13 +436,40 @@ export default function TasksPage() {
                           <span className={`flex items-center gap-1 ${isOverdue ? 'font-semibold text-destructive' : ''}`}>
                             <Calendar className="size-3" />
                             {new Date(t.due_at).toLocaleString()}
+                            {typeof t.remind_before_minutes === 'number' && t.remind_before_minutes > 0 && (
+                              <span className="text-[10px] text-amber-600 dark:text-amber-300">
+                                ({t.remind_before_minutes}m alert)
+                              </span>
+                            )}
                           </span>
+                        )}
+                        {t.auto_detected && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            <Sparkles className="mr-1 size-2.5" />
+                            Auto-Detected
+                          </Badge>
+                        )}
+                        {t.created_by_name && !t.auto_detected && (
+                          <span>By: {t.created_by_name}</span>
+                        )}
+                        {t.status === 'completed' && t.completed_by_name && (
+                          <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 text-[10px]">
+                            ✓ Done by {t.completed_by_name}
+                          </Badge>
                         )}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {t.conversation_id && (
+                      <Link href={`/inbox?c=${t.conversation_id}`}>
+                        <Button size="sm" variant="outline" className="h-8 text-xs">
+                          <MessageSquare className="mr-1 size-3.5" />
+                          Chat
+                        </Button>
+                      </Link>
+                    )}
                     <select
                       className="h-8 rounded border border-input bg-background px-2 text-xs"
                       value={t.status}

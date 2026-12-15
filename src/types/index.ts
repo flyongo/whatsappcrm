@@ -1186,6 +1186,13 @@ export interface CrmTask {
   priority: 'low' | 'medium' | 'high' | 'urgent';
   status: 'todo' | 'in_progress' | 'completed' | 'cancelled';
   completed_at: string | null;
+  completed_by?: string | null;
+  completed_by_name?: string | null;
+  created_by_name?: string | null;
+  remind_before_minutes?: number | null;
+  reminder_sent_at?: string | null;
+  auto_detected?: boolean;
+  task_category?: string | null;
   created_at: string;
   contact?: Pick<Contact, 'id' | 'name' | 'phone'> | null;
 }

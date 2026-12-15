@@ -1379,6 +1379,14 @@ export function MessageThread({
                       const next = current?.emoji === emoji ? "" : emoji;
                       void postReaction(msg.id, next);
                     };
+                    const senderProfile =
+                      msg.sender_type === "agent" && !msg.ai_generated && msg.sender_id
+                        ? profiles.find((p) => p.user_id === msg.sender_id)
+                        : null;
+                    const senderName =
+                      senderProfile?.full_name ||
+                      senderProfile?.email?.split("@")[0] ||
+                      null;
                     return (
                       <MessageActions
                         key={msg.id}
@@ -1390,6 +1398,7 @@ export function MessageThread({
                       >
                         <MessageBubble
                           message={msg}
+                          senderName={senderName}
                           template={
                             msg.content_type === "template"
                               ? matchMessageTemplate(msg, sentTemplates)

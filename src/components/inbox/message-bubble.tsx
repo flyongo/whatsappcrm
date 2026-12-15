@@ -42,6 +42,7 @@ import { useTranslations } from "next-intl";
 
 interface MessageBubbleProps {
   message: Message;
+  senderName?: string | null;
   template?: MessageTemplate | null;
   /** Pre-computed quote info for messages that reply to another. */
   reply?: { authorLabel: string; preview: string } | null;
@@ -377,6 +378,7 @@ function MessageContent({
 
 export function MessageBubble({
   message,
+  senderName = null,
   template = null,
   reply,
   broadcastTemplateReply = null,
@@ -444,6 +446,14 @@ export function MessageBubble({
             >
               <Sparkles className="h-2.5 w-2.5" />
               {t("aiBadge")}
+            </span>
+          )}
+          {isAgent && !message.ai_generated && senderName && (
+            <span
+              className="text-[10px] font-medium text-[var(--wa-outgoing-foreground,var(--primary-foreground))]/80"
+              title={`Replied by ${senderName}`}
+            >
+              · {senderName}
             </span>
           )}
           <span

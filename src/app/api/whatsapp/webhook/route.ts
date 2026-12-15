@@ -37,6 +37,7 @@ import { readCappedBody } from '@/lib/whatsapp/webhook-body'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
+import { detectAndCreateCommitmentTask } from '@/lib/ai/commitment-task-detector'
 import { attachPaymentScreenshotProof } from '@/lib/travel/bookings'
 import { detectOptPreferenceKeyword } from '@/lib/whatsapp/opt-out'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
@@ -1349,6 +1350,19 @@ async function processMessage(
       delayed_auto_reply_sent_at: null,
     })
     .eq('id', conversation.id)
+
+  if (contentText && contentText.trim().length > 0) {
+    void detectAndCreateCommitmentTask({
+      admin: supabaseAdmin(),
+      accountId,
+      conversationId: conversation.id,
+      contactId: contactRecord.id,
+      customerLabel:
+        contactRecord.name || identity.phone || contactRecord.phone || 'Customer',
+      assignedAgentId: conversation.assigned_agent_id,
+      messageText: contentText,
+    })
+  }
 
   // WhatsApp Cart ('order') & Auto-Checkout Bot
   let commerceHandled = false
