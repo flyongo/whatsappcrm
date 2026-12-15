@@ -12,10 +12,11 @@ import {
 } from "@/components/ui/popover";
 import type { Message } from "@/types";
 import { useTranslations } from "next-intl";
-
-// WhatsApp's own quick-reaction bar starts with these six. Picking the same
-// set keeps the affordance familiar without pulling in a 300KB emoji library.
-const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+import { useAuth } from "@/hooks/use-auth";
+import {
+  STANDARD_QUICK_REACTIONS,
+  TRAVEL_REACTION_GROUPS,
+} from "@/lib/ai/travel-reactions";
 
 interface MessageActionsProps {
   message: Message;
@@ -36,6 +37,8 @@ export function MessageActions({
   children,
 }: MessageActionsProps) {
   const t = useTranslations("Inbox.actions");
+  const { businessType } = useAuth();
+  const isTravel = businessType === "travel";
 
   // Touch devices have no hover. Long-press fires `contextmenu`; we capture
   // it, suppress the native menu, and pin the toolbar open until the user
@@ -124,20 +127,51 @@ export function MessageActions({
             <SmilePlus className="h-3.5 w-3.5" />
           </PopoverTrigger>
           <PopoverContent
-            className="flex w-auto flex-row gap-1 p-1.5"
+            className={cn(
+              "p-2",
+              isTravel ? "w-72 space-y-2" : "flex w-auto flex-row gap-1 p-1.5",
+            )}
             sideOffset={6}
           >
-            {QUICK_EMOJIS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => handlePickEmoji(e)}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-lg leading-none transition-transform hover:scale-125 hover:bg-muted"
-                aria-label={t("reactWith", { emoji: e })}
-              >
-                {e}
-              </button>
-            ))}
+            <div className="flex flex-wrap items-center gap-0.5">
+              {STANDARD_QUICK_REACTIONS.map((item) => (
+                <button
+                  key={item.emoji}
+                  type="button"
+                  title={item.label}
+                  onClick={() => handlePickEmoji(item.emoji)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-lg leading-none transition-transform hover:scale-125 hover:bg-muted"
+                  aria-label={t("reactWith", { emoji: item.emoji })}
+                >
+                  {item.emoji}
+                </button>
+              ))}
+            </div>
+            {isTravel && (
+              <div className="space-y-1.5 border-t border-border pt-1.5">
+                {TRAVEL_REACTION_GROUPS.map((group) => (
+                  <div key={group.title}>
+                    <p className="px-1 text-[10px] font-medium text-muted-foreground">
+                      {group.title}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-0.5 pt-0.5">
+                      {group.items.map((item) => (
+                        <button
+                          key={item.emoji}
+                          type="button"
+                          title={item.label}
+                          onClick={() => handlePickEmoji(item.emoji)}
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-lg leading-none transition-transform hover:scale-125 hover:bg-muted"
+                          aria-label={`${item.label} (${item.emoji})`}
+                        >
+                          {item.emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </PopoverContent>
         </Popover>
         <button

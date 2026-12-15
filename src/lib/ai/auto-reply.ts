@@ -24,6 +24,11 @@ import {
 import { sendTypingIndicator, markMessageAsRead } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { normalizeChatSettings } from '@/lib/settings/workspace-settings'
+import {
+  isAckOnlyNoReplyNeeded,
+  pickTravelReactionForMessage,
+  sendAutoReactionToInbound,
+} from './travel-reactions'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -82,7 +87,7 @@ export async function dispatchInboundToAiReply(
     // Parallelize initial gate reads to shave ~400-800ms off every reply.
     const [config, acctRes, autoRes, convRes, contactRes, messages] = await Promise.all([
       loadAiConfig(db, accountId),
-      db.from('accounts').select('chat_settings').eq('id', accountId).maybeSingle(),
+      db.from('accounts').select('chat_settings, business_type').eq('id', accountId).maybeSingle(),
       forceCatchup
         ? Promise.resolve({ data: [] as Array<{ id: string }> })
         : db
@@ -110,6 +115,8 @@ export async function dispatchInboundToAiReply(
     }
 
     const chatSettings = normalizeChatSettings(acctRes?.data?.chat_settings)
+    const isTravelAccount =
+      (acctRes?.data as { business_type?: string | null } | null)?.business_type === 'travel'
 
     if (!forceCatchup && autoRes?.data && autoRes.data.length > 0) {
       console.warn('[ai auto-reply] skipped: active new_message_received automation takes precedence', {
@@ -153,6 +160,26 @@ export async function dispatchInboundToAiReply(
     const latestText = latestUserMessage(messages)
     const contactName = (contactRes?.data as { name?: string | null } | null)?.name ?? null
 
+    // Travel Concierge: if the customer only sent an acknowledgment ("Ok", "Thanks")
+    // on an active thread, acknowledge silently with 🫡 instead of sending a noisy reply.
+    if (
+      isTravelAccount &&
+      inboundMessageId &&
+      messages.length > 1 &&
+      isAckOnlyNoReplyNeeded(latestText)
+    ) {
+      await sendAutoReactionToInbound({
+        db,
+        accountId,
+        conversationId,
+        contactId,
+        inboundMessageId,
+        emoji: '🫡',
+      })
+      onDiagnostic?.('Acknowledged with 🫡 reaction (no reply needed)')
+      return true
+    }
+
     const isUnsafeForSharedSemanticMemory = (text: string): boolean =>
       containsLiveTravelOrPersonalData(text) ||
       Boolean(contactName && text.toLowerCase().includes(contactName.toLowerCase()))
@@ -186,6 +213,17 @@ export async function dispatchInboundToAiReply(
           inboundMessageId,
           chatSettings.show_typing_indicators,
         ).catch(() => {})
+      }
+      if (isTravelAccount && inboundMessageId) {
+        // React immediately with the matching travel/service icon (✈️, 🏨, 🏖️, 🛂, 💱, 🛡️, 🚕, 🏢, 🛩️, 🚁, 🚑, 🛕, or ⏳)
+        void sendAutoReactionToInbound({
+          db,
+          accountId,
+          conversationId,
+          contactId,
+          inboundMessageId,
+          emoji: pickTravelReactionForMessage(latestText),
+        }).catch(() => {})
       }
 
       // Ground the reply in the account's knowledge base + live weather/travel + customer memory (bounded 1.2s KB lookup).
