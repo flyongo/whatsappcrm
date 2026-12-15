@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { Bell, BellRing, CircleAlert, Loader2 } from 'lucide-react';
+import { Bell, BellRing, CircleAlert, Loader2, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -15,6 +15,12 @@ import {
 } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { useBrowserNotifyPref } from '@/hooks/use-browser-notifications';
+import { PwaInstallButton } from '@/components/notifications/pwa-install-button';
+import {
+  isNotifySoundEnabled,
+  playMessageChime,
+  setNotifySoundEnabled,
+} from '@/lib/notifications/sound';
 import {
   BROWSER_NOTIFY_CHANGE_EVENT,
   getNotificationPermission,
@@ -54,6 +60,9 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     serverPermission,
   );
   const [requesting, setRequesting] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() =>
+    isNotifySoundEnabled(),
+  );
 
   const supported = permission !== 'unsupported';
   const checked = enabled && permission === 'granted';
@@ -84,13 +93,32 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     }
   };
 
-  const sendTest = () => {
+  const sendTest = async () => {
+    playMessageChime();
     try {
-      new Notification(t('testTitle'), {
+      const options: NotificationOptions & {
+        vibrate?: number[];
+        data?: { url?: string };
+      } = {
         body: t('testBody'),
-        icon: '/icon',
+        icon: '/icons/icon-any-192.png',
+        badge: '/icons/icon-any-192.png',
         tag: 'wacrm-test-notification',
-      });
+        vibrate: [140, 60, 140],
+        data: { url: '/inbox' },
+      };
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        await navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+        const reg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+        if (reg && 'showNotification' in reg) {
+          await reg.showNotification(t('testTitle'), options);
+          return;
+        }
+      }
+      new Notification(t('testTitle'), options);
     } catch {
       toast.error(t('unsupported'));
     }
@@ -149,16 +177,42 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
               </p>
             )}
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={sendTest}
-              disabled={!checked}
-            >
-              <BellRing className="size-4" />
-              {t('sendTest')}
-            </Button>
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Volume2 className="size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">
+                    Message chime &amp; call ringtone
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Play WhatsApp-style sound alerts for new messages and incoming calls.
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={soundEnabled}
+                onCheckedChange={(next) => {
+                  setSoundEnabled(next);
+                  setNotifySoundEnabled(next);
+                  if (next) playMessageChime();
+                }}
+                aria-label="Toggle notification sound and call ringtone"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void sendTest()}
+                disabled={!checked}
+              >
+                <BellRing className="size-4" />
+                {t('sendTest')}
+              </Button>
+              <PwaInstallButton />
+            </div>
           </>
         )}
       </CardContent>

@@ -4,7 +4,46 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
+import { useTotalUnread } from "@/hooks/use-total-unread";
+import {
+  playMessageChime,
+  startCallRingtone,
+  stopCallRingtone,
+} from "@/lib/notifications/sound";
 import type { Message } from "@/types";
+
+async function showOsNotification(
+  title: string,
+  options: NotificationOptions & {
+    vibrate?: number[];
+    renotify?: boolean;
+    data?: { url?: string };
+  },
+  onFallbackClick?: () => void,
+) {
+  if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+    try {
+      await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+      ]);
+      if (reg && "showNotification" in reg) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    } catch {
+      // Fall through to window.Notification
+    }
+  }
+  const notification = new Notification(title, options);
+  notification.onclick = () => {
+    window.focus();
+    onFallbackClick?.();
+    notification.close();
+  };
+}
 import {
   DEFAULT_NOTIFICATION_LABELS,
   buildNotificationContent,
@@ -73,6 +112,21 @@ export function useBrowserNotifications(): void {
   // pruned by shouldNotifyForMessage.
   const seenRef = useRef<Map<string, number>>(new Map());
 
+  const totalUnread = useTotalUnread();
+
+  useEffect(() => {
+    if (typeof navigator === "undefined") return;
+    const nav = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (totalUnread > 0) {
+      void nav.setAppBadge?.(totalUnread)?.catch(() => undefined);
+    } else {
+      void nav.clearAppBadge?.()?.catch(() => undefined);
+    }
+  }, [totalUnread]);
+
   useEffect(() => {
     if (!enabled) return;
     if (getNotificationPermission() === "unsupported") return;
@@ -100,18 +154,22 @@ export function useBrowserNotifications(): void {
       );
 
       try {
-        const notification = new Notification(title, {
-          body,
-          // One alert per conversation: a second message from the same
-          // customer replaces the first instead of stacking.
-          tag: msg.conversation_id,
-          icon: "/icon",
-        });
-        notification.onclick = () => {
-          window.focus();
-          router.push(conversationHref(msg.conversation_id));
-          notification.close();
-        };
+        playMessageChime();
+        await showOsNotification(
+          title,
+          {
+            body,
+            // One alert per conversation: a second message from the same
+            // customer replaces the first instead of stacking.
+            tag: msg.conversation_id,
+            icon: "/icons/icon-any-192.png",
+            badge: "/icons/icon-any-192.png",
+            renotify: true,
+            vibrate: [140, 60, 140],
+            data: { url: conversationHref(msg.conversation_id) },
+          },
+          () => router.push(conversationHref(msg.conversation_id)),
+        );
       } catch (err) {
         // Some browsers throw from the constructor (e.g. Android Chrome
         // requires a service worker). Non-fatal.
@@ -141,10 +199,79 @@ export function useBrowserNotifications(): void {
           void notify(msg);
         },
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "whatsapp_calls" },
+        (payload) => {
+          const call = (payload.new ?? null) as {
+            id?: string;
+            conversation_id?: string | null;
+            direction?: string;
+            status?: string;
+            from_number?: string | null;
+          } | null;
+          if (!call || call.direction !== "inbound") return;
+          if (call.status === "ringing") {
+            startCallRingtone();
+            const caller = call.from_number || "WhatsApp Caller";
+            const url = call.conversation_id
+              ? conversationHref(call.conversation_id)
+              : "/inbox";
+            const toastId = `wa-call-${call.id ?? caller}`;
+            toast.info(`Incoming WhatsApp Call from ${caller}`, {
+              id: toastId,
+              duration: 30000,
+              action: {
+                label: "Open Chat",
+                onClick: () => {
+                  stopCallRingtone();
+                  router.push(url);
+                },
+              },
+              cancel: {
+                label: "Dismiss",
+                onClick: () => stopCallRingtone(),
+              },
+            });
+            void showOsNotification(
+              "Incoming WhatsApp Call",
+              {
+                body: `${caller} is calling on WhatsApp`,
+                tag: toastId,
+                icon: "/icons/icon-any-192.png",
+                badge: "/icons/icon-any-192.png",
+                requireInteraction: true,
+                renotify: true,
+                vibrate: [300, 150, 300, 150, 300],
+                data: { url },
+              },
+              () => {
+                stopCallRingtone();
+                router.push(url);
+              },
+            ).catch((err) =>
+              console.error(
+                "[useBrowserNotifications] call notify failed:",
+                err,
+              ),
+            );
+          } else if (
+            call.status === "ended" ||
+            call.status === "rejected" ||
+            call.status === "missed" ||
+            call.status === "accepted" ||
+            call.status === "terminated"
+          ) {
+            stopCallRingtone();
+            if (call.id) toast.dismiss(`wa-call-${call.id}`);
+          }
+        },
+      )
       .subscribe();
 
     return () => {
       cancelled = true;
+      stopCallRingtone();
       supabase.removeChannel(channel);
     };
   }, [enabled, router]);

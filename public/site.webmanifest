@@ -1,12 +1,13 @@
 {
-  "name": "FLYONGO",
-  "short_name": "FLYONGO",
-  "description": "All Your Travel. One Go.",
-  "start_url": "/",
+  "id": "/",
+  "name": "WhatsApp Business CRM",
+  "short_name": "WA CRM",
+  "description": "Multi-Tenant WhatsApp Business CRM, Inbox, Calling & AI Automation",
+  "start_url": "/inbox",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#FBF3E5",
-  "theme_color": "#290DAD",
+  "background_color": "#ffffff",
+  "theme_color": "#00A884",
   "icons": [
     {
       "src": "/icons/icon-any-192.png",
