@@ -31,7 +31,7 @@ export async function GET() {
 
     const primaryCfg = await supabase
       .from('whatsapp_config')
-      .select('phone_number_id, access_token, status, display_phone_number')
+      .select('phone_number_id, access_token, status, display_phone_number, verified_name')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -51,6 +51,8 @@ export async function GET() {
 
     const cachedDisplayNumber =
       (config as { display_phone_number?: string | null }).display_phone_number ?? null
+    const cachedVerifiedName =
+      (config as { verified_name?: string | null }).verified_name ?? null
 
     try {
       const info = await getPhoneNumberHealth({
@@ -58,11 +60,20 @@ export async function GET() {
         accessToken: decrypt(config.access_token),
       })
       const displayNumber = info.display_phone_number ?? cachedDisplayNumber ?? null
+      const verifiedName =
+        (info as { verified_name?: string | null }).verified_name ?? cachedVerifiedName ?? null
+      const patch: Record<string, string> = {}
       if (info.display_phone_number && info.display_phone_number !== cachedDisplayNumber) {
+        patch.display_phone_number = info.display_phone_number
+      }
+      if (verifiedName && verifiedName !== cachedVerifiedName) {
+        patch.verified_name = verifiedName
+      }
+      if (Object.keys(patch).length > 0) {
         try {
           await supabase
             .from('whatsapp_config')
-            .update({ display_phone_number: info.display_phone_number })
+            .update(patch)
             .eq('account_id', accountId)
         } catch {
           // Best-effort cache; never fail health check if update is unavailable

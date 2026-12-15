@@ -8,13 +8,14 @@ import {
   normalizeOptinSettings,
   normalizeWaPayConfig,
 } from '@/lib/settings/workspace-settings'
+import { normalizeBrandTheme } from '@/lib/themes'
 
 export async function GET() {
   try {
     const { supabase, accountId, role } = await requireRole('viewer')
     const { data, error } = await supabase
       .from('accounts')
-      .select('business_type, enabled_modules, optin_settings, chat_settings, campaign_settings, wa_pay_config, default_currency, default_timezone, default_country_code')
+      .select('business_type, enabled_modules, optin_settings, chat_settings, campaign_settings, wa_pay_config, default_currency, default_timezone, default_country_code, brand_theme')
       .eq('id', accountId)
       .maybeSingle()
 
@@ -34,6 +35,7 @@ export async function GET() {
       default_currency: data?.default_currency ?? 'INR',
       default_timezone: data?.default_timezone ?? 'Asia/Kolkata',
       default_country_code: data?.default_country_code ?? '91',
+      brand_theme: normalizeBrandTheme((data as { brand_theme?: unknown } | null)?.brand_theme),
     })
   } catch (err) {
     return toErrorResponse(err)
@@ -74,6 +76,9 @@ export async function PATCH(request: Request) {
     }
     if ('wa_pay_config' in body) {
       update.wa_pay_config = normalizeWaPayConfig(body.wa_pay_config)
+    }
+    if ('brand_theme' in body) {
+      update.brand_theme = body.brand_theme === null ? null : normalizeBrandTheme(body.brand_theme)
     }
 
     if (Object.keys(update).length === 0) {

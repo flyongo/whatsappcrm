@@ -258,6 +258,20 @@ html[data-theme="rose"] {
   --sidebar-ring: oklch(0.645 0.22 16);
 }
 
+html[data-theme="whatsapp"] {
+  --primary: #00A884;
+  --primary-foreground: #ffffff;
+  --primary-hover: #008f70;
+  --primary-soft: rgba(0, 168, 132, 0.12);
+  --primary-soft-2: rgba(0, 168, 132, 0.22);
+  --ring: #00A884;
+  --chart-1: #00A884;
+  --chart-2: #075E54;
+  --sidebar-primary: #00A884;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #00A884;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

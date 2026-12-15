@@ -556,6 +556,8 @@ export async function POST(request: Request) {
     const baseRow = {
       phone_number_id,
       waba_id: waba_id || null,
+      display_phone_number: phoneInfo.display_phone_number ?? null,
+      verified_name: phoneInfo.verified_name ?? null,
       meta_app_id: cleanMetaAppId ?? existing?.meta_app_id ?? null,
       meta_app_secret: encryptedMetaAppSecret,
       access_token: encryptedAccessToken,

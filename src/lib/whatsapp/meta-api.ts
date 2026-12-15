@@ -161,7 +161,7 @@ export async function getPhoneNumberHealth(
   const { phoneNumberId, accessToken } = args
   const headers = { Authorization: `Bearer ${accessToken}` }
   const [response, limitResponse, callingResponse] = await Promise.all([
-    metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,quality_rating`, { headers }),
+    metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`, { headers }),
     metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=whatsapp_business_manager_messaging_limit`, { headers }).catch(
       () => null
     ),

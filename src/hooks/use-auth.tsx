@@ -28,6 +28,13 @@ import {
   shouldMaskPhones,
 } from "@/lib/settings/workspace-settings";
 import type { AccountBusinessType, AccountEnabledModules } from "@/types";
+import {
+  DEFAULT_NON_FLYONGO_THEME,
+  STORAGE_KEY as THEME_STORAGE_KEY,
+  buildCustomThemeVars,
+  normalizeBrandTheme,
+  type AccountBrandTheme,
+} from "@/lib/themes";
 
 interface Profile {
   id: string;
@@ -56,6 +63,8 @@ interface AccountSummary {
   enabled_modules: AccountEnabledModules;
   logo_url?: string | null;
   whatsapp_number?: string | null;
+  whatsapp_business_name?: string | null;
+  brand_theme?: AccountBrandTheme | null;
 }
 
 /**
@@ -149,6 +158,8 @@ interface AuthContextValue {
   enabledModules: AccountEnabledModules;
   logoUrl: string | null;
   whatsappNumber: string | null;
+  whatsappBusinessName: string | null;
+  brandTheme: AccountBrandTheme | null;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -258,7 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .from("accounts")
             // default_currency added in migration 021; narrowed to the
             // USD fallback below for older schemas where it reads null.
-            .select("id, name, default_currency, chat_settings, business_type, enabled_modules, logo_url")
+            .select("id, name, default_currency, chat_settings, business_type, enabled_modules, logo_url, brand_theme")
             .eq("id", data.account_id)
             .maybeSingle();
           if (accountErr?.code === "42703") {
@@ -279,9 +290,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             });
           } else if (account) {
             let whatsappNumber: string | null = null;
+            let whatsappBusinessName: string | null = null;
             const primaryWa = await supabase
               .from("whatsapp_config")
-              .select("display_phone_number, phone_number_id")
+              .select("display_phone_number, phone_number_id, verified_name")
               .eq("account_id", data.account_id)
               .maybeSingle();
             let waCfg = primaryWa.data;
@@ -298,7 +310,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 (waCfg as { display_phone_number?: string | null }).display_phone_number ||
                 waCfg.phone_number_id ||
                 null;
+              whatsappBusinessName =
+                (waCfg as { verified_name?: string | null }).verified_name || null;
             }
+            const brandTheme = normalizeBrandTheme(
+              (account as { brand_theme?: unknown }).brand_theme,
+            );
             const chatCfg = normalizeChatSettings(
               (account as { chat_settings?: unknown }).chat_settings,
             );
@@ -318,6 +335,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               enabled_modules: enabledModules,
               logo_url: (account as { logo_url?: string | null }).logo_url ?? null,
               whatsapp_number: whatsappNumber,
+              whatsapp_business_name: whatsappBusinessName,
+              brand_theme: brandTheme,
             };
           }
         }
@@ -479,6 +498,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Signed out is not a broken account — the shell redirects to /login
   // before anything reads this.
+  useEffect(() => {
+    if (typeof document === "undefined" || !account) return;
+    const displayName = account.whatsapp_business_name || account.name;
+    const isFlyongo = /\bflyongo\b/i.test(displayName || "");
+    if (!isFlyongo && displayName) {
+      document.title = `${displayName} CRM`;
+    }
+
+    const root = document.documentElement;
+    const customVarKeys = [
+      "--primary",
+      "--primary-foreground",
+      "--primary-hover",
+      "--primary-soft",
+      "--primary-soft-2",
+      "--ring",
+      "--chart-1",
+      "--sidebar-primary",
+      "--sidebar-primary-foreground",
+      "--sidebar-ring",
+    ];
+    for (const k of customVarKeys) root.style.removeProperty(k);
+
+    if (account.brand_theme) {
+      if (account.brand_theme.preset === "custom" && account.brand_theme.customColor) {
+        const vars = buildCustomThemeVars(account.brand_theme.customColor);
+        for (const [k, v] of Object.entries(vars)) {
+          root.style.setProperty(k, v);
+        }
+      } else if (account.brand_theme.preset !== "custom") {
+        root.dataset.theme = account.brand_theme.preset;
+      }
+    } else if (!isFlyongo) {
+      let hasManualChoice = false;
+      try {
+        hasManualChoice = Boolean(localStorage.getItem(THEME_STORAGE_KEY));
+      } catch {
+        hasManualChoice = false;
+      }
+      if (!hasManualChoice) {
+        root.dataset.theme = DEFAULT_NON_FLYONGO_THEME;
+      }
+    }
+  }, [account]);
+
   const accountStatus: AccountStatus = !user
     ? "loading"
     : profileLoading
@@ -509,6 +573,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         enabledModules: account?.enabled_modules ?? DEFAULT_ENABLED_MODULES_TRAVEL,
         logoUrl: account?.logo_url ?? null,
         whatsappNumber: account?.whatsapp_number ?? null,
+        whatsappBusinessName: account?.whatsapp_business_name ?? null,
+        brandTheme: account?.brand_theme ?? null,
         ...derived,
       }}
     >
@@ -557,6 +623,8 @@ export function useAuth(): AuthContextValue {
       enabledModules: DEFAULT_ENABLED_MODULES_TRAVEL,
       logoUrl: null,
       whatsappNumber: null,
+      whatsappBusinessName: null,
+      brandTheme: null,
     };
   }
   return ctx;

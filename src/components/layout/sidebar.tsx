@@ -160,7 +160,18 @@ import { useTranslations } from "next-intl";
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
-  const { profile, profileLoading, account, accountRole, enabledModules, whatsappNumber, signOut } = useAuth();
+  const {
+    profile,
+    profileLoading,
+    account,
+    accountRole,
+    enabledModules,
+    whatsappNumber,
+    whatsappBusinessName,
+    signOut,
+  } = useAuth();
+  const brandName = whatsappBusinessName || account?.name || "Your Business";
+  const isFlyongoBrand = /\bflyongo\b/i.test(brandName);
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
   // Only surface the account-name strip when it actually carries
@@ -236,21 +247,21 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               <div className="h-7 w-28 animate-pulse rounded bg-muted" />
             </div>
           ) : account?.logo_url ? (
-            <Link href="/dashboard" className="flex min-w-0 items-center gap-2" aria-label={account.name || t("title")}>
+            <Link href="/dashboard" className="flex min-w-0 items-center gap-2" aria-label={brandName || t("title")}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={account.logo_url}
-                alt={account.name || "Business logo"}
+                alt={brandName}
                 className="h-7 w-7 shrink-0 rounded-md border border-border object-cover"
               />
-              <span className="truncate text-sm font-semibold text-foreground">
-                {account.name}
+              <span className="truncate text-sm font-semibold text-foreground" title={brandName}>
+                {brandName}
               </span>
-              <span className="shrink-0 rounded bg-[#FF6045]/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#FF6045]">
+              <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-primary">
                 CRM
               </span>
             </Link>
-          ) : account?.name && /\bflyongo\b/i.test(account.name) ? (
+          ) : account?.name && isFlyongoBrand ? (
             <Link href="/dashboard" className="flex items-center gap-2" aria-label={t("title")}>
               <FlyongoLogo wordmarkWidth={98} showCompactMark />
               <span className="rounded bg-[#FF6045]/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#FF6045]">
@@ -262,14 +273,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               href="/settings?tab=whatsapp"
               className="flex min-w-0 items-center gap-2 group"
               title="Upload WhatsApp Business profile logo"
-              aria-label={`${account?.name || "Your Business"} — Upload logo`}
+              aria-label={`${brandName} — Upload logo`}
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 bg-muted/50 text-[10px] font-semibold text-muted-foreground group-hover:border-primary group-hover:text-primary">
                 +
               </span>
               <div className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate text-xs font-semibold text-foreground">
-                  {account?.name || "Your Business"}
+                <span className="truncate text-xs font-semibold text-foreground" title={brandName}>
+                  {brandName}
                 </span>
                 <span className="truncate text-[10px] text-muted-foreground group-hover:text-primary">
                   Upload logo

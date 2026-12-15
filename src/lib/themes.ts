@@ -15,6 +15,7 @@
 
 export const THEME_IDS = [
   "flyongo",
+  "whatsapp",
   "violet",
   "emerald",
   "cobalt",
@@ -25,6 +26,52 @@ export const THEME_IDS = [
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export const DEFAULT_THEME: ThemeId = "flyongo";
+export const DEFAULT_NON_FLYONGO_THEME: ThemeId = "whatsapp";
+
+export interface AccountBrandTheme {
+  preset: ThemeId | "custom";
+  customColor?: string | null;
+}
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function normalizeBrandTheme(raw: unknown): AccountBrandTheme | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as { preset?: unknown; customColor?: unknown };
+  if (obj.preset === "custom" && typeof obj.customColor === "string" && HEX_COLOR_RE.test(obj.customColor.trim())) {
+    return { preset: "custom", customColor: obj.customColor.trim().toLowerCase() };
+  }
+  if (isThemeId(obj.preset)) {
+    return { preset: obj.preset, customColor: null };
+  }
+  return null;
+}
+
+/**
+ * Computes accessible CSS custom properties for a custom hex brand color
+ * so owners can match their uploaded logo or pick any color.
+ */
+export function buildCustomThemeVars(hex: string): Record<string, string> {
+  const clean = HEX_COLOR_RE.test(hex.trim()) ? hex.trim() : "#00A884";
+  const r = parseInt(clean.slice(1, 3), 16);
+  const g = parseInt(clean.slice(3, 5), 16);
+  const b = parseInt(clean.slice(5, 7), 16);
+  // Relative luminance (WCAG) to pick readable foreground text
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  const fg = lum > 0.62 ? "#111b21" : "#ffffff";
+  return {
+    "--primary": clean,
+    "--primary-foreground": fg,
+    "--primary-hover": `color-mix(in srgb, ${clean} 88%, #000000)`,
+    "--primary-soft": `rgba(${r}, ${g}, ${b}, 0.12)`,
+    "--primary-soft-2": `rgba(${r}, ${g}, ${b}, 0.22)`,
+    "--ring": clean,
+    "--chart-1": clean,
+    "--sidebar-primary": clean,
+    "--sidebar-primary-foreground": fg,
+    "--sidebar-ring": clean,
+  };
+}
 
 export const STORAGE_KEY = "wacrm.theme";
 
@@ -73,6 +120,12 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
     name: "FLYONGO Indigo",
     tagline: "Signature royal indigo (#290DAD) paired with FLYONGO coral (#FF6045).",
     swatch: "#290DAD",
+  },
+  {
+    id: "whatsapp",
+    name: "WhatsApp Business",
+    tagline: "Crisp WhatsApp emerald (#00A884) with clean neutral workspace surfaces.",
+    swatch: "#00A884",
   },
   {
     id: "violet",
