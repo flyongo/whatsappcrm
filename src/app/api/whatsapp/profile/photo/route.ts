@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
-  META_API_BASE,
   getWhatsAppBusinessProfile,
+  resolveMetaAppId,
   updateWhatsAppBusinessProfile,
   uploadResumableMedia,
 } from '@/lib/whatsapp/meta-api'
@@ -45,16 +45,10 @@ export async function POST(request: Request) {
     }
 
     const accessToken = decrypt(cfg.access_token)
-    let appId = ((cfg as { meta_app_id?: string | null }).meta_app_id ?? process.env.META_APP_ID ?? '').trim()
-    if (!appId) {
-      const appRes = await fetch(`${META_API_BASE}/app`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      })
-      if (appRes.ok) {
-        const appJson = (await appRes.json().catch(() => ({}))) as { id?: string }
-        if (appJson.id) appId = appJson.id
-      }
-    }
+    const appId = await resolveMetaAppId({
+      accessToken,
+      metaAppId: (cfg as { meta_app_id?: string | null }).meta_app_id,
+    })
     if (!appId) {
       return NextResponse.json(
         { error: 'META_APP_ID is required (or use a System User token with app access) to upload profile images.' },

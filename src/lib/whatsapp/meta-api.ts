@@ -669,6 +669,66 @@ export async function sendTemplateMessage(
 //
 // See https://developers.facebook.com/docs/graph-api/guides/upload
 
+export interface ResolveMetaAppIdArgs {
+  accessToken: string
+  wabaId?: string | null
+  metaAppId?: string | null
+}
+
+/**
+ * Resolve the Meta App ID for app-scoped endpoints such as Resumable Upload
+ * (`POST /{app_id}/uploads`). Uses `metaAppId` / `process.env.META_APP_ID`
+ * when configured, and otherwise auto-discovers the app id from Meta's Graph
+ * API (`/debug_token`, `/app`, or `/{wabaId}/subscribed_apps`).
+ */
+export async function resolveMetaAppId(
+  args: ResolveMetaAppIdArgs,
+): Promise<string | null> {
+  const configured = (args.metaAppId ?? process.env.META_APP_ID ?? '').trim()
+  if (configured) return configured
+
+  const { accessToken, wabaId } = args
+  if (!accessToken) return null
+
+  try {
+    const debugUrl = `${META_API_BASE}/debug_token?input_token=${encodeURIComponent(accessToken)}&access_token=${encodeURIComponent(accessToken)}`
+    const debugRes = await metaFetch(debugUrl, { signal: AbortSignal.timeout(5_000) })
+    if (debugRes.ok) {
+      const json = (await debugRes.json()) as { data?: { app_id?: string | number } }
+      const id = json?.data?.app_id ? String(json.data.app_id).trim() : ''
+      if (id) return id
+    }
+  } catch {
+    // Fall through to /app
+  }
+
+  try {
+    const appRes = await metaFetch(`${META_API_BASE}/app?fields=id`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(5_000),
+    })
+    if (appRes.ok) {
+      const json = (await appRes.json()) as { id?: string | number }
+      const id = json?.id ? String(json.id).trim() : ''
+      if (id) return id
+    }
+  } catch {
+    // Fall through to subscribed_apps
+  }
+
+  if (wabaId) {
+    try {
+      const subs = await getSubscribedApps({ wabaId, accessToken })
+      const firstId = subs.find((s) => s.whatsapp_business_api_data?.id)?.whatsapp_business_api_data?.id
+      if (firstId?.trim()) return firstId.trim()
+    } catch {
+      // No app id available
+    }
+  }
+
+  return null
+}
+
 export interface UploadResumableMediaArgs {
   /** Meta App id (env META_APP_ID) — resumable upload is app-scoped. */
   appId: string

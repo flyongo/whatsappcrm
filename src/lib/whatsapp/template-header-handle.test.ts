@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Stub the Meta resumable upload so the helper is tested in isolation.
 vi.mock('./meta-api', () => ({
   uploadResumableMedia: vi.fn(async () => ({ handle: 'HANDLE123' })),
+  resolveMetaAppId: vi.fn(async () => process.env.META_APP_ID?.trim() || null),
 }));
 
 // The SSRF guard does a real DNS lookup, so stub it — the fixtures below use
@@ -12,7 +13,7 @@ vi.mock('@/lib/webhooks/ssrf', () => ({
 }));
 
 import { ensureMediaHeaderHandle } from './template-header-handle';
-import { uploadResumableMedia } from './meta-api';
+import { resolveMetaAppId, uploadResumableMedia } from './meta-api';
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
 import type { TemplatePayload } from './template-validators';
 
@@ -48,6 +49,8 @@ function uploadedAs(): { fileName: string; mimeType: string } {
 describe('ensureMediaHeaderHandle', () => {
   beforeEach(() => {
     vi.mocked(uploadResumableMedia).mockClear();
+    vi.mocked(resolveMetaAppId).mockClear();
+    vi.mocked(resolveMetaAppId).mockImplementation(async () => process.env.META_APP_ID?.trim() || null);
     vi.mocked(isDeliverableUrl).mockClear();
     vi.mocked(isDeliverableUrl).mockResolvedValue(true);
   });
@@ -73,6 +76,17 @@ describe('ensureMediaHeaderHandle', () => {
   it('throws an actionable error when META_APP_ID is unset', async () => {
     const p = payload();
     await expect(ensureMediaHeaderHandle(p, 'tok')).rejects.toThrow(/META_APP_ID/);
+  });
+
+  it('uses auto-resolved Meta App ID when META_APP_ID env is unset', async () => {
+    vi.mocked(resolveMetaAppId).mockResolvedValueOnce('auto-app-99');
+    vi.stubGlobal('fetch', vi.fn(async () => mediaResponse('image/jpeg', 2048)));
+    const p = payload();
+    await ensureMediaHeaderHandle(p, 'tok', { wabaId: 'waba-1' });
+    expect(uploadResumableMedia).toHaveBeenCalledWith(
+      expect.objectContaining({ appId: 'auto-app-99' }),
+    );
+    expect(p.header_handle).toBe('HANDLE123');
   });
 
   describe('image headers (unchanged from #230)', () => {
