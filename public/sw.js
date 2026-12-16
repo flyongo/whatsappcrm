@@ -48,17 +48,33 @@ self.addEventListener('push', (event) => {
     payload = { title: 'New WhatsApp Message', body: event.data.text() };
   }
   const title = payload.title || 'New WhatsApp Message';
-  const isCall = payload.kind === 'call';
+  const isCall = Boolean(payload.isCall || payload.kind === 'call');
+  const soundEnabled = payload.sound !== false;
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: payload.body || '',
-      icon: payload.icon || '/icons/icon-any-192.png',
-      badge: '/icons/icon-any-192.png',
-      tag: payload.tag || (isCall ? 'wa-incoming-call' : 'wa-message'),
-      renotify: true,
-      requireInteraction: isCall,
-      vibrate: isCall ? [300, 150, 300, 150, 300] : [140, 60, 140],
-      data: { url: payload.url || '/inbox' },
-    }),
+    Promise.all([
+      self.registration.showNotification(title, {
+        body: payload.body || '',
+        icon: payload.icon || '/icons/icon-any-192.png',
+        badge: '/icons/icon-any-192.png',
+        tag: payload.tag || (isCall ? 'wa-incoming-call' : 'wa-message'),
+        renotify: true,
+        silent: !soundEnabled,
+        requireInteraction: isCall,
+        vibrate: isCall ? [400, 150, 400, 150, 400] : [200, 100, 200],
+        data: { url: payload.url || '/inbox' },
+      }),
+      soundEnabled
+        ? self.clients
+            .matchAll({ type: 'window', includeUncontrolled: true })
+            .then((clients) => {
+              for (const client of clients) {
+                client.postMessage({
+                  type: 'WACRM_PUSH_ALERT',
+                  isCall,
+                });
+              }
+            })
+        : Promise.resolve(),
+    ]),
   );
 });

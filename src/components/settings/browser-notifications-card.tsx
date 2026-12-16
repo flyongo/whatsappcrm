@@ -22,6 +22,11 @@ import {
   setNotifySoundEnabled,
 } from '@/lib/notifications/sound';
 import {
+  subscribeDeviceToWebPush,
+  syncWebPushSoundPref,
+  unsubscribeDeviceFromWebPush,
+} from '@/lib/notifications/push-client';
+import {
   BROWSER_NOTIFY_CHANGE_EVENT,
   getNotificationPermission,
   writeBrowserNotifyPref,
@@ -70,10 +75,15 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
   const onToggle = async (next: boolean) => {
     if (!next) {
       writeBrowserNotifyPref(false);
+      void unsubscribeDeviceFromWebPush();
       return;
     }
     if (permission === 'granted') {
       writeBrowserNotifyPref(true);
+      const res = await subscribeDeviceToWebPush(soundEnabled);
+      if (res.ok) {
+        toast.success('Background push enabled for this device');
+      }
       return;
     }
     if (permission === 'denied') {
@@ -85,7 +95,12 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
       const result = await Notification.requestPermission();
       // Also dispatches the change event, which refreshes `permission`.
       writeBrowserNotifyPref(result === 'granted');
-      if (result === 'denied') {
+      if (result === 'granted') {
+        const res = await subscribeDeviceToWebPush(soundEnabled);
+        if (res.ok) {
+          toast.success('Background push enabled — alerts work even when closed');
+        }
+      } else if (result === 'denied') {
         toast.error(t('permissionDeniedToast'), { description: t('deniedHint') });
       }
     } finally {
@@ -122,6 +137,12 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     } catch {
       toast.error(t('unsupported'));
     }
+    // Also fire a real server-side Web Push test if subscribed
+    void fetch('/api/notifications/push-subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ test: true }),
+    }).catch(() => undefined);
   };
 
   const statusKey =
@@ -194,11 +215,18 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
                 onCheckedChange={(next) => {
                   setSoundEnabled(next);
                   setNotifySoundEnabled(next);
+                  void syncWebPushSoundPref(next);
                   if (next) playMessageChime();
                 }}
                 aria-label="Toggle notification sound and call ringtone"
               />
             </div>
+
+            {checked && (
+              <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                Background Web Push active — works even when the browser is closed on Desktop, Android, and iOS Home Screen app.
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <Button

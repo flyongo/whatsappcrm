@@ -38,6 +38,7 @@ import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { detectAndCreateCommitmentTask } from '@/lib/ai/commitment-task-detector'
+import { sendWebPushToAccount } from '@/lib/notifications/web-push-server'
 import { attachPaymentScreenshotProof } from '@/lib/travel/bookings'
 import { detectOptPreferenceKeyword } from '@/lib/whatsapp/opt-out'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
@@ -665,6 +666,17 @@ async function handleCallWebhookEvents(
         : isAnswer
           ? 'connected'
           : 'ringing'
+
+    if (!isOutbound && nextStatus === 'ringing') {
+      void sendWebPushToAccount({
+        accountId: config.account_id,
+        title: 'Incoming WhatsApp Call',
+        body: `${call.from || 'Customer'} is calling on WhatsApp`,
+        url: conversationId ? `/inbox?c=${conversationId}` : '/inbox',
+        tag: `wa-call-${callId}`,
+        isCall: true,
+      })
+    }
 
     const rowPayload: Record<string, unknown> = {
       account_id: config.account_id,
@@ -1363,6 +1375,15 @@ async function processMessage(
       messageText: contentText,
     })
   }
+
+  void sendWebPushToAccount({
+    accountId,
+    title:
+      contactRecord.name || identity.phone || contactRecord.phone || 'New WhatsApp Message',
+    body: (contentText || `[${message.type}]`).slice(0, 140),
+    url: `/inbox?c=${conversation.id}`,
+    tag: conversation.id,
+  })
 
   // WhatsApp Cart ('order') & Auto-Checkout Bot
   let commerceHandled = false

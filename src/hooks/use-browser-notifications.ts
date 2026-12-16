@@ -7,10 +7,12 @@ import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import {
+  isNotifySoundEnabled,
   playMessageChime,
   startCallRingtone,
   stopCallRingtone,
 } from "@/lib/notifications/sound";
+import { subscribeDeviceToWebPush } from "@/lib/notifications/push-client";
 import type { Message } from "@/types";
 
 async function showOsNotification(
@@ -129,7 +131,20 @@ export function useBrowserNotifications(): void {
 
   useEffect(() => {
     if (!enabled) return;
-    if (getNotificationPermission() === "unsupported") return;
+    if (getNotificationPermission() !== "granted") return;
+
+    // Register & sync this device's PushSubscription so alerts arrive even when closed.
+    void subscribeDeviceToWebPush(isNotifySoundEnabled());
+
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === "WACRM_PUSH_ALERT") {
+        if (event.data.isCall) startCallRingtone();
+        else playMessageChime();
+      }
+    };
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", onSwMessage);
+    }
 
     const supabase = createClient();
     let cancelled = false;
@@ -272,6 +287,9 @@ export function useBrowserNotifications(): void {
     return () => {
       cancelled = true;
       stopCallRingtone();
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", onSwMessage);
+      }
       supabase.removeChannel(channel);
     };
   }, [enabled, router]);
