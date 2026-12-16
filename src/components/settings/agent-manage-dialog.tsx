@@ -74,6 +74,8 @@ export function AgentManageDialog({
   const [department, setDepartment] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [shiftHours, setShiftHours] = useState('');
+  const [employeeCode, setEmployeeCode] = useState('');
+  const [multiDeviceEnabled, setMultiDeviceEnabled] = useState(true);
   const [maxChats, setMaxChats] = useState('15');
   const [dailyTarget, setDailyTarget] = useState('40');
   const [autoAssign, setAutoAssign] = useState(true);
@@ -94,6 +96,8 @@ export function AgentManageDialog({
     setDepartment(member.department || '');
     setJobTitle(member.job_title || '');
     setShiftHours(member.shift_hours || '');
+    setEmployeeCode(member.employee_code || '');
+    setMultiDeviceEnabled(member.multi_device_enabled ?? true);
     setMaxChats(String(member.max_concurrent_chats ?? 15));
     setDailyTarget(String(member.daily_reply_target ?? 40));
     setAutoAssign(member.auto_assign_enabled ?? true);
@@ -136,6 +140,8 @@ export function AgentManageDialog({
           department: department.trim() || null,
           job_title: jobTitle.trim() || null,
           shift_hours: shiftHours.trim() || null,
+          employee_code: employeeCode.trim() || null,
+          multi_device_enabled: multiDeviceEnabled,
           max_concurrent_chats: Number(maxChats) || 15,
           daily_reply_target: Number(dailyTarget) || 40,
           auto_assign_enabled: autoAssign,
@@ -280,6 +286,15 @@ export function AgentManageDialog({
                   onChange={(e) => setShiftHours(e.target.value)}
                 />
               </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Employee ID / Code</Label>
+                <Input
+                  placeholder="EMP-101"
+                  value={employeeCode}
+                  onChange={(e) => setEmployeeCode(e.target.value)}
+                  className="font-mono text-xs"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Max Chats</Label>
@@ -347,24 +362,34 @@ export function AgentManageDialog({
           </div>
 
           {/* Routing & Access Switches */}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="flex items-center justify-between rounded-xl border border-border p-3">
               <div>
-                <p className="text-xs font-semibold text-foreground">Auto-Assign Eligible</p>
+                <p className="text-xs font-semibold text-foreground">Auto-Assign</p>
                 <p className="text-[11px] text-muted-foreground">
-                  Include in Round Robin / Load Balancing
+                  Round Robin / Load Balance
                 </p>
               </div>
               <Switch checked={autoAssign} onCheckedChange={setAutoAssign} />
             </div>
 
+            <div className="flex items-center justify-between rounded-xl border border-border p-3">
+              <div>
+                <p className="text-xs font-semibold text-foreground">Multi-System</p>
+                <p className="text-[11px] text-muted-foreground">
+                  PC + Mobile PWA logins
+                </p>
+              </div>
+              <Switch checked={multiDeviceEnabled} onCheckedChange={setMultiDeviceEnabled} />
+            </div>
+
             <div className="flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/5 p-3">
               <div>
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                  <Ban className="size-3.5 text-red-500" /> Suspend Access
+                  <Ban className="size-3.5 text-red-500" /> Suspend
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Temporarily pause this agent&apos;s access
+                  Pause agent access
                 </p>
               </div>
               <Switch checked={isSuspended} onCheckedChange={setIsSuspended} />

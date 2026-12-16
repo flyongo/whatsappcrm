@@ -5,12 +5,18 @@ import { toast } from 'sonner';
 import {
   CheckCircle2,
   Copy,
+  Eye,
+  EyeOff,
   KeyRound,
+  Laptop,
+  Lightbulb,
   Link2,
   Loader2,
   Mail,
   MessageCircle,
   QrCode,
+  RefreshCw,
+  ShieldCheck,
   Sparkles,
   UserPlus,
 } from 'lucide-react';
@@ -34,6 +40,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 
@@ -87,6 +94,15 @@ interface CreatedInvite {
   emailDispatched?: boolean;
   emailNote?: string | null;
   temporaryPassword?: string;
+  employeeCode?: string | null;
+  multiDeviceEnabled?: boolean;
+  forcePasswordChange?: boolean;
+  department?: string | null;
+}
+
+function makeStrongPassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$';
+  return Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
 }
 
 export function InviteMemberDialog({
@@ -109,7 +125,11 @@ export function InviteMemberDialog({
   const [jobTitle, setJobTitle] = useState('');
   const [skills, setSkills] = useState<string[]>([]);
   const [maxChats, setMaxChats] = useState('15');
+  const [employeeCode, setEmployeeCode] = useState('');
+  const [multiDeviceEnabled, setMultiDeviceEnabled] = useState(true);
+  const [forcePasswordChange, setForcePasswordChange] = useState(true);
   const [tempPassword, setTempPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(true);
   const [showQr, setShowQr] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -127,7 +147,11 @@ export function InviteMemberDialog({
     setJobTitle('');
     setSkills([]);
     setMaxChats('15');
+    setEmployeeCode('');
+    setMultiDeviceEnabled(true);
+    setForcePasswordChange(true);
     setTempPassword('');
+    setShowPassword(true);
     setShowQr(false);
     setResult(null);
     setSubmitting(false);
@@ -169,6 +193,9 @@ export function InviteMemberDialog({
           jobTitle: jobTitle.trim() || undefined,
           skills,
           maxConcurrentChats: Number(maxChats) || 15,
+          employeeCode: employeeCode.trim() || undefined,
+          multiDeviceEnabled,
+          forcePasswordChange,
           temporaryPassword: tempPassword.trim() || undefined,
         }),
       });
@@ -190,6 +217,10 @@ export function InviteMemberDialog({
           fullName: data.member?.full_name,
           phone: phone.trim() || null,
           temporaryPassword: data.temporaryPassword,
+          employeeCode: data.member?.employee_code,
+          multiDeviceEnabled: data.member?.multi_device_enabled,
+          forcePasswordChange: data.member?.force_password_change,
+          department: data.member?.department,
         });
         toast.success('Employee account created and ready for login!');
       } else {
@@ -311,17 +342,34 @@ export function InviteMemberDialog({
               )}
 
               {result.mode === 'direct' ? (
-                <div className="space-y-2.5 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+                <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                    <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                      <Laptop className="size-3.5 text-primary" />
+                      Multi-System Employee Welcome Pack
+                    </span>
+                    <Badge className="bg-emerald-500/15 text-emerald-500 border-emerald-500/30 text-[10px]">
+                      {result.multiDeviceEnabled !== false
+                        ? 'Desktop + Android + iOS PWA Ready'
+                        : 'Single-System Policy'}
+                    </Badge>
+                  </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted-foreground">Login URL:</span>
                     <span className="font-mono text-foreground truncate">{result.url}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Email:</span>
-                    <span className="font-mono text-foreground">{result.email}</span>
+                    <span className="text-muted-foreground">User ID (Email):</span>
+                    <span className="font-mono font-medium text-foreground">{result.email}</span>
                   </div>
+                  {result.employeeCode && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Employee ID:</span>
+                      <span className="font-mono font-medium text-foreground">{result.employeeCode}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Temp Password:</span>
+                    <span className="text-muted-foreground">Password:</span>
                     <div className="flex items-center gap-1.5">
                       <code className="rounded bg-background px-2 py-0.5 font-mono font-semibold text-foreground border border-border">
                         {result.temporaryPassword}
@@ -332,12 +380,12 @@ export function InviteMemberDialog({
                         variant="outline"
                         onClick={() =>
                           copyText(
-                            `Login: ${result.url}\nEmail: ${result.email}\nPassword: ${result.temporaryPassword}`,
-                            'Credentials copied!',
+                            `Welcome to ${result.accountName} CRM!\n\nLogin URL: ${result.url}\nUser ID (Email): ${result.email}${result.employeeCode ? `\nEmployee ID: ${result.employeeCode}` : ''}\nPassword: ${result.temporaryPassword}${result.department ? `\nDepartment: ${result.department}` : ''}\n\nMulti-Device Tip: Open the Login URL in Chrome/Edge (Desktop/Android) or Safari (iOS) and tap "Install App" for instant desktop & mobile notifications.`,
+                            'Full Multi-System Welcome Pack copied!',
                           )
                         }
                       >
-                        <Copy className="size-3.5" />
+                        <Copy className="mr-1 size-3.5" /> Copy Pack
                       </Button>
                     </div>
                   </div>
@@ -447,6 +495,25 @@ export function InviteMemberDialog({
               </DialogDescription>
             </DialogHeader>
 
+            {/* Owner Smart Advisor */}
+            <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-xs">
+              <div className="flex items-start gap-2">
+                <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" />
+                <div className="space-y-1">
+                  <p className="font-semibold text-foreground">
+                    Owner Guide: User ID, Password &amp; Multi-System Logins
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {mode === 'direct'
+                      ? 'Instant Login gives your employee a ready-to-use User ID (Email) & Password immediately — ideal for multi-system setups (Office PC, Laptop, Android & iOS PWA) with zero email delay.'
+                      : mode === 'email'
+                        ? 'Email + Link sends an official invite email and a one-time link + QR code so the employee sets their own private password.'
+                        : 'Quick Link generates a one-time onboarding URL you can drop in WhatsApp or Slack.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
             {/* Onboarding Mode Switcher */}
             <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-muted/50 p-1">
               <button
@@ -515,18 +582,74 @@ export function InviteMemberDialog({
               )}
 
               {mode === 'direct' && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">
-                    Temporary Password{' '}
-                    <span className="text-[11px] font-normal">(leave blank to auto-generate)</span>
-                  </Label>
-                  <Input
-                    type="text"
-                    placeholder="Auto-generated secure 12-char password"
-                    value={tempPassword}
-                    onChange={(e) => setTempPassword(e.target.value)}
-                    className="bg-muted border-border text-foreground font-mono text-xs"
-                  />
+                <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">
+                        Employee ID / Code <span className="text-[11px] font-normal">(optional)</span>
+                      </Label>
+                      <Input
+                        placeholder="e.g. EMP-101"
+                        value={employeeCode}
+                        onChange={(e) => setEmployeeCode(e.target.value)}
+                        className="bg-background border-border text-foreground font-mono text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">
+                        Password <span className="text-[11px] font-normal">(auto if blank)</span>
+                      </Label>
+                      <div className="flex gap-1.5">
+                        <div className="relative flex-1">
+                          <Input
+                            type={showPassword ? 'text' : 'password'}
+                            placeholder="Auto-generated strong password"
+                            value={tempPassword}
+                            onChange={(e) => setTempPassword(e.target.value)}
+                            className="bg-background border-border pr-8 text-foreground font-mono text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((v) => !v)}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                            title={showPassword ? 'Hide password' : 'Show password'}
+                          >
+                            {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                          </button>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setTempPassword(makeStrongPassword())}
+                          title="Generate strong 12-char password"
+                        >
+                          <RefreshCw className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="flex items-center justify-between rounded-lg border border-border bg-background px-2.5 py-2 text-[11px] cursor-pointer">
+                      <span className="flex items-center gap-1.5 font-medium text-foreground">
+                        <Laptop className="size-3.5 text-primary" /> Multi-System Login
+                      </span>
+                      <Switch
+                        checked={multiDeviceEnabled}
+                        onCheckedChange={setMultiDeviceEnabled}
+                      />
+                    </label>
+                    <label className="flex items-center justify-between rounded-lg border border-border bg-background px-2.5 py-2 text-[11px] cursor-pointer">
+                      <span className="flex items-center gap-1.5 font-medium text-foreground">
+                        <ShieldCheck className="size-3.5 text-emerald-500" /> Change on 1st Login
+                      </span>
+                      <Switch
+                        checked={forcePasswordChange}
+                        onCheckedChange={setForcePasswordChange}
+                      />
+                    </label>
+                  </div>
                 </div>
               )}
 

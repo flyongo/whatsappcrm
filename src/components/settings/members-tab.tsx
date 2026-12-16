@@ -453,6 +453,11 @@ export function MembersTab() {
                             {t('you')}
                           </Badge>
                         )}
+                        {member.employee_code && (
+                          <Badge variant="outline" className="font-mono text-[10px]">
+                            {member.employee_code}
+                          </Badge>
+                        )}
                         {member.department && (
                           <Badge variant="outline" className="text-[10px] font-medium">
                             {member.department}

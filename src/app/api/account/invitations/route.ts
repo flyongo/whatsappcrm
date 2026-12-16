@@ -149,7 +149,7 @@ export async function GET() {
     let { data, error } = await ctx.supabase
       .from("account_invitations")
       .select(
-        "id, role, label, invited_email, invited_name, invited_phone, department, job_title, skills, max_concurrent_chats, invite_mode, email_dispatched_at, created_by_user_id, created_at, expires_at, accepted_at, accepted_by_user_id",
+        "id, role, label, invited_email, invited_name, invited_phone, department, job_title, skills, max_concurrent_chats, employee_code, multi_device_enabled, invite_mode, email_dispatched_at, created_by_user_id, created_at, expires_at, accepted_at, accepted_by_user_id",
       )
       .eq("account_id", ctx.accountId)
       .is("accepted_at", null)
@@ -211,6 +211,9 @@ export async function POST(request: Request) {
           jobTitle?: unknown;
           skills?: unknown;
           maxConcurrentChats?: unknown;
+          employeeCode?: unknown;
+          multiDeviceEnabled?: unknown;
+          forcePasswordChange?: unknown;
           mode?: unknown;
           temporaryPassword?: unknown;
         }
@@ -261,6 +264,14 @@ export async function POST(request: Request) {
     const maxConcurrentChats = Number.isFinite(maxConcurrentChatsRaw)
       ? Math.max(1, Math.min(200, Math.round(maxConcurrentChatsRaw)))
       : 15;
+    const employeeCode =
+      typeof body?.employeeCode === "string" && body.employeeCode.trim()
+        ? body.employeeCode.trim().slice(0, 32)
+        : null;
+    const multiDeviceEnabled =
+      typeof body?.multiDeviceEnabled === "boolean" ? body.multiDeviceEnabled : true;
+    const forcePasswordChange =
+      typeof body?.forcePasswordChange === "boolean" ? body.forcePasswordChange : false;
 
     const requestedMode =
       body?.mode === "direct" || body?.mode === "email" || body?.mode === "link"
@@ -305,6 +316,8 @@ export async function POST(request: Request) {
           full_name: fullName || email.split("@")[0],
           department,
           job_title: jobTitle,
+          employee_code: employeeCode,
+          force_password_change: forcePasswordChange,
         },
       });
 
@@ -332,6 +345,9 @@ export async function POST(request: Request) {
         job_title: jobTitle,
         skills,
         max_concurrent_chats: maxConcurrentChats,
+        employee_code: employeeCode,
+        multi_device_enabled: multiDeviceEnabled,
+        force_password_change: forcePasswordChange,
         auto_assign_enabled: true,
         is_suspended: false,
       };
@@ -366,6 +382,9 @@ export async function POST(request: Request) {
             role,
             department,
             job_title: jobTitle,
+            employee_code: employeeCode,
+            multi_device_enabled: multiDeviceEnabled,
+            force_password_change: forcePasswordChange,
           },
           temporaryPassword,
           loginUrl: `${baseUrl}/login`,
@@ -412,11 +431,13 @@ export async function POST(request: Request) {
         job_title: jobTitle,
         skills,
         max_concurrent_chats: maxConcurrentChats,
+        employee_code: employeeCode,
+        multi_device_enabled: multiDeviceEnabled,
         invite_mode: requestedMode,
         expires_at: expiresAt.toISOString(),
       })
       .select(
-        "id, role, label, invited_email, invited_name, department, job_title, invite_mode, expires_at, created_at",
+        "id, role, label, invited_email, invited_name, department, job_title, employee_code, multi_device_enabled, invite_mode, expires_at, created_at",
       )
       .single();
 

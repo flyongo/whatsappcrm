@@ -38,6 +38,9 @@ interface ProfileRow {
   custom_permissions?: AgentCustomPermissions | null;
   shift_hours?: string | null;
   daily_reply_target?: number | null;
+  employee_code?: string | null;
+  multi_device_enabled?: boolean | null;
+  force_password_change?: boolean | null;
 }
 
 export async function GET() {
@@ -47,7 +50,7 @@ export async function GET() {
     let { data, error } = await ctx.supabase
       .from("profiles")
       .select(
-        "user_id, full_name, email, avatar_url, account_role, created_at, phone, department, job_title, skills, max_concurrent_chats, auto_assign_enabled, is_suspended, custom_permissions, shift_hours, daily_reply_target",
+        "user_id, full_name, email, avatar_url, account_role, created_at, phone, department, job_title, skills, max_concurrent_chats, auto_assign_enabled, is_suspended, custom_permissions, shift_hours, daily_reply_target, employee_code, multi_device_enabled, force_password_change",
       )
       .eq("account_id", ctx.accountId)
       .order("created_at", { ascending: true });
@@ -132,6 +135,9 @@ export async function GET() {
           custom_permissions: row.custom_permissions ?? {},
           shift_hours: row.shift_hours ?? null,
           daily_reply_target: row.daily_reply_target ?? 40,
+          employee_code: row.employee_code ?? null,
+          multi_device_enabled: row.multi_device_enabled ?? true,
+          force_password_change: row.force_password_change ?? false,
           open_chats_count: openChatsMap.get(row.user_id) ?? 0,
           resolved_chats_count: resolvedChatsMap.get(row.user_id) ?? 0,
           messages_sent_7d: replies7dMap.get(row.user_id) ?? 0,

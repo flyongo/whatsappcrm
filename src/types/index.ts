@@ -94,6 +94,9 @@ export interface AccountMember {
   custom_permissions?: AgentCustomPermissions;
   shift_hours?: string | null;
   daily_reply_target?: number;
+  employee_code?: string | null;
+  multi_device_enabled?: boolean;
+  force_password_change?: boolean;
   open_chats_count?: number;
   resolved_chats_count?: number;
   messages_sent_7d?: number;
@@ -119,6 +122,8 @@ export interface AccountInvitation {
   job_title?: string | null;
   skills?: string[];
   max_concurrent_chats?: number;
+  employee_code?: string | null;
+  multi_device_enabled?: boolean;
   invite_mode?: "link" | "email" | "direct";
   email_dispatched_at?: string | null;
   created_at: string;

@@ -75,6 +75,9 @@ export async function PATCH(
           custom_permissions?: unknown;
           shift_hours?: unknown;
           daily_reply_target?: unknown;
+          employee_code?: unknown;
+          multi_device_enabled?: unknown;
+          force_password_change?: unknown;
         }
       | null;
 
@@ -166,6 +169,18 @@ export async function PATCH(
       if (Number.isFinite(n)) {
         profilePatch.daily_reply_target = Math.max(1, Math.min(1000, Math.round(n)));
       }
+    }
+    if (body.employee_code !== undefined) {
+      profilePatch.employee_code =
+        typeof body.employee_code === "string" && body.employee_code.trim()
+          ? body.employee_code.trim().slice(0, 32)
+          : null;
+    }
+    if (typeof body.multi_device_enabled === "boolean") {
+      profilePatch.multi_device_enabled = body.multi_device_enabled;
+    }
+    if (typeof body.force_password_change === "boolean") {
+      profilePatch.force_password_change = body.force_password_change;
     }
 
     if (Object.keys(profilePatch).length > 0) {
