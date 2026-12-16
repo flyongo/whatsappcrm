@@ -1,22 +1,19 @@
 'use client';
 
-// ============================================================
-// InviteMemberDialog
-//
-// Two-step modal:
-//   1. Form  — role + expiry + optional label → POST creates the invite.
-//   2. Result — the share URL, returned ONCE. Copy-to-clipboard, plus a
-//              "Send via WhatsApp" deep link that pre-fills wa.me with
-//              a friendly message containing the URL.
-//
-// The plaintext token is server-stored only as a SHA-256 hash, so once
-// the result step is dismissed the link is gone forever — the dialog
-// shouts this in copy.
-// ============================================================
-
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, Loader2, MessageCircle, Sparkles } from 'lucide-react';
+import {
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  Link2,
+  Loader2,
+  Mail,
+  MessageCircle,
+  QrCode,
+  Sparkles,
+  UserPlus,
+} from 'lucide-react';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -36,16 +33,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 
 type InviteRole = 'admin' | 'agent' | 'viewer';
+type InviteMode = 'email' | 'link' | 'direct';
 
 interface InviteMemberDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called after a successful create so the parent re-fetches the
-   *  pending-invitations list. */
   onCreated: () => void;
 }
 
@@ -55,18 +52,41 @@ const EXPIRY_OPTIONS = [
   { value: '30', labelKey: 'days30' },
 ];
 
-// Server caps label at 80 chars (see src/app/api/account/invitations/route.ts).
-// Mirror it on the client so we short-circuit before the round-trip
-// rather than letting the user submit and bounce off a 400.
+const DEPARTMENT_PRESETS = [
+  'Sales',
+  'Support',
+  'Flights',
+  'Holidays',
+  'Visa',
+  'Operations',
+  'Billing',
+];
+
+const SKILL_PRESETS = [
+  'English',
+  'Hindi',
+  'Arabic',
+  'Flights',
+  'Hotels',
+  'Visas',
+  'VIP',
+  'Billing',
+];
+
 const MAX_LABEL_LEN = 80;
 
 interface CreatedInvite {
+  mode: InviteMode;
   url: string;
   role: InviteRole;
   expiresInDays: number;
-  /** Snapshotted at creation time so a later account rename can't
-   *  retroactively change the wa.me message text on the result step. */
   accountName: string;
+  email?: string | null;
+  fullName?: string | null;
+  phone?: string | null;
+  emailDispatched?: boolean;
+  emailNote?: string | null;
+  temporaryPassword?: string;
 }
 
 export function InviteMemberDialog({
@@ -77,66 +97,121 @@ export function InviteMemberDialog({
   const t = useTranslations('Settings.invite');
   const tRoles = useTranslations('Settings.roles');
   const { account } = useAuth();
+
+  const [mode, setMode] = useState<InviteMode>('email');
   const [role, setRole] = useState<InviteRole>('agent');
   const [expiry, setExpiry] = useState<string>('7');
   const [label, setLabel] = useState('');
+  const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [department, setDepartment] = useState('');
+  const [jobTitle, setJobTitle] = useState('');
+  const [skills, setSkills] = useState<string[]>([]);
+  const [maxChats, setMaxChats] = useState('15');
+  const [tempPassword, setTempPassword] = useState('');
+  const [showQr, setShowQr] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<CreatedInvite | null>(null);
 
   function reset() {
+    setMode('email');
     setRole('agent');
     setExpiry('7');
     setLabel('');
+    setEmail('');
+    setFullName('');
+    setPhone('');
+    setDepartment('');
+    setJobTitle('');
+    setSkills([]);
+    setMaxChats('15');
+    setTempPassword('');
+    setShowQr(false);
     setResult(null);
     setSubmitting(false);
   }
 
+  function toggleSkill(skill: string) {
+    setSkills((prev) =>
+      prev.includes(skill) ? prev.filter((s) => s !== skill) : [...prev, skill],
+    );
+  }
+
   async function handleCreate() {
-    // Mirror the server's max-length check so we don't ship an
-    // obviously-too-long label across the wire just to bounce off
-    // a 400. The Input also has a `maxLength={MAX_LABEL_LEN}` cap
-    // but a paste can land an over-limit string into state before
-    // the limit kicks in on the next keystroke — this is the safety
-    // net for that path.
     const trimmedLabel = label.trim();
     if (trimmedLabel.length > MAX_LABEL_LEN) {
       toast.error(t('labelTooLong', { max: MAX_LABEL_LEN }));
       return;
     }
+
+    const trimmedEmail = email.trim();
+    if ((mode === 'email' || mode === 'direct') && !trimmedEmail) {
+      toast.error('Please enter the agent/employee email address.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch('/api/account/invitations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          mode,
           role,
           expiresInDays: Number(expiry),
           label: trimmedLabel || undefined,
+          email: trimmedEmail || undefined,
+          fullName: fullName.trim() || undefined,
+          phone: phone.trim() || undefined,
+          department: department.trim() || undefined,
+          jobTitle: jobTitle.trim() || undefined,
+          skills,
+          maxConcurrentChats: Number(maxChats) || 15,
+          temporaryPassword: tempPassword.trim() || undefined,
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || t('createFailed'));
+        toast.error(data.error || t('createFailed'));
         return;
       }
 
-      const data = (await res.json()) as {
-        url: string;
-        expiresInDays: number;
-      };
+      if (data.provisioned) {
+        setResult({
+          mode: 'direct',
+          url: data.loginUrl,
+          role,
+          expiresInDays: 0,
+          accountName: account?.name ?? t('fallbackAccountName'),
+          email: data.member?.email,
+          fullName: data.member?.full_name,
+          phone: phone.trim() || null,
+          temporaryPassword: data.temporaryPassword,
+        });
+        toast.success('Employee account created and ready for login!');
+      } else {
+        setResult({
+          mode,
+          url: data.url,
+          role,
+          expiresInDays: data.expiresInDays,
+          accountName: account?.name ?? t('fallbackAccountName'),
+          email: data.invitedEmail,
+          fullName: fullName.trim() || null,
+          phone: data.invitedPhone,
+          emailDispatched: data.emailDispatched,
+          emailNote: data.emailNote,
+        });
+        toast.success(
+          data.emailDispatched
+            ? `Invite sent to ${data.invitedEmail} and link generated!`
+            : 'Invite link generated!',
+        );
+      }
 
-      setResult({
-        url: data.url,
-        role,
-        expiresInDays: data.expiresInDays,
-        // Snapshot the account name into the result so the wa.me
-        // share message has team context. Falls back to a generic
-        // string if `account` hasn't loaded yet (shouldn't happen
-        // — the dialog requires admin+ which requires a loaded
-        // profile — but stay safe).
-        accountName: account?.name ?? t('fallbackAccountName'),
-      });
       onCreated();
     } catch (err) {
       console.error('[InviteMemberDialog] create error:', err);
@@ -146,106 +221,209 @@ export function InviteMemberDialog({
     }
   }
 
-  async function copyToClipboard() {
-    if (!result) return;
+  async function copyText(value: string, labelText = 'Copied to clipboard') {
     try {
-      await navigator.clipboard.writeText(result.url);
-      toast.success(t('copied'));
+      await navigator.clipboard.writeText(value);
+      toast.success(labelText);
     } catch {
-      // Most likely "not in a secure context" — happens on http://
-      // local IPs. Surface the link in the toast so the admin can
-      // hand-copy it.
       toast.error(t('clipboardBlocked'));
     }
   }
 
-  function whatsappShareUrl(url: string): string {
-    // Include the account name so the recipient knows which team
-    // they're being invited to before clicking through. This matters
-    // for users in multi-team contexts where "our wacrm account"
-    // wouldn't be enough to disambiguate.
-    const accountName = result?.accountName ?? t('fallbackAccountName');
-    const message = t('whatsappMessage', { accountName, expiresInDays: result?.expiresInDays ?? 0, url });
-    return `https://wa.me/?text=${encodeURIComponent(message)}`;
+  function whatsappShareUrl(res: CreatedInvite): string {
+    const digits = (res.phone || '').replace(/\D/g, '');
+    const text =
+      res.mode === 'direct'
+        ? `Hi ${res.fullName || 'there'}, your ${res.accountName} CRM account is ready!\n\nLogin: ${res.url}\nEmail: ${res.email}\nTemporary Password: ${res.temporaryPassword}\n\nPlease sign in and change your password.`
+        : t('whatsappMessage', {
+            accountName: res.accountName,
+            expiresInDays: res.expiresInDays,
+            url: res.url,
+          });
+    return digits
+      ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+      : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  }
+
+  function mailtoShareUrl(res: CreatedInvite): string {
+    const subject =
+      res.mode === 'direct'
+        ? `Your ${res.accountName} CRM Login Credentials`
+        : `You're invited to join ${res.accountName} CRM`;
+    const body =
+      res.mode === 'direct'
+        ? `Hi ${res.fullName || 'there'},\n\nYour ${res.accountName} CRM account has been created (${tRoles(res.role)}).\n\nLogin URL: ${res.url}\nEmail: ${res.email}\nTemporary Password: ${res.temporaryPassword}\n\nWelcome to the team!`
+        : `Hi ${res.fullName || 'there'},\n\nYou've been invited to join ${res.accountName} as ${tRoles(res.role)}.\n\nAccept your invite here (valid for ${res.expiresInDays} days):\n${res.url}`;
+    return `mailto:${encodeURIComponent(res.email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        // Reset state when the dialog closes — both for cancel and
-        // for dismissal after a successful create. The plaintext URL
-        // is intentionally NOT preserved across opens.
         if (!next) reset();
         onOpenChange(next);
       }}
     >
-      <DialogContent className="bg-popover border-border sm:max-w-md">
+      <DialogContent className="bg-popover border-border max-h-[90vh] overflow-y-auto sm:max-w-xl">
         {result ? (
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-popover-foreground">
                 <Sparkles className="size-4 text-primary" />
-                {t('inviteCreated')}
+                {result.mode === 'direct'
+                  ? 'Employee Account Provisioned'
+                  : t('inviteCreated')}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {t.rich('inviteCreatedDesc', {
-                  role: tRoles(result.role),
-                  days: result.expiresInDays,
-                  bold: (chunks: React.ReactNode) => <strong>{chunks}</strong>
-                })}
+                {result.mode === 'direct' ? (
+                  <>
+                    <strong>{result.fullName || result.email}</strong> can sign in immediately as{' '}
+                    <strong>{tRoles(result.role)}</strong>.
+                  </>
+                ) : (
+                  t.rich('inviteCreatedDesc', {
+                    role: tRoles(result.role),
+                    days: result.expiresInDays,
+                    bold: (chunks: React.ReactNode) => <strong>{chunks}</strong>,
+                  })
+                )}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-3 py-2">
-              <Label className="text-muted-foreground">{t('inviteLink')}</Label>
-              <div className="flex gap-2">
-                <Input
-                  readOnly
-                  value={result.url}
-                  className="bg-muted border-border text-foreground font-mono text-xs"
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-                <Button
-                  type="button"
-                  onClick={copyToClipboard}
-                  className="bg-primary hover:bg-primary/90 text-primary-foreground shrink-0"
-                >
-                  <Copy className="size-4" />
-                  {t('copy')}
-                </Button>
-              </div>
+              {result.email && result.mode !== 'direct' && (
+                <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+                  <span className="flex items-center gap-2 text-foreground">
+                    <Mail className="size-3.5 text-primary" />
+                    {result.email}
+                  </span>
+                  {result.emailDispatched ? (
+                    <Badge className="bg-emerald-500/15 text-emerald-500 border-emerald-500/30">
+                      <CheckCircle2 className="mr-1 size-3" /> Email Sent
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-muted-foreground">
+                      Share Link Manually
+                    </Badge>
+                  )}
+                </div>
+              )}
 
-              {/* Higher-contrast amber than the original 10% / amber-200.
-                  Reviewed against slate-900 to meet WCAG AAA for body
-                  text (target ratio 7:1). Border bumped to /50, bg to
-                  /15, foreground promoted to amber-100 for the strong
-                  intro, amber-200 for the body. */}
-              <div className="rounded-md border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
-                <strong className="font-semibold text-amber-100">
-                  {t('saveLinkNow')}
+              {result.mode === 'direct' ? (
+                <div className="space-y-2.5 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">Login URL:</span>
+                    <span className="font-mono text-foreground truncate">{result.url}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">Email:</span>
+                    <span className="font-mono text-foreground">{result.email}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">Temp Password:</span>
+                    <div className="flex items-center gap-1.5">
+                      <code className="rounded bg-background px-2 py-0.5 font-mono font-semibold text-foreground border border-border">
+                        {result.temporaryPassword}
+                      </code>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          copyText(
+                            `Login: ${result.url}\nEmail: ${result.email}\nPassword: ${result.temporaryPassword}`,
+                            'Credentials copied!',
+                          )
+                        }
+                      >
+                        <Copy className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <Label className="text-muted-foreground">{t('inviteLink')}</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      readOnly
+                      value={result.url}
+                      className="bg-muted border-border text-foreground font-mono text-xs"
+                      onFocus={(e) => e.currentTarget.select()}
+                    />
+                    <Button
+                      type="button"
+                      onClick={() => copyText(result.url, t('copied'))}
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground shrink-0"
+                    >
+                      <Copy className="size-4" />
+                      {t('copy')}
+                    </Button>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowQr((v) => !v)}
+                      className="text-xs text-muted-foreground"
+                    >
+                      <QrCode className="mr-1.5 size-3.5" />
+                      {showQr ? 'Hide QR Code' : 'Show Mobile Scan QR Code'}
+                    </Button>
+                  </div>
+
+                  {showQr && (
+                    <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-white p-4">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(result.url)}`}
+                        alt="Invite QR Code"
+                        className="size-36"
+                      />
+                      <p className="text-[11px] text-slate-600">
+                        Scan with employee&apos;s phone camera to join immediately
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-200">
+                <strong className="font-semibold">
+                  {result.mode === 'direct' ? 'Save credentials now:' : t('saveLinkNow')}
                 </strong>{' '}
-                {t('saveLinkHint')}
+                {result.mode === 'direct'
+                  ? 'This temporary password is shown only once. Share it securely with your employee.'
+                  : t('saveLinkHint')}
               </div>
 
-              {/* Anchor styled with `buttonVariants` rather than wrapping
-                  in <Button asChild>. The wacrm Button is the Base UI
-                  ButtonPrimitive — it has no Radix-style asChild slot.
-                  Direct anchor preserves right-click "Open in new tab"
-                  behaviour too. */}
-              <a
-                href={whatsappShareUrl(result.url)}
-                target="_blank"
-                rel="noreferrer noopener"
-                className={buttonVariants({
-                  variant: 'outline',
-                  className:
-                    'w-full border-border text-muted-foreground hover:bg-muted',
-                })}
-              >
-                <MessageCircle className="size-4" />
-                {t('sendViaWhatsApp')}
-              </a>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <a
+                  href={whatsappShareUrl(result)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className={buttonVariants({
+                    variant: 'outline',
+                    className: 'w-full border-border text-foreground hover:bg-muted',
+                  })}
+                >
+                  <MessageCircle className="size-4 text-emerald-500" />
+                  {t('sendViaWhatsApp')}
+                </a>
+                <a
+                  href={mailtoShareUrl(result)}
+                  className={buttonVariants({
+                    variant: 'outline',
+                    className: 'w-full border-border text-foreground hover:bg-muted',
+                  })}
+                >
+                  <Mail className="size-4 text-primary" />
+                  Send via Email App
+                </a>
+              </div>
             </div>
 
             <DialogFooter className="bg-popover border-border">
@@ -260,68 +438,236 @@ export function InviteMemberDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle className="text-popover-foreground">{t('dialogTitle')}</DialogTitle>
+              <DialogTitle className="flex items-center gap-2 text-popover-foreground">
+                <UserPlus className="size-4 text-primary" />
+                Add or Invite Agent / Employee
+              </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {t('dialogDesc')}
+                Invite via email &amp; link, generate a quick share link, or instantly create an employee login with department, skills, and chat capacity.
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4 py-2">
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('roleLabel')}</Label>
-                <Select
-                  value={role}
-                  onValueChange={(v) => v && setRole(v as InviteRole)}
-                >
-                  <SelectTrigger className="w-full bg-muted border-border text-foreground">
-                    <SelectValue>{tRoles(role)}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="admin">{tRoles('admin')}</SelectItem>
-                    <SelectItem value="agent">{tRoles('agent')}</SelectItem>
-                    <SelectItem value="viewer">{tRoles('viewer')}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {tRoles(`${role}Hint` as 'adminHint' | 'agentHint' | 'viewerHint')}
-                </p>
+            {/* Onboarding Mode Switcher */}
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-muted/50 p-1">
+              <button
+                type="button"
+                onClick={() => setMode('email')}
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                  mode === 'email'
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Mail className="size-3.5" />
+                Email + Link
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('link')}
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                  mode === 'link'
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Link2 className="size-3.5" />
+                Quick Link
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('direct')}
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                  mode === 'direct'
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <KeyRound className="size-3.5" />
+                Instant Login
+              </button>
+            </div>
+
+            <div className="space-y-4 py-1">
+              {(mode === 'email' || mode === 'direct') && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">
+                      Employee Email <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      type="email"
+                      placeholder="agent@company.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="bg-muted border-border text-foreground"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Full Name</Label>
+                    <Input
+                      placeholder="e.g. Sara Sharma"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      className="bg-muted border-border text-foreground"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {mode === 'direct' && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">
+                    Temporary Password{' '}
+                    <span className="text-[11px] font-normal">(leave blank to auto-generate)</span>
+                  </Label>
+                  <Input
+                    type="text"
+                    placeholder="Auto-generated secure 12-char password"
+                    value={tempPassword}
+                    onChange={(e) => setTempPassword(e.target.value)}
+                    className="bg-muted border-border text-foreground font-mono text-xs"
+                  />
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">{t('roleLabel')}</Label>
+                  <Select value={role} onValueChange={(v) => v && setRole(v as InviteRole)}>
+                    <SelectTrigger className="w-full bg-muted border-border text-foreground">
+                      <SelectValue>{tRoles(role)}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="admin">{tRoles('admin')}</SelectItem>
+                      <SelectItem value="agent">{tRoles('agent')}</SelectItem>
+                      <SelectItem value="viewer">{tRoles('viewer')}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground">
+                    {tRoles(`${role}Hint` as 'adminHint' | 'agentHint' | 'viewerHint')}
+                  </p>
+                </div>
+
+                {mode !== 'direct' ? (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">{t('validForLabel')}</Label>
+                    <Select value={expiry} onValueChange={(v) => v && setExpiry(v)}>
+                      <SelectTrigger className="w-full bg-muted border-border text-foreground">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {EXPIRY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {t(opt.labelKey as Parameters<typeof t>[0])}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">WhatsApp / Phone</Label>
+                    <Input
+                      placeholder="+91 98765 43210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="bg-muted border-border text-foreground"
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('validForLabel')}</Label>
-                <Select
-                  value={expiry}
-                  onValueChange={(v) => v && setExpiry(v)}
-                >
-                  <SelectTrigger className="w-full bg-muted border-border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EXPIRY_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {t(opt.labelKey as Parameters<typeof t>[0])}
-                      </SelectItem>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">Department</Label>
+                  <Input
+                    placeholder="e.g. Sales, Flights"
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    list="dept-presets"
+                    className="bg-muted border-border text-foreground"
+                  />
+                  <datalist id="dept-presets">
+                    {DEPARTMENT_PRESETS.map((d) => (
+                      <option key={d} value={d} />
                     ))}
-                  </SelectContent>
-                </Select>
+                  </datalist>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">Job Title</Label>
+                  <Input
+                    placeholder="e.g. Travel Advisor"
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                    className="bg-muted border-border text-foreground"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">Max Open Chats</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={maxChats}
+                    onChange={(e) => setMaxChats(e.target.value)}
+                    className="bg-muted border-border text-foreground"
+                  />
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">
-                  {t('labelTitle')}{' '}
-                  <span className="text-xs text-muted-foreground">{t('optional')}</span>
-                </Label>
-                <Input
-                  placeholder={t('labelPlaceholder')}
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  maxLength={MAX_LABEL_LEN}
-                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-                />
-                <p className="text-xs text-muted-foreground">
-                  {t('labelHint')}
-                </p>
+              {mode === 'email' && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">
+                    WhatsApp / Phone <span className="text-[11px] font-normal">(optional, for 1-click WhatsApp invite)</span>
+                  </Label>
+                  <Input
+                    placeholder="+91 98765 43210"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="bg-muted border-border text-foreground"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Skills &amp; Languages</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {SKILL_PRESETS.map((s) => {
+                    const active = skills.includes(s);
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => toggleSkill(s)}
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                          active
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-muted/50 text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}
+                        {s}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              {mode !== 'direct' && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">
+                    {t('labelTitle')}{' '}
+                    <span className="text-xs text-muted-foreground">{t('optional')}</span>
+                  </Label>
+                  <Input
+                    placeholder={t('labelPlaceholder')}
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    maxLength={MAX_LABEL_LEN}
+                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                  />
+                </div>
+              )}
             </div>
 
             <DialogFooter className="bg-popover border-border">
@@ -340,8 +686,12 @@ export function InviteMemberDialog({
                 {submitting ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    {t('creating')}
+                    {mode === 'direct' ? 'Creating Account…' : t('creating')}
                   </>
+                ) : mode === 'direct' ? (
+                  'Create Employee Login'
+                ) : mode === 'email' ? (
+                  'Send Email & Generate Link'
                 ) : (
                   t('generateLink')
                 )}

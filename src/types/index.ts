@@ -68,6 +68,15 @@ export interface Account {
  * when the caller has admin+ — agents and viewers see name +
  * avatar + role only.
  */
+export interface AgentCustomPermissions {
+  can_send_broadcasts?: boolean;
+  can_export_contacts?: boolean;
+  can_manage_templates?: boolean;
+  can_view_analytics?: boolean;
+  can_delete_messages?: boolean;
+  can_manage_ai?: boolean;
+}
+
 export interface AccountMember {
   user_id: string;
   full_name: string;
@@ -75,6 +84,19 @@ export interface AccountMember {
   avatar_url: string | null;
   role: AccountRole;
   joined_at: string;
+  phone?: string | null;
+  department?: string | null;
+  job_title?: string | null;
+  skills?: string[];
+  max_concurrent_chats?: number;
+  auto_assign_enabled?: boolean;
+  is_suspended?: boolean;
+  custom_permissions?: AgentCustomPermissions;
+  shift_hours?: string | null;
+  daily_reply_target?: number;
+  open_chats_count?: number;
+  resolved_chats_count?: number;
+  messages_sent_7d?: number;
 }
 
 /**
@@ -90,6 +112,15 @@ export interface AccountInvitation {
   role: Exclude<AccountRole, "owner">;
   created_by_user_id: string | null;
   label: string | null;
+  invited_email?: string | null;
+  invited_name?: string | null;
+  invited_phone?: string | null;
+  department?: string | null;
+  job_title?: string | null;
+  skills?: string[];
+  max_concurrent_chats?: number;
+  invite_mode?: "link" | "email" | "direct";
+  email_dispatched_at?: string | null;
   created_at: string;
   expires_at: string;
   accepted_at: string | null;

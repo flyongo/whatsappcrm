@@ -21,16 +21,22 @@
 //   the role anyway.
 // ============================================================
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GovernanceTeamsAndPermissionsPanel } from './governance-panel';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
+  Ban,
+  CheckCircle2,
   Loader2,
   Mail,
   MailX,
+  MessageSquare,
+  PauseCircle,
   Plus,
+  Search,
   Trash2,
+  UserCog,
   UsersRound,
 } from 'lucide-react';
 
@@ -73,26 +79,15 @@ import {
   PRESENCE_DOT_CLASS,
   PresenceDot,
 } from '@/components/presence/presence-dot';
+import { Input } from '@/components/ui/input';
 import { InviteMemberDialog } from './invite-member-dialog';
+import { AgentManageDialog } from './agent-manage-dialog';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ROLE_META } from './role-meta';
+import type { AccountInvitation, AccountMember } from '@/types';
 
-interface Member {
-  user_id: string;
-  full_name: string;
-  email: string | null;
-  avatar_url: string | null;
-  role: AccountRole;
-  joined_at: string;
-}
-
-interface Invitation {
-  id: string;
-  role: 'admin' | 'agent' | 'viewer';
-  label: string | null;
-  created_at: string;
-  expires_at: string;
-}
+type Member = AccountMember;
+type Invitation = AccountInvitation;
 
 // These roles are translated via `useTranslations("Settings.roles")` where they are used.
 const EDITABLE_ROLES: { value: AccountRole }[] = [
@@ -136,10 +131,13 @@ export function MembersTab() {
   const [loading, setLoading] = useState(true);
 
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [managingMember, setManagingMember] = useState<Member | null>(null);
   const [removingMember, setRemovingMember] = useState<Member | null>(null);
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
   );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | AccountRole>('all');
 
   const loadEverything = useCallback(async () => {
     try {
@@ -180,6 +178,30 @@ export function MembersTab() {
   useEffect(() => {
     void loadEverything();
   }, [loadEverything]);
+
+  const filteredMembers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return members.filter((m) => {
+      if (roleFilter !== 'all' && m.role !== roleFilter) return false;
+      if (!q) return true;
+      const hay = [
+        m.full_name,
+        m.email,
+        m.department,
+        m.job_title,
+        ...(m.skills ?? []),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [members, searchQuery, roleFilter]);
+
+  const totalOpenChats = useMemo(
+    () => members.reduce((sum, m) => sum + (m.open_chats_count ?? 0), 0),
+    [members],
+  );
 
   async function handleRoleChange(member: Member, nextRole: AccountRole) {
     if (member.role === nextRole) return;
@@ -303,28 +325,61 @@ export function MembersTab() {
         <span className="shrink-0 font-semibold">{members.length} Active</span>
       </div>
 
-      {/* Live presence summary across the roster. Updates without a
-          full refresh as heartbeats and the local re-derive tick land. */}
+      {/* Team KPI Strip + Search & Role Filters */}
       {members.length > 0 &&
         (() => {
           const counts = summarize(members.map((m) => getPresence(m.user_id)));
           return (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="online" />
-                {counts.online} {t('online')}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="away" />
-                {counts.away} {t('away')}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="offline" />
-                {counts.offline} {t('offline')}
-              </span>
-              <span className="text-muted-foreground/70">
-                · {t('memberCount', { count: members.length })}
-              </span>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <p className="text-[11px] font-medium text-muted-foreground">Total Team</p>
+                  <p className="mt-1 text-xl font-bold text-foreground">{members.length}</p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <p className="text-[11px] font-medium text-muted-foreground">Online Now</p>
+                  <p className="mt-1 flex items-center gap-2 text-xl font-bold text-emerald-500">
+                    <PresenceDot status="online" />
+                    {counts.online}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <p className="text-[11px] font-medium text-muted-foreground">Assigned Open Chats</p>
+                  <p className="mt-1 text-xl font-bold text-foreground">{totalOpenChats}</p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <p className="text-[11px] font-medium text-muted-foreground">Pending Invites</p>
+                  <p className="mt-1 text-xl font-bold text-foreground">{invitations.length}</p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search agents by name, email, department, or skill…"
+                    className="h-9 pl-8 text-xs"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {(['all', 'owner', 'admin', 'agent', 'viewer'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setRoleFilter(r)}
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium capitalize transition ${
+                        roleFilter === r
+                          ? 'border-primary bg-primary/15 text-primary'
+                          : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {r === 'all' ? 'All Roles' : tRoles(r)}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           );
         })()}
@@ -333,7 +388,7 @@ export function MembersTab() {
       <Card>
         <CardContent className="p-0">
           <ul className="divide-y divide-border">
-            {members.map((member) => {
+            {filteredMembers.map((member) => {
               const roleMeta = ROLE_META[member.role];
               const RoleIcon = roleMeta.icon;
               const isSelf = member.user_id === user?.id;
@@ -389,7 +444,7 @@ export function MembersTab() {
                     </Tooltip>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-medium text-foreground">
                           {member.full_name || t('unnamed')}
                         </span>
@@ -398,19 +453,62 @@ export function MembersTab() {
                             {t('you')}
                           </Badge>
                         )}
+                        {member.department && (
+                          <Badge variant="outline" className="text-[10px] font-medium">
+                            {member.department}
+                          </Badge>
+                        )}
+                        {member.job_title && (
+                          <span className="text-[11px] text-muted-foreground">
+                            · {member.job_title}
+                          </span>
+                        )}
+                        {member.is_suspended && (
+                          <Badge className="bg-red-500/15 text-red-500 border-red-500/30 text-[10px]">
+                            <Ban className="mr-1 size-2.5" /> Suspended
+                          </Badge>
+                        )}
+                        {member.auto_assign_enabled === false && !member.is_suspended && (
+                          <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30 text-[10px]">
+                            <PauseCircle className="mr-1 size-2.5" /> Auto-Assign Paused
+                          </Badge>
+                        )}
                       </div>
                       {member.email && (
                         <p className="truncate text-xs text-muted-foreground">
                           {member.email}
+                          {member.phone ? ` · ${member.phone}` : ''}
                         </p>
+                      )}
+                      {(member.skills?.length ?? 0) > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {member.skills!.slice(0, 4).map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                          {member.skills!.length > 4 && (
+                            <span className="text-[10px] text-muted-foreground">
+                              +{member.skills!.length - 4}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Joined date stays desktop-only. The mobile row's
-                      vertical density makes the joined date noise. */}
-                  <div className="hidden sm:block text-right text-xs text-muted-foreground">
-                    {t('joined', { date: fmtDate(member.joined_at) })}
+                  {/* Workload & Joined date (desktop) */}
+                  <div className="hidden md:flex flex-col items-end text-right text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                      <MessageSquare className="size-3 text-primary" />
+                      {member.open_chats_count ?? 0} / {member.max_concurrent_chats ?? 15} chats
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {member.messages_sent_7d ?? 0} replies (7d) · {t('joined', { date: fmtDate(member.joined_at) })}
+                    </span>
                   </div>
 
                   {/* Actions cluster. On mobile this is its own row
@@ -462,13 +560,27 @@ export function MembersTab() {
                         user moused over. Now red is the default
                         state with a darker shade on hover so the
                         affordance reads at-a-glance. */}
+                    {canManageMembers && !isOwnerRow && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setManagingMember(member)}
+                        disabled={isBusy}
+                        className="border-border text-foreground hover:bg-muted"
+                        title="Manage agent profile, capacity, permissions & chats"
+                      >
+                        <UserCog className="size-4 sm:mr-1.5" />
+                        <span className="hidden sm:inline">Manage</span>
+                      </Button>
+                    )}
+
                     {canManageMembers && !isOwnerRow && !isSelf && (
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => setRemovingMember(member)}
                         disabled={isBusy}
-                        className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
+                        className="border-red-500/40 bg-red-500/10 text-red-500 dark:text-red-300 hover:bg-red-500/20 hover:border-red-500/60"
                       >
                         <Trash2 className="size-4" />
                       </Button>
@@ -529,9 +641,9 @@ export function MembersTab() {
                       className="flex items-center gap-4 px-4 py-3"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-medium text-foreground">
-                            {inv.label || t('untitledInvite')}
+                            {inv.invited_name || inv.label || inv.invited_email || t('untitledInvite')}
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${inviteRoleMeta.className}`}
@@ -539,8 +651,19 @@ export function MembersTab() {
                             <InviteRoleIcon className="size-3" />
                             {tRoles(inv.role)}
                           </span>
+                          {inv.department && (
+                            <Badge variant="outline" className="text-[10px]">
+                              {inv.department}
+                            </Badge>
+                          )}
+                          {inv.email_dispatched_at && (
+                            <Badge className="bg-emerald-500/15 text-emerald-500 border-emerald-500/30 text-[10px]">
+                              <CheckCircle2 className="mr-1 size-2.5" /> Email Sent
+                            </Badge>
+                          )}
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">
+                          {inv.invited_email ? `${inv.invited_email} · ` : ''}
                           {t('created', { date: fmtDate(inv.created_at) })} · {fmtExpiresIn(inv.expires_at, t)}
                         </p>
                       </div>
@@ -572,6 +695,16 @@ export function MembersTab() {
         open={inviteOpen}
         onOpenChange={setInviteOpen}
         onCreated={loadEverything}
+      />
+
+      <AgentManageDialog
+        member={managingMember}
+        allMembers={members}
+        open={managingMember !== null}
+        onOpenChange={(open) => {
+          if (!open) setManagingMember(null);
+        }}
+        onSaved={loadEverything}
       />
 
       <Dialog
