@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { Bot, MessageSquare, Plane, Radio, ArrowUpRight } from 'lucide-react'
+import { Bot, CheckSquare, Compass, MessageSquare, Plane, Radio, ArrowUpRight } from 'lucide-react'
 
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
@@ -22,6 +22,7 @@ import {
 } from '@/lib/dashboard/overview'
 import { derivePresence } from '@/lib/presence'
 
+import { AiPulseBar } from '@/components/dashboard/ai-pulse-bar'
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
 import { AttentionRow } from '@/components/dashboard/attention-row'
 import { CampaignsCard } from '@/components/dashboard/campaigns-card'
@@ -31,6 +32,7 @@ import { OverviewHeader } from '@/components/dashboard/overview-header'
 import { PipelineCard } from '@/components/dashboard/pipeline-card'
 import { ReplyQueueCard } from '@/components/dashboard/reply-queue-card'
 import { SetupChecklist } from '@/components/dashboard/setup-checklist'
+import { TasksPulseCard } from '@/components/dashboard/tasks-pulse-card'
 import { TeamCard } from '@/components/dashboard/team-card'
 
 const POLL_MS = 60_000
@@ -154,8 +156,10 @@ function DashboardPageInner() {
         onRefresh={() => refresh(range)}
       />
 
-      {/* Flyongo Quick-Action Command Dock */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <AiPulseBar data={data} onlineCount={onlineCount} />
+
+      {/* Flyongo Quick-Action Bento Command Dock */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {[
           {
             href: '/inbox',
@@ -165,23 +169,37 @@ function DashboardPageInner() {
             tint: 'from-primary/15 to-primary/5 border-primary/25 text-primary',
           },
           {
+            href: '/contacts',
+            title: 'Lead Finder',
+            desc: 'LinkedIn, Maps & Sync',
+            icon: Compass,
+            tint: 'from-sky-500/15 to-sky-500/5 border-sky-500/25 text-sky-600 dark:text-sky-400',
+          },
+          {
             href: '/agents',
-            title: 'AI Agents Studio',
+            title: 'AI Agents',
             desc: 'Multi-model & Voice AI',
             icon: Bot,
             tint: 'from-[#FF6045]/15 to-[#FF6045]/5 border-[#FF6045]/25 text-[#FF6045]',
           },
           {
+            href: '/tasks',
+            title: 'Tasks & SLA',
+            desc: 'Reminders & follow-ups',
+            icon: CheckSquare,
+            tint: 'from-violet-500/15 to-violet-500/5 border-violet-500/25 text-violet-600 dark:text-violet-400',
+          },
+          {
             href: '/broadcasts/new',
-            title: 'New Broadcast',
-            desc: 'Meta templates & campaigns',
+            title: 'Broadcast',
+            desc: 'Meta templates',
             icon: Radio,
             tint: 'from-emerald-500/15 to-emerald-500/5 border-emerald-500/25 text-emerald-600 dark:text-emerald-400',
           },
           {
             href: '/travel',
             title: 'Travel Desk',
-            desc: 'Flights, tours & bookings',
+            desc: 'Flights & bookings',
             icon: Plane,
             tint: 'from-amber-500/15 to-amber-500/5 border-amber-500/25 text-amber-600 dark:text-amber-400',
           },
@@ -223,7 +241,8 @@ function DashboardPageInner() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
             <PipelineCard data={data} currency={defaultCurrency} />
             <TeamCard data={data} now={now} />
-            <div className="lg:col-span-2 2xl:col-span-1">
+            <div className="lg:col-span-2 2xl:col-span-1 space-y-4">
+              <TasksPulseCard />
               <CampaignsCard data={data} />
             </div>
           </div>
