@@ -364,15 +364,26 @@ function MessageContent({
       );
     }
 
-    default:
+    default: {
+      const rawText = message.content_text || t("unsupported");
+      if (rawText.startsWith("[Unsupported message type:") || message.error_code === 131051) {
+        return (
+          <div className="flex flex-col gap-1 rounded-xl border border-border/60 bg-background/40 px-2.5 py-2 text-xs">
+            <span className="font-medium text-foreground">
+              📎 WhatsApp attachment not exposed by Meta API
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              e.g. Poll, View-Once photo, Event, or Sticker Pack — ask the customer to send a standard photo, document, or text.
+            </span>
+          </div>
+        );
+      }
       return (
-        <p className="whitespace-pre-wrap break-words text-sm">
-          <LinkifyText
-            text={message.content_text || t("unsupported")}
-            isAgent={isAgent}
-          />
+        <p dir="auto" className="whitespace-pre-wrap break-words text-sm">
+          <LinkifyText text={rawText} isAgent={isAgent} />
         </p>
       );
+    }
   }
 }
 
@@ -405,8 +416,8 @@ export function MessageBubble({
         className={cn(
           "relative rounded-2xl px-3 py-2 shadow-2xs",
           isAgent
-            ? "rounded-br-md bg-[var(--wa-outgoing,var(--primary))] text-[var(--wa-outgoing-foreground,var(--primary-foreground))]"
-            : "rounded-bl-md bg-[var(--wa-incoming,var(--muted))] text-[var(--wa-incoming-foreground,var(--foreground))]",
+            ? "rounded-tr-xs bg-[var(--wa-outgoing,var(--primary))] text-[var(--wa-outgoing-foreground,var(--primary-foreground))]"
+            : "rounded-tl-xs bg-[var(--wa-incoming,var(--muted))] text-[var(--wa-incoming-foreground,var(--foreground))]",
         )}
       >
         {broadcastTemplateReply && !isAgent && (

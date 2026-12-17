@@ -67,8 +67,26 @@ export function isAckOnlyNoReplyNeeded(text: string): boolean {
   return ACK_ONLY_REGEX.test(clean)
 }
 
-export function pickTravelReactionForMessage(text: string): string {
+export function pickAckReaction(text: string): string {
   const lower = (text || '').toLowerCase()
+  if (/\b(thanks?|thank\s*you|thnx|ty|shukriya|dhanyawad|🙏)\b/i.test(lower)) {
+    return '🙏'
+  }
+  return '👍'
+}
+
+/**
+ * Context-aware reaction picker for Flyongo Travel Concierge.
+ * Returns `null` when no reaction is appropriate (e.g. greetings,
+ * unsupported/system messages, or generic questions) so we never spam
+ * meaningless `⏳` hourglass reactions.
+ */
+export function pickTravelReactionForMessage(text: string): string | null {
+  const clean = (text || '').trim()
+  if (!clean || clean.startsWith('[Unsupported message type:')) {
+    return null
+  }
+  const lower = clean.toLowerCase()
   if (/\b(air\s*ambulance|medical\s*evac|medevac|patient\s*flight)\b/i.test(lower)) {
     return '🚑'
   }
@@ -116,7 +134,13 @@ export function pickTravelReactionForMessage(text: string): string {
   if (/\b(holiday|package|itinerary|tour|honeymoon|vacation|trip)\b/i.test(lower)) {
     return '🏖️'
   }
-  return '⏳'
+  if (/\b(thanks?|thank\s*you|shukriya|dhanyawad)\b/i.test(lower)) {
+    return '🙏'
+  }
+  if (/\b(status|update|pending|waiting|kitna\s*time|how\s*long)\b/i.test(lower)) {
+    return '⏳'
+  }
+  return null
 }
 
 export async function sendAutoReactionToInbound(params: {

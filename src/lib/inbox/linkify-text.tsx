@@ -135,7 +135,7 @@ export function LinkifyText({ text, isAgent, className }: LinkifyTextProps) {
   const lines = text.split('\n');
 
   return (
-    <span className={className}>
+    <span dir="auto" className={className}>
       {lines.map((line, i) => {
         const key = `ln-${i}`;
         const trimmed = line;

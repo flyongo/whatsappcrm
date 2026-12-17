@@ -790,6 +790,7 @@ export function MessageComposer({
 
             <textarea
               ref={textareaRef}
+              dir="auto"
               value={text}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
@@ -902,7 +903,7 @@ export function MessageComposer({
               disabled={sessionExpired || sending}
               onClick={handleSend}
               aria-label={t("send")}
-              className="h-11 w-11 shrink-0 rounded-full bg-primary p-0 text-primary-foreground shadow-lg shadow-primary/25 transition-all duration-150 hover:bg-primary/90 active:scale-95 disabled:opacity-40 sm:h-10 sm:w-10"
+              className="h-11 w-11 shrink-0 rounded-full bg-[#00a884] p-0 text-white shadow-lg shadow-emerald-500/25 transition-all duration-150 hover:bg-[#008f72] active:scale-95 disabled:opacity-40 sm:h-10 sm:w-10"
             >
               <Send className="h-4 w-4" />
             </GatedButton>
@@ -915,7 +916,7 @@ export function MessageComposer({
               onClick={() => void startRecording()}
               aria-label={t("voiceNote")}
               title={t("voiceNote")}
-              className="h-11 w-11 shrink-0 rounded-full bg-primary/90 p-0 text-primary-foreground shadow-md transition-all duration-150 hover:bg-primary active:scale-95 disabled:opacity-40 sm:h-10 sm:w-10"
+              className="h-11 w-11 shrink-0 rounded-full bg-[#00a884] p-0 text-white shadow-md transition-all duration-150 hover:bg-[#008f72] active:scale-95 disabled:opacity-40 sm:h-10 sm:w-10"
             >
               <Mic className="h-4 w-4" />
             </GatedButton>

@@ -26,6 +26,7 @@ import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { normalizeChatSettings } from '@/lib/settings/workspace-settings'
 import {
   isAckOnlyNoReplyNeeded,
+  pickAckReaction,
   pickTravelReactionForMessage,
   sendAutoReactionToInbound,
 } from './travel-reactions'
@@ -160,23 +161,30 @@ export async function dispatchInboundToAiReply(
     const latestText = latestUserMessage(messages)
     const contactName = (contactRes?.data as { name?: string | null } | null)?.name ?? null
 
+    // Skip AI reply & reactions on unsupported/system placeholder messages
+    if (latestText.startsWith('[Unsupported message type:')) {
+      onDiagnostic?.('Skipped AI reply for unsupported WhatsApp payload')
+      return false
+    }
+
     // Travel Concierge: if the customer only sent an acknowledgment ("Ok", "Thanks")
-    // on an active thread, acknowledge silently with 🫡 instead of sending a noisy reply.
+    // on an active thread, acknowledge silently with 👍 or 🙏 instead of sending a noisy reply.
     if (
       isTravelAccount &&
       inboundMessageId &&
       messages.length > 1 &&
       isAckOnlyNoReplyNeeded(latestText)
     ) {
+      const ackEmoji = pickAckReaction(latestText)
       await sendAutoReactionToInbound({
         db,
         accountId,
         conversationId,
         contactId,
         inboundMessageId,
-        emoji: '🫡',
+        emoji: ackEmoji,
       })
-      onDiagnostic?.('Acknowledged with 🫡 reaction (no reply needed)')
+      onDiagnostic?.(`Acknowledged with ${ackEmoji} reaction (no reply needed)`)
       return true
     }
 
@@ -214,15 +222,16 @@ export async function dispatchInboundToAiReply(
           chatSettings.show_typing_indicators,
         ).catch(() => {})
       }
-      if (isTravelAccount && inboundMessageId) {
-        // React immediately with the matching travel/service icon (✈️, 🏨, 🏖️, 🛂, 💱, 🛡️, 🚕, 🏢, 🛩️, 🚁, 🚑, 🛕, or ⏳)
+      const reactionEmoji = isTravelAccount ? pickTravelReactionForMessage(latestText) : null
+      if (reactionEmoji && inboundMessageId) {
+        // React immediately only when a specific travel/service intent matches
         void sendAutoReactionToInbound({
           db,
           accountId,
           conversationId,
           contactId,
           inboundMessageId,
-          emoji: pickTravelReactionForMessage(latestText),
+          emoji: reactionEmoji,
         }).catch(() => {})
       }
 

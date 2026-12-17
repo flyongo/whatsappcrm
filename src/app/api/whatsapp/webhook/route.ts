@@ -2142,6 +2142,80 @@ async function parseMessageContent(
       return { ...empty, contentText: '[Interactive reply]' }
     }
 
+    case 'voice': {
+      const voiceObj = (message as { voice?: { id?: string; mime_type?: string } }).voice
+      if (voiceObj?.id) {
+        return {
+          ...empty,
+          mediaUrl: await verifyAndBuildUrl(voiceObj.id),
+          mediaType: voiceObj.mime_type || 'audio/ogg',
+        }
+      }
+      return empty
+    }
+
+    case 'contacts': {
+      const sharedContacts = (message as {
+        contacts?: Array<{
+          name?: { formatted_name?: string; first_name?: string; last_name?: string }
+          phones?: Array<{ phone?: string; wa_id?: string; type?: string }>
+          org?: { company?: string; title?: string }
+        }>
+      }).contacts ?? []
+      const lines = sharedContacts.map((c) => {
+        const cname =
+          c.name?.formatted_name ||
+          [c.name?.first_name, c.name?.last_name].filter(Boolean).join(' ') ||
+          'Shared Contact'
+        const cphones = (c.phones ?? [])
+          .map((p) => p.phone || p.wa_id)
+          .filter(Boolean)
+          .join(', ')
+        const org = c.org?.company ? ` (${c.org.company})` : ''
+        return `👤 *${cname}*${org}${cphones ? ` · 📞 ${cphones}` : ''}`
+      })
+      return {
+        ...empty,
+        contentText: lines.length > 0 ? lines.join('\n') : '👤 Shared WhatsApp Contact',
+      }
+    }
+
+    case 'system': {
+      const sysBody = (message as { system?: { body?: string } }).system?.body
+      return {
+        ...empty,
+        contentText: sysBody ? `ℹ️ ${sysBody}` : 'ℹ️ WhatsApp system update',
+      }
+    }
+
+    case 'request_welcome':
+      return {
+        ...empty,
+        contentText: '👋 Customer opened WhatsApp chat',
+      }
+
+    case 'edit': {
+      const editedBody = (message as { edit?: { message?: { text?: { body?: string } } } })
+        .edit?.message?.text?.body
+      return {
+        ...empty,
+        contentText: editedBody ? `✏️ ${editedBody}` : '✏️ Message edited on WhatsApp',
+      }
+    }
+
+    case 'revoke':
+    case 'deleted':
+      return {
+        ...empty,
+        contentText: '🚫 This message was deleted by the sender',
+      }
+
+    case 'ephemeral':
+      return {
+        ...empty,
+        contentText: '⏱️ Disappearing message (content hidden by WhatsApp privacy)',
+      }
+
     case 'button': {
       // Quick-reply tap on a TEMPLATE message. Meta delivers these under
       // their own `button` envelope rather than `interactive` above, so
