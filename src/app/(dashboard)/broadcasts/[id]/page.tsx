@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { Badge } from '@/components/ui/badge';
+import { RefreshCw } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { fetchAllPages } from '@/lib/supabase/paged-query';
 import { Broadcast, BroadcastRecipient, RecipientStatus } from '@/types';
@@ -248,6 +250,35 @@ export default function BroadcastDetailPage() {
     'all',
   );
   const [metaCategory, setMetaCategory] = useState<'Marketing' | 'Utility' | 'Authentication'>('Marketing');
+  const [billingSource, setBillingSource] = useState<'meta_api' | 'rate_card'>('rate_card');
+  const [metaApiCost, setMetaApiCost] = useState<number | null>(null);
+  const [metaApiConversations, setMetaApiConversations] = useState<number | null>(null);
+  const [billingLoading, setBillingLoading] = useState(false);
+
+  const loadMetaBilling = useCallback(async () => {
+    setBillingLoading(true);
+    try {
+      const res = await fetch(`/api/broadcasts/${encodeURIComponent(broadcastId)}/billing`);
+      if (!res.ok) return;
+      const d = await res.json();
+      if (d.category === 'Marketing' || d.category === 'Utility' || d.category === 'Authentication') {
+        setMetaCategory(d.category);
+      }
+      if (d.source === 'meta_api' || d.source === 'rate_card') {
+        setBillingSource(d.source);
+      }
+      setMetaApiCost(typeof d.metaApiCost === 'number' ? d.metaApiCost : null);
+      setMetaApiConversations(
+        typeof d.metaApiConversations === 'number' ? d.metaApiConversations : null,
+      );
+    } finally {
+      setBillingLoading(false);
+    }
+  }, [broadcastId]);
+
+  useEffect(() => {
+    void loadMetaBilling();
+  }, [loadMetaBilling]);
 
   function selectStatFilter(next: RecipientStatus | 'all') {
     setStatusFilter(next);
@@ -719,11 +750,39 @@ export default function BroadcastDetailPage() {
           <div className="rounded-xl border border-border bg-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-foreground">Meta WhatsApp Billing & Costing</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-foreground">Meta WhatsApp Billing & Costing</h3>
+                  <Badge
+                    variant="outline"
+                    className={
+                      billingSource === 'meta_api'
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500 text-[10px]'
+                        : 'border-amber-500/30 bg-amber-500/10 text-amber-500 text-[10px]'
+                    }
+                  >
+                    {billingSource === 'meta_api'
+                      ? 'Verified via Meta Graph API'
+                      : 'Meta Rate Card Estimate'}
+                  </Badge>
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  Estimated Meta charge for delivered messages (failed messages are not billed by Meta).
+                  {billingSource === 'meta_api' && metaApiCost !== null
+                    ? `Meta Graph API reported $${metaApiCost.toFixed(4)} USD across ${metaApiConversations ?? 0} conversations in this window.`
+                    : 'Estimated Meta charge for delivered messages (failed messages are not billed by Meta).'}
                 </p>
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void loadMetaBilling()}
+                  disabled={billingLoading}
+                  className="h-8 gap-1.5 text-xs"
+                >
+                  <RefreshCw className={`size-3.5 ${billingLoading ? 'animate-spin' : ''}`} />
+                  Verify with Meta
+                </Button>
               <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
                 {(['Marketing', 'Utility', 'Authentication'] as const).map((cat) => (
                   <button
@@ -739,6 +798,7 @@ export default function BroadcastDetailPage() {
                     {cat}
                   </button>
                 ))}
+              </div>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
