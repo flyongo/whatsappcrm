@@ -37,6 +37,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { MetaCapabilitiesHub } from '@/components/channels/meta-capabilities-hub'
 import type { MetaChannel, MetaLeadSubmission } from '@/types'
 
 interface FlowOption {
@@ -466,6 +467,7 @@ export default function MetaChannelsPage() {
   return (
     <div className="animate-in fade-in-50 slide-in-from-bottom-2 space-y-6 duration-200">
       {/* Header */}
+      <MetaCapabilitiesHub />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/80 p-5 shadow-xs backdrop-blur-sm">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
