@@ -4,6 +4,7 @@ import {
   crawlUrlForLeads,
   discoverFromOpenStreetMap,
   discoverFromWebAndDirectories,
+  discoverLinkedInAndB2B,
   isDirectoryDomainUrl,
   isSafePublicHttpsUrl,
   normalizeLeadPhone,
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
   try {
     const { supabase, accountId } = await requireRole('agent')
     const body = (await request.json().catch(() => null)) as {
-      source?: 'google_places' | 'openstreetmap' | 'web_search' | 'website_extract' | 'smart_free'
+      source?: 'google_places' | 'openstreetmap' | 'web_search' | 'website_extract' | 'smart_free' | 'linkedin_b2b'
       keyword?: string
       city?: string
       apiKey?: string
@@ -27,6 +28,20 @@ export async function POST(request: Request) {
     const source = body?.source || 'smart_free'
     const defaultCC = body?.defaultCountryCode || '91'
 
+    if (source === 'linkedin_b2b') {
+      const keyword = body?.keyword?.trim() || ''
+      const city = body?.city?.trim() || ''
+      if (!keyword) {
+        return NextResponse.json({ error: 'Enter a business keyword, industry, or role to search' }, { status: 400 })
+      }
+      const res = await discoverLinkedInAndB2B({ keyword, city, defaultCC })
+      return NextResponse.json({
+        leads: res.leads,
+        companySuggestions: res.companySuggestions,
+        provider: 'linkedin_b2b_zero_key',
+      })
+    }
+
     if (source === 'smart_free') {
       const keyword = body?.keyword?.trim() || ''
       const city = body?.city?.trim() || ''
@@ -34,7 +49,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Enter a business keyword to search' }, { status: 400 })
       }
 
-      const [webRes, osmRes] = await Promise.all([
+      const [webRes, osmRes, b2bRes] = await Promise.all([
         discoverFromWebAndDirectories({
           supabase,
           accountId,
@@ -47,11 +62,15 @@ export async function POST(request: Request) {
               leads: [] as DiscoveredLead[],
             }))
           : Promise.resolve({ leads: [] as DiscoveredLead[] }),
+        discoverLinkedInAndB2B({ keyword, city, defaultCC }).catch(() => ({
+          leads: [] as DiscoveredLead[],
+          companySuggestions: 0,
+        })),
       ])
 
       const leads: DiscoveredLead[] = []
       const seen = new Set<string>()
-      for (const item of [...osmRes.leads, ...webRes.leads]) {
+      for (const item of [...osmRes.leads, ...b2bRes.leads, ...webRes.leads]) {
         if (seen.has(item.phone)) continue
         seen.add(item.phone)
         leads.push(item)

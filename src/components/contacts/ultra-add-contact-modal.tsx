@@ -150,7 +150,7 @@ export function UltraAddContactModal({
 
   // B2B Lead Discovery state (Google Places, OpenStreetMap, Web Search, Website, Directories)
   const [leadSource, setLeadSource] = useState<
-    'smart_free' | 'openstreetmap' | 'google_places' | 'web_search' | 'website_extract'
+    'smart_free' | 'openstreetmap' | 'linkedin_b2b' | 'google_places' | 'web_search' | 'website_extract'
   >('smart_free');
   const [leadKeyword, setLeadKeyword] = useState('');
   const [leadCity, setLeadCity] = useState('');
@@ -1691,6 +1691,16 @@ export function UltraAddContactModal({
                 <Button
                   type="button"
                   size="sm"
+                  variant={leadSource === 'linkedin_b2b' ? 'default' : 'outline'}
+                  className="h-8 text-xs"
+                  onClick={() => setLeadSource('linkedin_b2b')}
+                >
+                  <Users className="mr-1.5 h-3.5 w-3.5" />
+                  LinkedIn &amp; B2B (Free)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
                   variant={leadSource === 'google_places' ? 'default' : 'outline'}
                   className="h-8 text-xs"
                   onClick={() => setLeadSource('google_places')}
@@ -1769,6 +1779,69 @@ export function UltraAddContactModal({
                     </div>
                   </div>
 
+                  {leadSource === 'linkedin_b2b' && (
+                    <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
+                      <p className="text-xs font-semibold text-foreground">
+                        Zero-API LinkedIn &amp; B2B Decision Maker Launcher
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Click &quot;Find Leads&quot; below for automatic zero-key B2B enrichment, or open LinkedIn/Directories directly in your browser (uses your own session — zero API keys!), copy results (`Ctrl+A`, `Ctrl+C`), and click <strong>Paste Copied Results</strong>.
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <a
+                          href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' '))}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                            <ExternalLink className="mr-1 h-3 w-3" /> LinkedIn People
+                          </Button>
+                        </a>
+                        <a
+                          href={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' '))}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                            <ExternalLink className="mr-1 h-3 w-3" /> LinkedIn Companies
+                          </Button>
+                        </a>
+                        <a
+                          href={`https://www.google.com/maps/search/${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' in '))}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                            <ExternalLink className="mr-1 h-3 w-3" /> Google Maps (Free)
+                          </Button>
+                        </a>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 text-[11px]"
+                          onClick={async () => {
+                            try {
+                              const clip = await navigator.clipboard.readText();
+                              if (!clip.trim()) {
+                                toast.error('Clipboard is empty. Copy leads from LinkedIn or Maps first.');
+                                return;
+                              }
+                              setRawText(clip);
+                              setTab('group');
+                              toast.success('Imported copied leads into Smart Parser!');
+                            } catch {
+                              setTab('group');
+                              toast.info('Switched to Group / Bulk tab — press Ctrl+V to paste.');
+                            }
+                          }}
+                        >
+                          Paste Copied Results →
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
                   {leadSource === 'google_places' && (
                     <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1828,7 +1901,70 @@ export function UltraAddContactModal({
                         {leadError}
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        {leadSource === 'google_places' && (
+                        {leadSource === 'linkedin_b2b' && (
+                    <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
+                      <p className="text-xs font-semibold text-foreground">
+                        Zero-API LinkedIn &amp; B2B Decision Maker Launcher
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Click &quot;Find Leads&quot; below for automatic zero-key B2B enrichment, or open LinkedIn/Directories directly in your browser (uses your own session — zero API keys!), copy results (`Ctrl+A`, `Ctrl+C`), and click <strong>Paste Copied Results</strong>.
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <a
+                          href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' '))}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                            <ExternalLink className="mr-1 h-3 w-3" /> LinkedIn People
+                          </Button>
+                        </a>
+                        <a
+                          href={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' '))}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                            <ExternalLink className="mr-1 h-3 w-3" /> LinkedIn Companies
+                          </Button>
+                        </a>
+                        <a
+                          href={`https://www.google.com/maps/search/${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' in '))}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
+                            <ExternalLink className="mr-1 h-3 w-3" /> Google Maps (Free)
+                          </Button>
+                        </a>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 text-[11px]"
+                          onClick={async () => {
+                            try {
+                              const clip = await navigator.clipboard.readText();
+                              if (!clip.trim()) {
+                                toast.error('Clipboard is empty. Copy leads from LinkedIn or Maps first.');
+                                return;
+                              }
+                              setRawText(clip);
+                              setTab('group');
+                              toast.success('Imported copied leads into Smart Parser!');
+                            } catch {
+                              setTab('group');
+                              toast.info('Switched to Group / Bulk tab — press Ctrl+V to paste.');
+                            }
+                          }}
+                        >
+                          Paste Copied Results →
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {leadSource === 'google_places' && (
                           <a
                             href="https://console.cloud.google.com/apis/library/places.googleapis.com"
                             target="_blank"

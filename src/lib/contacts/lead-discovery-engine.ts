@@ -9,9 +9,11 @@ export interface DiscoveredLead {
   company: string
   address?: string
   website?: string
+  linkedinUrl?: string
+  title?: string
   rating?: number
   mapsUrl?: string
-  source: 'google_places' | 'openstreetmap' | 'web_search' | 'website_extract'
+  source: 'google_places' | 'openstreetmap' | 'web_search' | 'website_extract' | 'linkedin_b2b'
 }
 
 const BLOCKED_OR_GENERIC_HOSTS =
@@ -140,6 +142,8 @@ export function extractLeadsFromHtml(
 
   const out: DiscoveredLead[] = []
   const seen = new Set<string>()
+  const linkedinMatch = html.match(/https?:\/\/(?:www\.)?linkedin\.com\/(?:company|in)\/[A-Za-z0-9\-_%]+/i)
+  const linkedinUrl = linkedinMatch ? linkedinMatch[0] : undefined
   for (const cand of candidates) {
     const phone = normalizeLeadPhone(cand, defaultCC)
     if (!phone || seen.has(phone)) continue
@@ -150,6 +154,7 @@ export function extractLeadsFromHtml(
       email: foundEmail,
       company: siteTitle,
       website: pageUrl,
+      linkedinUrl,
       source,
     })
   }
@@ -411,7 +416,7 @@ export async function discoverFromOpenStreetMap(params: {
           'User-Agent': 'FLYONGO-CRM-LeadFinder/2.0',
         },
         body: `data=${encodeURIComponent(overpassQuery)}`,
-        signal: AbortSignal.timeout(9000),
+        signal: AbortSignal.timeout(5500),
       })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
       const text = await r.text()
@@ -424,22 +429,39 @@ export async function discoverFromOpenStreetMap(params: {
 
   const fetchPhotonElements = async (): Promise<Array<{ tags?: Record<string, string> }>> => {
     try {
-      const phRes = await fetch(
-        `https://photon.komoot.io/api/?q=${encodeURIComponent(keyword)}&lat=${lat}&lon=${lon}&limit=18`,
-        { signal: AbortSignal.timeout(6500) },
+      const firstWord = keyword.trim().split(/\s+/)[0] || keyword.trim()
+      const queries = Array.from(
+        new Set([`${keyword} ${city}`.trim(), `${firstWord} ${city}`.trim()]),
       )
-      if (!phRes.ok) return []
-      const phData = (await phRes.json().catch(() => ({}))) as {
+      const photonResponses = await Promise.all(
+        queries.map((q) =>
+          fetch(
+            `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${lat}&lon=${lon}&limit=20`,
+            { signal: AbortSignal.timeout(5500) },
+          )
+            .then((r) => (r.ok ? r.json() : { features: [] }))
+            .catch(() => ({ features: [] })),
+        ),
+      )
+
+      const seenOsm = new Set<string>()
+      const items: Array<{ osm_type: string; osm_id: number; name?: string }> = []
+      for (const phData of photonResponses as Array<{
         features?: Array<{
           properties?: { osm_type?: string; osm_id?: number; name?: string }
         }>
+      }>) {
+        for (const f of phData.features ?? []) {
+          const p = f.properties
+          if (!p?.osm_type || !p?.osm_id) continue
+          const key = `${p.osm_type}:${p.osm_id}`
+          if (seenOsm.has(key)) continue
+          seenOsm.add(key)
+          items.push({ osm_type: p.osm_type, osm_id: p.osm_id, name: p.name })
+          if (items.length >= 22) break
+        }
+        if (items.length >= 22) break
       }
-      const items = (phData.features ?? [])
-        .map((f) => f.properties)
-        .filter((p): p is { osm_type: string; osm_id: number; name?: string } =>
-          Boolean(p?.osm_type && p?.osm_id),
-        )
-        .slice(0, 12)
 
       const fetched = await Promise.all(
         items.map(async (p) => {
@@ -536,4 +558,101 @@ export async function discoverFromOpenStreetMap(params: {
 
 export function isDirectoryDomainUrl(url: string): boolean {
   return DIRECTORY_DOMAINS.test(url)
+}
+
+/**
+ * Zero-API-key B2B & LinkedIn lead enrichment engine.
+ * Combines:
+ *   1. Clearbit Company Autocomplete (free, zero key) -> crawls company domains for phone/email/LinkedIn URL
+ *   2. OpenStreetMap Photon + 0.6 API -> extracts business websites, LinkedIn links & phones
+ *   3. GitHub Public B2B / Agency User Search (zero key) -> public company, website, location & email
+ */
+export async function discoverLinkedInAndB2B(params: {
+  keyword: string
+  city: string
+  defaultCC: string
+}): Promise<{ leads: DiscoveredLead[]; companySuggestions: number }> {
+  const { keyword, city, defaultCC } = params
+  const queryText = [keyword, city].filter(Boolean).join(' ').trim()
+  if (!queryText) return { leads: [], companySuggestions: 0 }
+
+  const [clearbitRes, osmRes, ghRes] = await Promise.all([
+    fetch(
+      `https://autocomplete.clearbit.com/v1/companies/suggest?query=${encodeURIComponent(keyword.trim())}`,
+      { signal: AbortSignal.timeout(4500) },
+    )
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => []) as Promise<Array<{ name?: string; domain?: string }>>,
+    city
+      ? discoverFromOpenStreetMap({ keyword, city, defaultCC }).catch(() => ({
+          leads: [] as DiscoveredLead[],
+        }))
+      : Promise.resolve({ leads: [] as DiscoveredLead[] }),
+    fetch(
+      `https://api.github.com/search/users?q=${encodeURIComponent(queryText)}&per_page=8`,
+      {
+        headers: { 'User-Agent': 'FLYONGO-CRM-LeadFinder/2.0', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(4500),
+      },
+    )
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .catch(() => ({ items: [] })) as Promise<{ items?: Array<{ login?: string; html_url?: string }> }>,
+  ])
+
+  const domainTargets = (clearbitRes ?? [])
+    .filter((c) => c.domain && !BLOCKED_OR_GENERIC_HOSTS.test(c.domain))
+    .slice(0, 6)
+
+  const crawledClearbit = await Promise.all(
+    domainTargets.map((c) =>
+      crawlUrlForLeads(`https://${c.domain}`, defaultCC, c.name, 'linkedin_b2b'),
+    ),
+  )
+
+  const ghProfiles = await Promise.all(
+    (ghRes.items ?? []).slice(0, 5).map(async (u) => {
+      if (!u.login) return [] as DiscoveredLead[]
+      try {
+        const r = await fetch(`https://api.github.com/users/${encodeURIComponent(u.login)}`, {
+          headers: { 'User-Agent': 'FLYONGO-CRM-LeadFinder/2.0' },
+          signal: AbortSignal.timeout(3500),
+        })
+        if (!r.ok) return [] as DiscoveredLead[]
+        const prof = (await r.json()) as {
+          name?: string
+          company?: string
+          blog?: string
+          location?: string
+        }
+        if (!prof.blog) return [] as DiscoveredLead[]
+        const normalizedBlog = /^https?:\/\//i.test(prof.blog) ? prof.blog : `https://${prof.blog}`
+        return await crawlUrlForLeads(
+          normalizedBlog,
+          defaultCC,
+          prof.company || prof.name || u.login,
+          'linkedin_b2b',
+        )
+      } catch {
+        return [] as DiscoveredLead[]
+      }
+    }),
+  )
+
+  const leads: DiscoveredLead[] = []
+  const seenPhones = new Set<string>()
+  for (const list of [osmRes.leads, ...crawledClearbit, ...ghProfiles]) {
+    for (const item of list) {
+      if (!item.phone || seenPhones.has(item.phone)) continue
+      seenPhones.add(item.phone)
+      leads.push({
+        ...item,
+        source: item.source === 'openstreetmap' ? 'openstreetmap' : 'linkedin_b2b',
+      })
+    }
+  }
+
+  return {
+    leads,
+    companySuggestions: domainTargets.length,
+  }
 }
