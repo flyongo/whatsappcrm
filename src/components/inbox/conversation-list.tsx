@@ -585,6 +585,18 @@ interface ConversationItemProps {
   t: ReturnType<typeof useTranslations>;
 }
 
+/**
+ * Converts raw stored message text into a clean conversation-list preview.
+ * Collapses verbose "[Unsupported message type: …]" strings into a short
+ * human-readable label so the sidebar never shows internal error text.
+ */
+function previewText(raw: string | null | undefined, fallback: string): string {
+  if (!raw) return fallback;
+  if (raw.startsWith("[Unsupported message type:")) return "📎 Attachment (not supported by Meta API)";
+  if (raw.startsWith("[Meta Policy")) return "⚠️ Message blocked by Meta policy";
+  return raw;
+}
+
 function ConversationItem({
   conversation,
   isActive,
@@ -642,7 +654,7 @@ function ConversationItem({
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
-            {conversation.last_message_text || t("noMessagesYet")}
+            {previewText(conversation.last_message_text, t("noMessagesYet"))}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
             {conversation.unread_count > 0 && (
