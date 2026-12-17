@@ -142,7 +142,10 @@ export async function POST(request: Request) {
         .map((u) => u.trim())
         .filter(Boolean)
         .slice(0, 10)
-      if (imgs[0]) payload.image_url = imgs[0]
+      if (!imgs[0]) {
+        return NextResponse.json({ error: 'At least 1 product image URL is required' }, { status: 400 })
+      }
+      payload.image_url = imgs[0]
       if (imgs.length > 1) payload.additional_image_urls = imgs.slice(1)
 
       const res = await fetch(

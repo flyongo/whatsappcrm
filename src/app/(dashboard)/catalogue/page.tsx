@@ -171,6 +171,11 @@ export default function CataloguePage() {
 
   async function addItem() {
     if (!catalog?.id) return
+    const validImages = itemForm.image_urls.map((u) => u.trim()).filter(Boolean)
+    if (validImages.length === 0) {
+      toast.error('At least 1 image URL is required')
+      return
+    }
     if (!itemForm.name.trim()) {
       toast.error('Item name is required')
       return
@@ -469,35 +474,9 @@ export default function CataloguePage() {
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 py-2 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2">
-              <Label>Name *</Label>
-              <Input
-                placeholder="e.g. Dubai 4N/5D Holiday Package"
-                value={itemForm.name}
-                onChange={(e) => setItemForm((p) => ({ ...p, name: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Price ₹ (Recommended)</Label>
-              <Input
-                type="number"
-                placeholder="Optional (e.g. 24999)"
-                value={itemForm.price}
-                onChange={(e) => setItemForm((p) => ({ ...p, price: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Sale price ₹</Label>
-              <Input
-                type="number"
-                placeholder="Optional"
-                value={itemForm.sale_price}
-                onChange={(e) => setItemForm((p) => ({ ...p, sale_price: e.target.value }))}
-              />
-            </div>
             <div className="space-y-2 sm:col-span-2">
               <div className="flex items-center justify-between">
-                <Label>Images (optional, up to 10)</Label>
+                <Label>Images * (up to 10)</Label>
                 {itemForm.image_urls.length < 10 && (
                   <Button
                     type="button"
@@ -516,7 +495,7 @@ export default function CataloguePage() {
                 {itemForm.image_urls.map((imgUrl, idx) => (
                   <div key={idx} className="flex items-center gap-1.5">
                     <Input
-                      placeholder={`Image ${idx + 1} URL (https://...)`}
+                      placeholder={`Image ${idx + 1} URL (https://...)${idx === 0 ? ' *' : ''}`}
                       value={imgUrl}
                       onChange={(e) =>
                         setItemForm((p) => {
@@ -544,6 +523,32 @@ export default function CataloguePage() {
                   </div>
                 ))}
               </div>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>Name *</Label>
+              <Input
+                placeholder="e.g. Product or Package Name"
+                value={itemForm.name}
+                onChange={(e) => setItemForm((p) => ({ ...p, name: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Price ₹ (Recommended)</Label>
+              <Input
+                type="number"
+                placeholder="Optional"
+                value={itemForm.price}
+                onChange={(e) => setItemForm((p) => ({ ...p, price: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Sale price ₹</Label>
+              <Input
+                type="number"
+                placeholder="Optional"
+                value={itemForm.sale_price}
+                onChange={(e) => setItemForm((p) => ({ ...p, sale_price: e.target.value }))}
+              />
             </div>
             <div className="space-y-1 sm:col-span-2">
               <Label>Description (optional)</Label>
