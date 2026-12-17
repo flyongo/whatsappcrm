@@ -758,10 +758,10 @@ export default function BroadcastDetailPage() {
                 </span>
               </div>
               <p className="mt-3 text-2xl font-bold text-foreground">
-                ₹{totalCost.toFixed(2)}
+                ₹{totalInclGst.toFixed(2)}
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {metaCategory} · {broadcast.delivered_count} deliv.
+                {metaCategory} · incl. 18% GST
               </p>
             </button>
           );

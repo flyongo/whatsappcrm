@@ -42,7 +42,8 @@ export async function GET(
 
     const unitRateInr = META_INR_RATES[category];
     const estimatedChargeInr = (broadcast.delivered_count ?? 0) * unitRateInr;
-    const notBilledInr = (broadcast.failed_count ?? 0) * unitRateInr;
+    const estimatedChargeInclGstInr = estimatedChargeInr * 1.18;
+    const notBilledInr = (broadcast.failed_count ?? 0) * unitRateInr * 1.18;
 
     let source: 'meta_api' | 'rate_card' = 'rate_card';
     let metaApiCost: number | null = null;
@@ -101,7 +102,9 @@ export async function GET(
       source,
       category,
       unitRateInr,
+      gstRate: 0.18,
       estimatedChargeInr,
+      estimatedChargeInclGstInr,
       notBilledInr,
       metaApiCost,
       metaApiCurrency,
