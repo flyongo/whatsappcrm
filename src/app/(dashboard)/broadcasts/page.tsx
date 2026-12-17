@@ -20,7 +20,6 @@ import {
   Loader2,
   Bot,
   Sparkles,
-  Megaphone,
   Download,
   Search,
   ArrowRight,
@@ -263,76 +262,34 @@ export default function BroadcastsPage() {
         </div>
       </div>
 
-      {/* AiSensy Campaign Agent Banner + Quick Launch Cards */}
-      <div className="rounded-xl border border-primary/30 bg-gradient-to-r from-primary/15 via-violet-500/10 to-card p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
+      {/* Compact AI Campaign Agent Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-gradient-to-r from-primary/10 via-card to-card px-4 py-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+            <Bot className="size-4" />
+          </div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Bot className="size-5 text-primary" />
-              <span className="font-semibold text-foreground">
-                Meet Campaign Agent, your AI campaign manager
+              <span className="truncate text-sm font-semibold text-foreground">
+                AI Campaign Agent
               </span>
-              <Badge className="text-[10px]">NEW</Badge>
+              <Badge variant="secondary" className="text-[10px]">PRO</Badge>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Tell it your goal once — AI picks templates, sends, A/B tests, follows up, and auto-retries undelivered messages.
+            <p className="truncate text-xs text-muted-foreground">
+              Auto-picks templates, paces sends for Meta 131049 compliance, and retries undelivered leads.
             </p>
           </div>
-          <Link href="/broadcasts/campaign-agent">
-            <Button size="sm">
-              Try Campaign Agent <ArrowRight className="ml-1.5 size-4" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/settings?tab=templates">
+            <Button variant="outline" size="sm" className="h-8 text-xs">
+              Manage Templates
             </Button>
           </Link>
-        </div>
-
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <Link
-            href="/agents"
-            className="rounded-lg border border-border bg-card/80 p-3 transition hover:border-primary/50"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-foreground">Create AI Agent</span>
-              <Badge variant="secondary" className="text-[10px]">AI</Badge>
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Qualify leads, quote fares &amp; close sales 24/7 automatically.
-            </p>
-          </Link>
-          <Link
-            href="/settings?tab=templates"
-            className="rounded-lg border border-border bg-card/80 p-3 transition hover:border-primary/50"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-foreground">Generate AI Template</span>
-              <Badge variant="secondary" className="text-[10px]">AI</Badge>
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Create Poetic, Exciting or Funny Meta v27 templates with TTL.
-            </p>
-          </Link>
-          <Link
-            href="/ads?type=whatsapp_status"
-            className="rounded-lg border border-border bg-card/80 p-3 transition hover:border-primary/50"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-foreground">Launch WhatsApp Status Ad</span>
-              <Badge className="text-[10px]">NEW</Badge>
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Publish offers to WhatsApp Status &amp; connect instant flows.
-            </p>
-          </Link>
-          <Link
-            href="/ads?type=lead_form"
-            className="rounded-lg border border-border bg-card/80 p-3 transition hover:border-primary/50"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-foreground">Launch Lead Form Ads</span>
-              <Megaphone className="size-3.5 text-primary" />
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Capture high-intent leads &amp; follow up instantly on WhatsApp.
-            </p>
+          <Link href="/broadcasts/campaign-agent">
+            <Button size="sm" className="h-8 text-xs">
+              Launch AI Agent <ArrowRight className="ml-1.5 size-3.5" />
+            </Button>
           </Link>
         </div>
       </div>

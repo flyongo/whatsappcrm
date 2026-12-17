@@ -92,6 +92,8 @@ export async function POST(request: Request) {
       template_name,
       template_language,
       template_params,
+      respect_frequency_cap,
+      cooldown_hours,
     } = body
 
     // Normalize to a list of {phone, params} regardless of shape.
@@ -162,12 +164,45 @@ export async function POST(request: Request) {
       )
     }
     const templateRow = resolvedTemplate.row
+    const isMarketing = (templateRow?.category ?? 'Marketing') === 'Marketing'
+    const enforceCooldown = respect_frequency_cap !== false && isMarketing
+    const cooldownMs =
+      (typeof cooldown_hours === 'number' && cooldown_hours > 0 ? cooldown_hours : 24) *
+      60 *
+      60 *
+      1000
+
+    // Pre-fetch DND / opt-out & last_broadcast_at for Meta Policy & Frequency Cap protection
+    const contactPolicyMap = new Map<
+      string,
+      { id: string; opted_out?: boolean; last_broadcast_at?: string | null }
+    >()
+    try {
+      const { data: contactRows } = await supabase
+        .from('contacts')
+        .select('id, phone, opted_out, last_broadcast_at')
+        .eq('account_id', accountId)
+        .limit(5000)
+      for (const c of (contactRows ?? []) as Array<{
+        id: string
+        phone: string
+        opted_out?: boolean
+        last_broadcast_at?: string | null
+      }>) {
+        const norm = sanitizePhoneForMeta(c.phone || '')
+        if (norm) contactPolicyMap.set(norm, c)
+      }
+    } catch {
+      // non-fatal
+    }
 
     const results: BroadcastResult[] = []
     let sentCount = 0
     let failedCount = 0
+    const sentContactIds: string[] = []
 
-    for (const recipient of recipients) {
+    for (let idx = 0; idx < recipients.length; idx++) {
+      const recipient = recipients[idx]
       const sanitized = sanitizePhoneForMeta(recipient.phone)
 
       if (!isValidE164(sanitized)) {
@@ -178,6 +213,33 @@ export async function POST(request: Request) {
         })
         failedCount++
         continue
+      }
+
+      const policyRow = contactPolicyMap.get(sanitized)
+      if (policyRow?.opted_out) {
+        results.push({
+          phone: recipient.phone,
+          status: 'failed',
+          error: '[Meta Policy DND] Contact opted out of marketing messages.',
+        })
+        failedCount++
+        continue
+      }
+      if (enforceCooldown && policyRow?.last_broadcast_at) {
+        const elapsed = Date.now() - Date.parse(policyRow.last_broadcast_at)
+        if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < cooldownMs) {
+          results.push({
+            phone: recipient.phone,
+            status: 'failed',
+            error: '[Meta Policy Cooldown] Skipped to protect user frequency cap (131049) — already messaged within 24h.',
+          })
+          failedCount++
+          continue
+        }
+      }
+
+      if (idx > 0) {
+        await new Promise((r) => setTimeout(r, 120))
       }
 
       // Retry with phone variants on "not in allowed list" so numbers
@@ -214,6 +276,7 @@ export async function POST(request: Request) {
       }
 
       if (sentMessageId) {
+        if (policyRow?.id) sentContactIds.push(policyRow.id)
         results.push({
           phone: recipient.phone,
           status: 'sent',
@@ -221,6 +284,9 @@ export async function POST(request: Request) {
         })
         sentCount++
       } else {
+        if (lastError && /\b(131056|130429)\b/.test(lastError)) {
+          await new Promise((r) => setTimeout(r, 1200))
+        }
         console.error(
           `Failed to send broadcast to ${recipient.phone}:`,
           lastError
@@ -232,6 +298,15 @@ export async function POST(request: Request) {
         })
         failedCount++
       }
+    }
+
+    if (sentContactIds.length > 0) {
+      await supabase
+        .from('contacts')
+        .update({ last_broadcast_at: new Date().toISOString() })
+        .eq('account_id', accountId)
+        .in('id', sentContactIds)
+        .then(() => undefined, () => undefined)
     }
 
     return NextResponse.json({

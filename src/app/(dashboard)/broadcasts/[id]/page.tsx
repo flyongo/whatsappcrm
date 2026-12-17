@@ -883,8 +883,19 @@ export default function BroadcastDetailPage() {
                           ? new Date(recipient.read_at).toLocaleString()
                           : '-'}
                       </TableCell>
-                      <TableCell className="max-w-xs truncate text-xs text-red-400">
-                        {recipient.error_message ?? '-'}
+                      <TableCell className="min-w-[260px] max-w-md whitespace-normal break-words text-xs leading-relaxed text-red-500 dark:text-red-400">
+                        {recipient.error_message ? (
+                          <div className="space-y-0.5">
+                            <p>{recipient.error_message}</p>
+                            {/\b131049\b/.test(recipient.error_message) && (
+                              <p className="text-[11px] text-muted-foreground">
+                                Meta Frequency Cap: wait 12–24h before retrying this recipient so your WhatsApp quality rating stays Healthy.
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          '-'
+                        )}
                       </TableCell>
                     </TableRow>
                   );
