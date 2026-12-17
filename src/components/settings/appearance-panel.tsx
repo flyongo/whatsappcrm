@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Moon, Palette, Sparkles, SunMoon, Sun, Wand2 } from "lucide-react";
+import { Check, LayoutGrid, MessageSquare, Moon, Palette, RotateCcw, Sparkles, SunMoon, Sun, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -9,8 +9,10 @@ import { useTheme } from "@/hooks/use-theme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  CHAT_WALLPAPERS,
   MODES,
   THEMES,
+  UI_RADII,
   buildCustomThemeVars,
   type AccountBrandTheme,
   type Mode,
@@ -33,7 +35,7 @@ import { SettingsPanelHead } from "./settings-panel-head";
  * loads.
  */
 export function AppearancePanel() {
-  const { theme, setTheme, mode, setMode } = useTheme();
+  const { theme, setTheme, mode, setMode, wallpaper, setWallpaper, radius, setRadius } = useTheme();
   const { canEditSettings, logoUrl, brandTheme, refreshProfile } = useAuth();
   const t = useTranslations("Settings.appearance");
   const [customHex, setCustomHex] = useState<string>(
@@ -161,7 +163,58 @@ export function AppearancePanel() {
       <SettingsPanelHead
         title={t("title")}
         description={t("description")}
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              applyCustomVarsPreview(null);
+              setMode("light");
+              setTheme("whatsapp");
+              setWallpaper("classic");
+              setRadius("rounded");
+              toast.success("Reset to clean WhatsApp Business defaults");
+            }}
+          >
+            <RotateCcw className="mr-1.5 size-3.5" />
+            Reset Defaults
+          </Button>
+        }
       />
+
+      {/* Live Multi-Surface Preview (Sidebar + Card + Inbox Chat Bubbles) */}
+      <div className="mb-8 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Live Workspace &amp; Inbox Preview
+          </span>
+          <span className="text-[11px] text-muted-foreground capitalize">
+            {mode} · {theme} · {wallpaper} · {radius}
+          </span>
+        </div>
+        <div className="grid sm:grid-cols-[150px_1fr]">
+          <div className="hidden sm:flex flex-col gap-1.5 border-r border-sidebar-border bg-sidebar p-3 text-xs text-sidebar-foreground">
+            <div className="rounded-md bg-sidebar-primary px-2.5 py-1.5 font-semibold text-sidebar-primary-foreground">
+              Inbox
+            </div>
+            <div className="rounded-md px-2.5 py-1 text-muted-foreground">Dashboard</div>
+            <div className="rounded-md px-2.5 py-1 text-muted-foreground">Contacts</div>
+            <div className="rounded-md px-2.5 py-1 text-muted-foreground">Broadcasts</div>
+          </div>
+          <div
+            className="flex flex-col justify-between gap-2 p-4"
+            style={{ backgroundColor: "var(--wa-wallpaper, #eae6df)" }}
+          >
+            <div className="max-w-[78%] self-start rounded-xl rounded-tl-xs bg-[var(--wa-incoming,#ffffff)] px-3 py-2 text-xs text-[var(--wa-incoming-foreground,#111b21)] shadow-xs">
+              Hi! Can you share today&apos;s package rates?
+            </div>
+            <div className="max-w-[78%] self-end rounded-xl rounded-tr-xs bg-[var(--wa-outgoing,#d9fdd3)] px-3 py-2 text-xs text-[var(--wa-outgoing-foreground,#111b21)] shadow-xs">
+              Sure! Sending our updated brochure &amp; instant quote now. ✓✓
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div className="space-y-4">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -206,6 +259,73 @@ export function AppearancePanel() {
               }}
             />
           ))}
+        </div>
+      </div>
+
+      {/* Inbox Chat Wallpaper Picker */}
+      <div className="mt-8 space-y-4">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <MessageSquare className="size-4 text-muted-foreground" />
+          Inbox Chat Background
+        </h3>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {CHAT_WALLPAPERS.map((wp) => {
+            const active = wallpaper === wp.id;
+            const previewColor = mode === "dark" ? wp.darkSwatch : wp.swatch;
+            return (
+              <button
+                key={wp.id}
+                type="button"
+                onClick={() => setWallpaper(wp.id)}
+                className={cn(
+                  "flex flex-col gap-2 rounded-lg border bg-card p-3 text-left transition-all",
+                  active
+                    ? "border-primary/60 ring-2 ring-primary/40"
+                    : "border-border hover:bg-muted/40",
+                )}
+              >
+                <span
+                  className="h-9 w-full rounded-md border border-black/10 dark:border-white/10"
+                  style={{ backgroundColor: previewColor }}
+                />
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate text-xs font-medium text-foreground">
+                    {wp.name}
+                  </span>
+                  {active && <Check className="size-3.5 shrink-0 text-primary" />}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Corner Radius Style */}
+      <div className="mt-8 space-y-4">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <LayoutGrid className="size-4 text-muted-foreground" />
+          Card &amp; Button Corner Style
+        </h3>
+        <div className="grid max-w-md grid-cols-3 gap-3">
+          {UI_RADII.map((r) => {
+            const active = radius === r;
+            return (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRadius(r)}
+                className={cn(
+                  "flex items-center justify-between rounded-lg border bg-card px-3.5 py-2.5 text-xs font-semibold capitalize text-foreground transition-all",
+                  active
+                    ? "border-primary/60 ring-2 ring-primary/40"
+                    : "border-border hover:bg-muted/40",
+                )}
+              >
+                <span>{r}</span>
+                {active && <Check className="size-3.5 text-primary" />}
+              </button>
+            );
+          })}
         </div>
       </div>
 

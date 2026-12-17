@@ -11,13 +11,21 @@ import {
 
 import {
   DEFAULT_MODE,
+  DEFAULT_RADIUS,
   DEFAULT_THEME,
+  DEFAULT_WALLPAPER,
   MODE_STORAGE_KEY,
+  RADIUS_STORAGE_KEY,
   STORAGE_KEY,
+  WALLPAPER_STORAGE_KEY,
   isMode,
   isThemeId,
+  isUiRadius,
+  isWallpaperId,
+  type ChatWallpaperId,
   type Mode,
   type ThemeId,
+  type UiRadius,
 } from "@/lib/themes";
 
 /**
@@ -43,6 +51,10 @@ interface ThemeContextValue {
   mode: Mode;
   setMode: (next: Mode) => void;
   toggleMode: () => void;
+  wallpaper: ChatWallpaperId;
+  setWallpaper: (next: ChatWallpaperId) => void;
+  radius: UiRadius;
+  setRadius: (next: UiRadius) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -76,9 +88,43 @@ function readInitialMode(): Mode {
   return DEFAULT_MODE;
 }
 
+function readInitialWallpaper(): ChatWallpaperId {
+  if (typeof window === "undefined") return DEFAULT_WALLPAPER;
+  const fromAttr = document.documentElement.dataset.wallpaper;
+  if (isWallpaperId(fromAttr)) return fromAttr;
+  try {
+    const stored = localStorage.getItem(WALLPAPER_STORAGE_KEY);
+    if (isWallpaperId(stored)) return stored;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_WALLPAPER;
+}
+
+function readInitialRadius(): UiRadius {
+  if (typeof window === "undefined") return DEFAULT_RADIUS;
+  const fromAttr = document.documentElement.dataset.radius;
+  if (isUiRadius(fromAttr)) return fromAttr;
+  try {
+    const stored = localStorage.getItem(RADIUS_STORAGE_KEY);
+    if (isUiRadius(stored)) return stored;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_RADIUS;
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>(readInitialTheme);
   const [mode, setModeState] = useState<Mode>(readInitialMode);
+  const [wallpaper, setWallpaperState] = useState<ChatWallpaperId>(readInitialWallpaper);
+  const [radius, setRadiusState] = useState<UiRadius>(readInitialRadius);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.dataset.wallpaper = wallpaper;
+    document.documentElement.dataset.radius = radius;
+  }, [wallpaper, radius]);
 
   const setTheme = useCallback((next: ThemeId) => {
     setThemeState(next);
@@ -109,6 +155,30 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setMode(mode === "dark" ? "light" : "dark");
   }, [mode, setMode]);
 
+  const setWallpaper = useCallback((next: ChatWallpaperId) => {
+    setWallpaperState(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.wallpaper = next;
+    }
+    try {
+      localStorage.setItem(WALLPAPER_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setRadius = useCallback((next: UiRadius) => {
+    setRadiusState(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.radius = next;
+    }
+    try {
+      localStorage.setItem(RADIUS_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Sync from other tabs — change theme or mode in tab A, tab B
   // catches up without a refresh.
   useEffect(() => {
@@ -132,7 +202,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [theme, mode]);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, mode, setMode, toggleMode }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        setTheme,
+        mode,
+        setMode,
+        toggleMode,
+        wallpaper,
+        setWallpaper,
+        radius,
+        setRadius,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );
@@ -150,6 +232,10 @@ export function useTheme(): ThemeContextValue {
       mode: DEFAULT_MODE,
       setMode: () => {},
       toggleMode: () => {},
+      wallpaper: DEFAULT_WALLPAPER,
+      setWallpaper: () => {},
+      radius: DEFAULT_RADIUS,
+      setRadius: () => {},
     };
   }
   return ctx;

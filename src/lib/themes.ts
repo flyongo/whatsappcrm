@@ -101,6 +101,36 @@ export function isMode(value: unknown): value is Mode {
   );
 }
 
+export const CHAT_WALLPAPERS = [
+  { id: "classic", name: "WhatsApp Classic", swatch: "#efeae2", darkSwatch: "#0b141a" },
+  { id: "mint", name: "Fresh Mint", swatch: "#e8f5ef", darkSwatch: "#0a1f1a" },
+  { id: "slate", name: "Clean Slate", swatch: "#eef2f6", darkSwatch: "#0f172a" },
+  { id: "indigo", name: "Royal Indigo", swatch: "#f3f0ff", darkSwatch: "#151126" },
+  { id: "midnight", name: "Midnight Pro", swatch: "#0b141a", darkSwatch: "#0b141a" },
+] as const;
+
+export type ChatWallpaperId = (typeof CHAT_WALLPAPERS)[number]["id"];
+export const DEFAULT_WALLPAPER: ChatWallpaperId = "classic";
+export const WALLPAPER_STORAGE_KEY = "wacrm.wallpaper";
+
+export function isWallpaperId(value: unknown): value is ChatWallpaperId {
+  return (
+    typeof value === "string" &&
+    CHAT_WALLPAPERS.some((w) => w.id === value)
+  );
+}
+
+export const UI_RADII = ["sharp", "rounded", "soft"] as const;
+export type UiRadius = (typeof UI_RADII)[number];
+export const DEFAULT_RADIUS: UiRadius = "rounded";
+export const RADIUS_STORAGE_KEY = "wacrm.radius";
+
+export function isUiRadius(value: unknown): value is UiRadius {
+  return (
+    typeof value === "string" && (UI_RADII as ReadonlyArray<string>).includes(value)
+  );
+}
+
 export interface ThemeMeta {
   id: ThemeId;
   name: string;
