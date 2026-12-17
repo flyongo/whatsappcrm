@@ -554,7 +554,7 @@ export function WhatsAppProfileCard() {
               <div className="flex flex-wrap gap-2">
                 <Input
                   className="min-w-48 flex-1"
-                  placeholder="New E-Commerce Catalog name (e.g. Flyongo Store)"
+                  placeholder="New E-Commerce Catalog name (e.g. My Store Catalog)"
                   value={newCatalogName}
                   onChange={(e) => setNewCatalogName(e.target.value)}
                 />

@@ -322,7 +322,7 @@ export default function CataloguePage() {
           </div>
           <div className="flex flex-wrap gap-2 max-w-lg">
             <Input
-              placeholder="Catalog name (e.g. Flyongo Store)"
+              placeholder="Catalog name (e.g. My Store Catalog)"
               value={newCatalogName}
               onChange={(e) => setNewCatalogName(e.target.value)}
             />
@@ -556,7 +556,7 @@ export default function CataloguePage() {
             <div className="space-y-1">
               <Label>Link (optional)</Label>
               <Input
-                placeholder="https://flyongo.com/..."
+                placeholder="https://yourwebsite.com/..."
                 value={itemForm.url}
                 onChange={(e) => setItemForm((p) => ({ ...p, url: e.target.value }))}
               />
