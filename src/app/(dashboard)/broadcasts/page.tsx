@@ -57,10 +57,10 @@ function RateCell({
   const pct = percent(value, total);
   return (
     <div className="flex items-center gap-2">
-      <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">
-        {pct}%
+      <span className="text-right text-xs tabular-nums text-muted-foreground">
+        {value.toLocaleString()} ({pct}%)
       </span>
-      <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+      <div className="hidden h-1.5 w-14 xl:block overflow-hidden rounded-full bg-muted">
         <div
           className={`h-1.5 rounded-full ${color}`}
           style={{ width: `${pct}%` }}
@@ -298,15 +298,16 @@ export default function BroadcastsPage() {
       {broadcasts.length > 0 && (() => {
         const totals = broadcasts.reduce(
           (acc, b) => ({
+            failed: acc.failed + (b.failed_count || 0),
             sent: acc.sent + (b.sent_count || 0),
             delivered: acc.delivered + (b.delivered_count || 0),
             read: acc.read + (b.read_count || 0),
             clicks: acc.clicks + (b.clicks_count || 0),
           }),
-          { sent: 0, delivered: 0, read: 0, clicks: 0 },
+          { failed: 0, sent: 0, delivered: 0, read: 0, clicks: 0 },
         );
         return (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[11px] text-muted-foreground">Total Campaigns</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums text-foreground">{broadcasts.length}</p>
@@ -323,9 +324,13 @@ export default function BroadcastsPage() {
               <p className="text-[11px] text-muted-foreground">Read Rate</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums text-blue-500">{percent(totals.read, totals.delivered)}%</p>
             </div>
-            <div className="col-span-2 rounded-xl border border-border bg-card p-3 sm:col-span-1">
+            <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[11px] text-muted-foreground">Tracked Clicks</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums text-primary">{totals.clicks.toLocaleString()}</p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="text-xs text-muted-foreground">Failed messages</p>
+              <p className={totals.failed ? 'text-xl font-bold tabular-nums text-destructive' : 'text-xl font-bold tabular-nums'}>{totals.failed.toLocaleString()}</p>
             </div>
           </div>
         );
@@ -345,6 +350,7 @@ export default function BroadcastsPage() {
           ).map((tab) => (
             <Button
               key={tab.id}
+              aria-pressed={kindTab === tab.id}
               type="button"
               size="sm"
               variant={kindTab === tab.id ? 'default' : 'outline'}
@@ -374,7 +380,8 @@ export default function BroadcastsPage() {
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by campaign name..."
+              aria-label="Search by campaign name or template"
+              placeholder="Campaign or template"
               className="h-9 w-full pl-8 text-base sm:h-8 sm:w-52 sm:text-xs"
             />
           </div>
@@ -392,7 +399,14 @@ export default function BroadcastsPage() {
         </div>
       </div>
 
-      {filteredBroadcasts.length === 0 ? (
+      <p role="status" className="text-sm tabular-nums text-muted-foreground">
+        Showing {filteredBroadcasts.length} of {broadcasts.length} campaigns
+      </p>
+      {filteredBroadcasts.length === 0 && broadcasts.length > 0 ? (
+        <div className="rounded-xl border bg-card p-8 text-center text-sm">
+          No campaigns match your filters. Try a different name, type or status.
+        </div>
+      ) : filteredBroadcasts.length === 0 ? (
         <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-border bg-card">
           <Radio className="mb-3 h-10 w-10 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">{t('noBroadcastsYet')}</p>
@@ -434,15 +448,23 @@ export default function BroadcastsPage() {
                     className="cursor-pointer border-border hover:bg-muted/50"
                     onClick={() => router.push(`/broadcasts/${broadcast.id}`)}
                   >
-                    <TableCell className="font-medium text-foreground">
-                      <div className="flex items-center gap-2">
-                        <span>{broadcast.name}</span>
+                    <TableCell className="min-w-0 whitespace-normal [overflow-wrap:anywhere] xl:w-1/4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link href={`/broadcasts/${broadcast.id}`} onClick={(event) => event.stopPropagation()} className="rounded font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-primary">
+                          {broadcast.name}
+                        </Link>
                         {broadcast.campaign_kind === 'campaign_agent' && (
                           <Badge variant="secondary" className="text-[10px]">AI Agent</Badge>
                         )}
                       </div>
+                      <p className="text-xs text-muted-foreground md:hidden">{broadcast.template_name}</p>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground lg:hidden">
+                        <span className="sm:hidden">{t('table.recipients')}: {broadcast.total_recipients}</span>
+                        <span>{t('table.delivery')}: {broadcast.delivered_count}</span>
+                        <span>{t('table.read')}: {broadcast.read_count}</span>
+                      </div>
                     </TableCell>
-                    <TableCell className="hidden text-muted-foreground md:table-cell">
+                    <TableCell className="hidden max-w-44 whitespace-normal text-muted-foreground [overflow-wrap:anywhere] md:table-cell">
                       {broadcast.template_name}
                     </TableCell>
                     <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">
@@ -474,6 +496,10 @@ export default function BroadcastsPage() {
                         )}
                         {tStatus(status.label)}
                       </span>
+                      {broadcast.failed_count > 0 && (
+                        <p className="mt-1 text-xs font-medium tabular-nums text-destructive">{broadcast.failed_count.toLocaleString()} failed</p>
+                      )}
+                      <p className="mt-1 text-xs text-muted-foreground sm:hidden">{new Date(broadcast.created_at).toLocaleDateString()}</p>
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground sm:table-cell">
                       {new Date(broadcast.created_at).toLocaleDateString()}

@@ -378,7 +378,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             skipRecentHours: payload.audience.skipRecentHours,
             retarget: payload.audience.retarget,
           },
-          status: isScheduled ? 'scheduled' : 'sending',
+          status: 'draft',
           total_recipients: contacts.length,
           sent_count: 0,
           delivered_count: 0,
@@ -462,7 +462,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       // Scheduled broadcasts wait for `/api/broadcasts/cron`; immediate broadcasts
       // hand off to server-side background delivery when enabled so closing
       // the tab never stalls the campaign.
-      if (isScheduled) {
+      const requiresDualApproval = true;
+      if (requiresDualApproval) {
         setProgress(100);
         return { broadcastId: broadcast.id, interruption: null };
       }

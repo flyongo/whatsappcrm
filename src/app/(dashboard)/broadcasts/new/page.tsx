@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -41,6 +41,14 @@ function NewBroadcastInner() {
   const retargetSegmentParam = searchParams.get('segment') as RetargetSegment | null;
 
   const [currentStep, setCurrentStep] = useState(0);
+  const stepPanel = useRef<HTMLDivElement>(null);
+  const previousStep = useRef(currentStep);
+  useEffect(() => {
+    if (previousStep.current === currentStep) return;
+    previousStep.current = currentStep;
+    stepPanel.current?.focus({ preventScroll: true });
+    stepPanel.current?.scrollIntoView({ block: 'start' });
+  }, [currentStep]);
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
   const [audience, setAudience] = useState<AudienceConfig>(() =>
     retargetBroadcastParam
@@ -193,7 +201,7 @@ function NewBroadcastInner() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto w-full min-w-0 max-w-4xl space-y-5 sm:space-y-7">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
@@ -202,54 +210,42 @@ function NewBroadcastInner() {
         </p>
       </div>
 
-      {/* Step Indicator */}
-      <div className="flex items-center justify-between">
-        {steps.map((step, index) => {
-          const isActive = index === currentStep;
-          const isCompleted = index < currentStep;
-
-          return (
-            <div key={step.key} className="flex flex-1 items-center">
-              <div className="flex items-center gap-2">
-                <div
-                  className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium transition-all ${
-                    isCompleted
-                      ? 'bg-primary text-primary-foreground'
-                      : isActive
-                        ? 'border-2 border-primary bg-primary/10 text-primary'
-                        : 'border border-border bg-muted text-muted-foreground'
+      <nav aria-label={t('title')}>
+        <ol className="grid grid-cols-4 gap-1 rounded-2xl border bg-card p-1 shadow-sm sm:p-2">
+          {steps.map((step, index) => {
+            const active = index === currentStep;
+            const completed = index < currentStep;
+            return (
+              <li key={step.key}>
+                <button
+                  type="button"
+                  disabled={!completed || isProcessing}
+                  aria-current={active ? 'step' : undefined}
+                  onClick={() => setCurrentStep(index)}
+                  className={`flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:gap-2 sm:text-sm ${
+                    active ? 'bg-primary text-primary-foreground' : completed ? 'text-primary hover:bg-primary/10' : 'text-muted-foreground'
                   }`}
                 >
-                  {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
-                </div>
-                <span
-                  className={`hidden text-sm font-medium sm:block ${
-                    isActive ? 'text-foreground' : isCompleted ? 'text-primary' : 'text-muted-foreground'
-                  }`}
-                >
-                  {t(`steps.${step.label}`)}
-                </span>
-              </div>
-              {index < steps.length - 1 && (
-                <div
-                  className={`mx-3 h-px flex-1 ${
-                    index < currentStep ? 'bg-primary' : 'bg-muted'
-                  }`}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
+                  <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border border-current text-xs">
+                    {completed ? <Check className="size-4" /> : index + 1}
+                  </span>
+                  <span className="max-w-full [overflow-wrap:anywhere]">{t(`steps.${step.label}`)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
 
-      {/* Step Content */}
       <div className="relative min-h-[400px]">
         <div
-          className="transition-all duration-300 ease-in-out"
-          style={{
-            opacity: isProcessing ? 0.6 : 1,
-            pointerEvents: isProcessing ? 'none' : 'auto',
-          }}
+          key={currentStep}
+          ref={stepPanel}
+          role="region"
+          tabIndex={-1}
+          aria-label={t(`steps.${steps[currentStep].label}`)}
+          aria-busy={isProcessing}
+          className="scroll-mt-32 rounded-xl outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring"
         >
           {currentStep === 0 && (
             <Step1ChooseTemplate
@@ -280,16 +276,14 @@ function NewBroadcastInner() {
             />
           )}
           {currentStep === 3 && template && (
-            <div className="space-y-6">
-              <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-                <p className="text-sm font-semibold text-foreground">
-                  Advanced Campaign Options (Ongoing Triggers, Post-Reply &amp; Fallbacks)
-                </p>
+            <fieldset disabled={isProcessing} className="min-w-0 space-y-6">
+              <details className="space-y-4 rounded-xl border bg-card p-4">
+                <summary className="cursor-pointer text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring">Advanced campaign options</summary>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs text-muted-foreground">Campaign Mode</label>
-                    <select
-                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                    <label htmlFor="campaign-mode" className="mb-1 block text-xs text-muted-foreground">Campaign Mode</label>
+                    <select id="campaign-mode"
+                      className="h-11 w-full rounded-md border border-input bg-background px-2 text-xs"
                       value={triggerMode}
                       onChange={(e) => setTriggerMode(e.target.value as 'one_time' | 'ongoing')}
                     >
@@ -299,9 +293,9 @@ function NewBroadcastInner() {
                   </div>
                   {triggerMode === 'ongoing' && (
                     <div>
-                      <label className="mb-1 block text-xs text-muted-foreground">Trigger Event Key</label>
-                      <input
-                        className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
+                      <label htmlFor="campaign-event" className="mb-1 block text-xs text-muted-foreground">Trigger Event Key</label>
+                      <input id="campaign-event"
+                        className="h-11 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
                         placeholder="e.g. cart_abandoned"
                         value={triggerEventKey}
                         onChange={(e) => setTriggerEventKey(e.target.value)}
@@ -309,9 +303,9 @@ function NewBroadcastInner() {
                     </div>
                   )}
                   <div>
-                    <label className="mb-1 block text-xs text-muted-foreground">Post-Campaign Reply Action</label>
-                    <select
-                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                    <label htmlFor="campaign-reply" className="mb-1 block text-xs text-muted-foreground">Post-Campaign Reply Action</label>
+                    <select id="campaign-reply"
+                      className="h-11 w-full rounded-md border border-input bg-background px-2 text-xs"
                       value={postReplyAction}
                       onChange={(e) => setPostReplyAction(e.target.value as typeof postReplyAction)}
                     >
@@ -324,9 +318,9 @@ function NewBroadcastInner() {
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs text-muted-foreground">UTM Campaign Tag (Conversion Tracking)</label>
-                    <input
-                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                    <label htmlFor="campaign-utm" className="mb-1 block text-xs text-muted-foreground">UTM Campaign Tag (Conversion Tracking)</label>
+                    <input id="campaign-utm"
+                      className="h-11 w-full rounded-md border border-input bg-background px-2 text-xs"
                       placeholder="e.g. diwali_sale_2026"
                       value={utmCampaign}
                       onChange={(e) => setUtmCampaign(e.target.value)}
@@ -351,7 +345,7 @@ function NewBroadcastInner() {
                     2nd Fallback: SMS (DLT)
                   </label>
                 </div>
-              </div>
+              </details>
 
               <Step4ScheduleSend
                 name={name}
@@ -368,7 +362,7 @@ function NewBroadcastInner() {
                 isProcessing={isProcessing}
                 progress={progress}
               />
-            </div>
+            </fieldset>
           )}
         </div>
       </div>

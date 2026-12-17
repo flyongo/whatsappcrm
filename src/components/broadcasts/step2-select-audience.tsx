@@ -257,7 +257,7 @@ export function Step2SelectAudience({
     (audience.type === 'retarget' && Boolean(audience.retarget?.broadcastId));
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5 [overflow-wrap:anywhere] sm:space-y-6">
       <div>
         <h2 className="text-lg font-semibold text-foreground">{t('selectAudience.title')}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -272,6 +272,7 @@ export function Step2SelectAudience({
           return (
             <button
               key={option.type}
+              aria-pressed={isSelected}
               onClick={() =>
                 onUpdate({
                   ...audience,
@@ -336,6 +337,7 @@ export function Step2SelectAudience({
                 return (
                   <button
                     key={tag.id}
+                    aria-pressed={!!isSelected}
                     onClick={() => toggleTag(tag.id)}
                     className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                       isSelected
@@ -366,8 +368,8 @@ export function Step2SelectAudience({
               {t('selectAudience.errorLoadFields')}
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_140px_minmax(0,1fr)]">
-              <select
+            <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_140px_minmax(0,1fr)]">
+              <select aria-label={t('selectAudience.field')}
                 value={audience.customField?.fieldId ?? ''}
                 onChange={(e) => updateCustomField({ fieldId: e.target.value })}
                 className="h-9 rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
@@ -379,7 +381,7 @@ export function Step2SelectAudience({
                   </option>
                 ))}
               </select>
-              <select
+              <select aria-label={t('selectAudience.operator')}
                 value={audience.customField?.operator ?? 'is'}
                 onChange={(e) =>
                   updateCustomField({
@@ -394,7 +396,7 @@ export function Step2SelectAudience({
                   </option>
                 ))}
               </select>
-              <input
+              <input aria-label={t('selectAudience.value')}
                 type="text"
                 value={audience.customField?.value ?? ''}
                 onChange={(e) => updateCustomField({ value: e.target.value })}
@@ -457,7 +459,7 @@ export function Step2SelectAudience({
               <label className="mb-1.5 block text-xs text-muted-foreground">
                 {t('selectAudience.retargetCampaignLabel')}
               </label>
-              <select
+              <select aria-label={t('selectAudience.retargetCampaignLabel')}
                 value={audience.retarget?.broadcastId ?? ''}
                 onChange={(e) =>
                   onUpdate({
@@ -482,7 +484,7 @@ export function Step2SelectAudience({
               <label className="mb-1.5 block text-xs text-muted-foreground">
                 {t('selectAudience.retargetSegmentLabel')}
               </label>
-              <select
+              <select aria-label={t('selectAudience.retargetSegmentLabel')}
                 value={audience.retarget?.segment ?? 'delivered_not_replied'}
                 onChange={(e) =>
                   onUpdate({
@@ -522,6 +524,7 @@ export function Step2SelectAudience({
               return (
                 <button
                   key={tag.id}
+                  aria-pressed={!!isExcluded}
                   onClick={() => toggleExcludeTag(tag.id)}
                   className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                     isExcluded
@@ -543,7 +546,7 @@ export function Step2SelectAudience({
 
       {/* Compliance: Opt-out suppression & frequency capping */}
       <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ShieldBan className="h-4 w-4 text-emerald-400" />
             <div>
@@ -556,6 +559,7 @@ export function Step2SelectAudience({
             </div>
           </div>
           <Switch
+            aria-label={t('selectAudience.skipOptedOutTitle')}
             checked={audience.skipOptedOut !== false}
             onCheckedChange={(checked) =>
               onUpdate({ ...audience, skipOptedOut: checked })
@@ -572,7 +576,7 @@ export function Step2SelectAudience({
               {t('selectAudience.frequencyCapDesc')}
             </p>
           </div>
-          <select
+          <select aria-label={t('selectAudience.frequencyCapTitle')}
             value={String(audience.skipRecentHours ?? 0)}
             onChange={(e) =>
               onUpdate({ ...audience, skipRecentHours: Number(e.target.value) || 0 })
@@ -610,7 +614,7 @@ export function Step2SelectAudience({
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-border pt-4">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t bg-background/95 py-3 backdrop-blur [&_button]:min-h-11 [&_button]:flex-1 sm:[&_button]:flex-none">
         <Button
           variant="outline"
           onClick={onBack}

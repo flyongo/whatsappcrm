@@ -48,6 +48,7 @@ import {
 } from '@/lib/broadcast-status';
 import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { useTranslations } from 'next-intl';
+import { BroadcastApprovalPanel } from '@/components/broadcasts/broadcast-approval-panel';
 
 interface StatCardProps {
   label: string;
@@ -267,6 +268,12 @@ export default function BroadcastDetailPage() {
     fetchData();
   }, [fetchData]);
 
+  const statusCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { status } of recipients) counts.set(status, (counts.get(status) ?? 0) + 1);
+    return counts;
+  }, [recipients]);
+
   const filteredRecipients = useMemo(
     () =>
       statusFilter === 'all'
@@ -381,7 +388,8 @@ export default function BroadcastDetailPage() {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2">
         <p className="text-sm text-red-400">{error ?? t('notFound')}</p>
-        <Button variant="outline" onClick={() => router.push('/broadcasts')}>
+        <Button variant="outline" aria-label="Back to broadcasts"
+            onClick={() => router.push('/broadcasts')}>
           {t('backToBroadcasts')}
         </Button>
       </div>
@@ -437,8 +445,8 @@ export default function BroadcastDetailPage() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <div>
-            <div className="flex items-center gap-3">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-bold text-foreground">{broadcast.name}</h1>
               <span
                 className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${status.classes}`}
@@ -613,8 +621,10 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
+      {broadcast.status === 'draft' && <BroadcastApprovalPanel broadcastId={broadcast.id} />}
+
       {/* Stats — 6 cards: Total / Sent / Delivered / Read / Replied / Failed */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label={t('stats.totalRecipients')}
           value={broadcast.total_recipients}
@@ -773,7 +783,7 @@ export default function BroadcastDetailPage() {
               ? t('recipientsHeader', { filtered: filteredRecipients.length, total: recipients.length })
               : t('recipientsHeaderAll', { total: recipients.length })}
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -810,6 +820,7 @@ export default function BroadcastDetailPage() {
                     }
                   >
                     {tStatus(getRecipientStatus(s).label)}
+                    <span className="ml-auto pl-4 tabular-nums">{statusCounts.get(s) ?? 0}</span>
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -837,56 +848,52 @@ export default function BroadcastDetailPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
+          <div className="@container">
+            <Table className="table-fixed @max-4xl:block">
+              <TableHeader className="bg-muted/40 @max-4xl:sr-only">
                 <TableRow className="border-border hover:bg-transparent">
                   <TableHead className="text-muted-foreground">{t('table.contact')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.phone')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.status')}</TableHead>
+                    <TableHead className="text-muted-foreground">{t('table.status')}</TableHead>
                   <TableHead className="text-muted-foreground">{t('table.sent')}</TableHead>
                   <TableHead className="text-muted-foreground">{t('table.delivered')}</TableHead>
                   <TableHead className="text-muted-foreground">{t('table.read')}</TableHead>
                   <TableHead className="text-muted-foreground">{t('table.error')}</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="@max-4xl:block">
                 {filteredRecipients.map((recipient) => {
                   const rStatus = getRecipientStatus(recipient.status);
                   return (
-                    <TableRow key={recipient.id} className="border-border">
-                      <TableCell className="font-medium text-foreground">
+                    <TableRow key={recipient.id} className="border-border @max-4xl:grid @max-4xl:grid-cols-3 @max-4xl:p-2 [&>td]:whitespace-normal [&>td]:[overflow-wrap:anywhere]">
+                      <TableCell className="col-span-2 font-medium text-foreground">
                         {recipient.contact?.name ?? t('unknownContact')}
+                        <p className="text-xs font-normal text-muted-foreground">
+                          <span className="sr-only">{t('table.phone')}: </span>
+                          {recipient.contact?.phone ?? '-'}
+                        </p>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {recipient.contact?.phone ?? '-'}
-                      </TableCell>
-                      <TableCell>
+                      <TableCell className="@max-4xl:text-right">
                         <span
                           className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${rStatus.classes}`}
                         >
                           {tStatus(rStatus.label)}
                         </span>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {recipient.sent_at
-                          ? new Date(recipient.sent_at).toLocaleString()
-                          : '-'}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {recipient.delivered_at
-                          ? new Date(recipient.delivered_at).toLocaleString()
-                          : '-'}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {recipient.read_at
-                          ? new Date(recipient.read_at).toLocaleString()
-                          : '-'}
-                      </TableCell>
-                      <TableCell className="min-w-[260px] max-w-md whitespace-normal break-words text-xs leading-relaxed text-red-500 dark:text-red-400">
+                      {([
+                        [t('table.sent'), recipient.sent_at],
+                        [t('table.delivered'), recipient.delivered_at],
+                        [t('table.read'), recipient.read_at],
+                      ] as const).map(([label, date]) => (
+                        <TableCell key={label} className="text-xs tabular-nums text-muted-foreground">
+                          <span aria-hidden="true" className="mb-1 block font-medium text-foreground @4xl:hidden">{label}</span>
+                          {date ? <time dateTime={date}>{new Date(date).toLocaleString()}</time> : '-'}
+                        </TableCell>
+                      ))}
+                      <TableCell className={`col-span-full text-xs leading-relaxed ${!recipient.error_message && recipient.status !== 'failed' ? '@max-4xl:hidden' : ''}`}>
                         {recipient.error_message ? (
-                          <div className="space-y-0.5">
-                            <p>{recipient.error_message}</p>
+                          <div className="space-y-1 rounded-lg border border-destructive/20 bg-destructive/5 p-2">
+                            <p className="font-medium text-destructive">{t('table.error')}</p>
+                            <p className="whitespace-pre-wrap">{recipient.error_message}</p>
                             {/\b131049\b/.test(recipient.error_message) && (
                               <p className="text-[11px] text-muted-foreground">
                                 Meta Frequency Cap: wait 12–24h before retrying this recipient so your WhatsApp quality rating stays Healthy.
@@ -894,7 +901,9 @@ export default function BroadcastDetailPage() {
                             )}
                           </div>
                         ) : (
-                          '-'
+                          recipient.status === 'failed' ? (
+                            <span className="text-muted-foreground">No error details provided.</span>
+                          ) : <span className="hidden text-muted-foreground @4xl:inline">-</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -947,6 +956,7 @@ function TrackedLinkCreator({ broadcastId }: { broadcastId: string }) {
         <Input
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
+          aria-label="Destination URL"
           placeholder="https://yourwebsite.com/offer"
           className="h-8 text-xs"
         />

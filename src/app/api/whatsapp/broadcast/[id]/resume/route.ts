@@ -1,3 +1,4 @@
+import { assertBroadcastApproved } from '@/lib/broadcast-approval'
 // ============================================================
 // POST /api/whatsapp/broadcast/[id]/resume   (issue #472)
 //

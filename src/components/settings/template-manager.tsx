@@ -322,6 +322,15 @@ export function TemplateManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const editingTemplate = templates.find((template) => template.id === editingId);
+  const formErrors = useMemo(() => {
+    const errs: string[] = [];
+    const name = form.name.trim();
+    if (!name) errs.push('Template name is required.');
+    else if (!/^[a-z0-9_]{1,512}$/.test(name)) errs.push('Template name must use lowercase letters, numbers, and underscores only.');
+    if (!form.body_text.trim()) errs.push('Message body is required.');
+    if (form.category === 'Authentication') errs.push('Authentication templates must be created in Meta Business Manager.');
+    return errs;
+  }, [form.name, form.body_text, form.category]);
   const isSubmittedEdit = editingId !== null && Boolean(editingTemplate?.meta_template_id);
   const categoryLocked =
     editingTemplate !== undefined && !canEditTemplateCategory(editingTemplate.status);
@@ -700,6 +709,10 @@ export function TemplateManager() {
     // AUTHENTICATION is blocked by the persistent banner + disabled
     // submit button; this is a defensive second line of defense.
     if (form.category === 'Authentication') return;
+    if (formErrors.length > 0) {
+      toast.error(formErrors[0]);
+      return;
+    }
     try {
       setSubmitting(true);
       const isEdit = isSubmittedEdit;
@@ -972,7 +985,7 @@ export function TemplateManager() {
         title={t('title')}
         description={t('description')}
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               onClick={handleSyncFromMeta}
@@ -1260,7 +1273,7 @@ export function TemplateManager() {
           }
         }}
       >
-        <DialogContent className="bg-popover border-border sm:max-w-5xl max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="bg-popover border-border sm:max-w-5xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">
               {isSubmittedEdit ? t('dialogEditTitle') : editingId ? 'Edit Template Draft' : t('dialogNewTitle')}
@@ -2162,7 +2175,7 @@ export function TemplateManager() {
           </div>
           </div>
 
-          <DialogFooter className="bg-popover border-border gap-2">
+          <DialogFooter className="sticky bottom-0 z-10 bg-popover/95 backdrop-blur-sm border-border gap-2">
             <Button
               variant="outline"
               onClick={() => setDialogOpen(false)}
@@ -2192,7 +2205,7 @@ export function TemplateManager() {
             )}
             <Button
               onClick={handleSubmit}
-              disabled={submitting || savingDraft || form.category === 'Authentication'}
+              disabled={submitting || savingDraft || formErrors.length > 0}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {submitting ? (

@@ -1,9 +1,7 @@
-"use client";
-
+'use client';
 import { useState } from "react";
 import { Check, Gauge, LayoutGrid, MessageSquare, Moon, Palette, RotateCcw, Sparkles, SunMoon, Sun, Type, Wand2 } from "lucide-react";
 import { toast } from "sonner";
-
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { Button } from "@/components/ui/button";
@@ -26,17 +24,14 @@ import { useTranslations } from "next-intl";
 import { SettingsPanelHead } from "./settings-panel-head";
 
 /**
- * Appearance panel — light/dark mode + accent-color picker.
+ * Appearance panel — light/dark mode + accent-color picker + chat density options.
  *
- * Two independent controls: a mode toggle (light / dark) and the
- * accent grid. Either applies + persists immediately. No save button:
- * each change is a single attribute swap on <html>, there's nothing
- * to roll back.
- *
- * Persistence: localStorage only (device-scoped). The boot script in
- * layout.tsx replays both choices before first paint on subsequent
- * loads.
+ * Features:
+ * - Adaptive theming (WhatsApp dark palette + custom accents).
+ * - Chat Density (Compact / Comfortable modes).
+ * - Custom tag preview.
  */
+
 export function AppearancePanel() {
   const {
     theme,
@@ -71,7 +66,7 @@ export function AppearancePanel() {
       "--primary-foreground",
       "--primary-hover",
       "--primary-soft",
-      "--primary-soft-2",
+      "--primary-soft-2", 
       "--ring",
       "--chart-1",
       "--sidebar-primary",
@@ -141,7 +136,6 @@ export function AppearancePanel() {
           const r = data[i];
           const g = data[i + 1];
           const b = data[i + 2];
-          // Skip transparent, near-white, and near-black background pixels
           if (a < 180) continue;
           const max = Math.max(r, g, b);
           const min = Math.min(r, g, b);
@@ -194,7 +188,6 @@ export function AppearancePanel() {
               setRadius("rounded");
               setFontScale("default");
               setDensity("comfortable");
-              setReducedMotion(false);
               toast.success("Reset to clean WhatsApp Business defaults");
             }}
           >
@@ -203,311 +196,323 @@ export function AppearancePanel() {
           </Button>
         }
       />
-
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
-      <div className="min-w-0">
-
-      <div className="space-y-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <SunMoon className="size-4 text-muted-foreground" />
-          {t("mode")}
-        </h3>
-
-        <div
-          role="radiogroup"
-          aria-label={t("colorMode")}
-          className="grid max-w-md grid-cols-2 gap-3"
-        >
-          {MODES.map((m) => (
-            <ModeCard
-              key={m}
-              mode={m}
-              isActive={m === mode}
-              onPick={() => setMode(m)}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-8 space-y-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <Palette className="size-4 text-muted-foreground" />
-          {t("accentColor")}
-        </h3>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {THEMES.map((tObj) => (
-            <ThemeCard
-              key={tObj.id}
-              id={tObj.id}
-              name={t(`themes.${tObj.id}.name`)}
-              tagline={t(`themes.${tObj.id}.tagline`)}
-              swatch={tObj.swatch}
-              isActive={tObj.id === theme && brandTheme?.preset !== "custom"}
-              onPick={() => {
-                applyCustomVarsPreview(null);
-                setTheme(tObj.id);
-              }}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Inbox Chat Wallpaper Picker */}
-      <div className="mt-8 space-y-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <MessageSquare className="size-4 text-muted-foreground" />
-          Inbox Chat Background
-        </h3>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {CHAT_WALLPAPERS.map((wp) => {
-            const active = wallpaper === wp.id;
-            const previewColor = mode === "dark" ? wp.darkSwatch : wp.swatch;
-            return (
-              <button
-                key={wp.id}
-                type="button"
-                onClick={() => setWallpaper(wp.id)}
-                className={cn(
-                  "flex flex-col gap-2 rounded-lg border bg-card p-3 text-left transition-all",
-                  active
-                    ? "border-primary/60 ring-2 ring-primary/40"
-                    : "border-border hover:bg-muted/40",
-                )}
-              >
-                <span
-                  className="h-9 w-full rounded-md border border-black/10 dark:border-white/10"
-                  style={{ backgroundColor: previewColor }}
+        <div className="min-w-0">
+          <div className="space-y-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <SunMoon className="size-4 text-muted-foreground" />
+              {t("mode")}
+            </h3>
+            <div
+              role="radiogroup"
+              aria-label={t("colorMode")}
+              className="grid max-w-md grid-cols-2 gap-3">
+              {MODES.map((m) => (
+                <ModeCard
+                  key={m}
+                  mode={m}
+                  isActive={m === mode}
+                  onPick={() => setMode(m)}
                 />
-                <div className="flex items-center justify-between gap-1">
-                  <span className="truncate text-xs font-medium text-foreground">
-                    {wp.name}
-                  </span>
-                  {active && <Check className="size-3.5 shrink-0 text-primary" />}
-                </div>
-              </button>
-            );
-          })}
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
 
-      {/* Corner Radius, Font Scale & Motion */}
-      <div className="mt-8 grid gap-6 sm:grid-cols-2">
-        <div className="space-y-3">
+        {/* Chat Density Options */}
+        <div className="mt-6 space-y-4">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <LayoutGrid className="size-4 text-muted-foreground" />
-            Card &amp; Button Corner Style
+            Chat Density
           </h3>
-          <div className="grid grid-cols-3 gap-2">
-            {UI_RADII.map((r) => {
-              const active = radius === r;
-              return (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRadius(r)}
-                  className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
-                    active
-                      ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
-                      : "border-border hover:bg-muted/40",
-                  )}
-                >
-                  {active && <Check className="size-3 shrink-0 text-primary" />}
-                  <span className="truncate">{r}</span>
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-semibold text-foreground">Compact</span>
+            <Switch checked={density === "compact"} onCheckedChange={() => setDensity("compact")} />
+            <span className="text-sm text-muted-foreground">Comfortable</span>
+            <Switch checked={density === "comfortable"} onCheckedChange={() => setDensity("comfortable")} />
           </div>
+          <p className="text-xs text-muted-foreground mt-1">Use Compact for data-heavy threads and Comfortable for reduced visual clutter.</p>
         </div>
 
-        <div className="space-y-3">
+        <div className="mt-8 space-y-4">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Type className="size-4 text-muted-foreground" />
-            Text Size &amp; Readability
+            <Palette className="size-4 text-muted-foreground" />
+            {t("accentColor")}
           </h3>
-          <div className="grid grid-cols-3 gap-2">
-            {UI_FONT_SCALES.map((fs) => {
-              const active = fontScale === fs;
-              return (
-                <button
-                  key={fs}
-                  type="button"
-                  onClick={() => setFontScale(fs)}
-                  className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
-                    active
-                      ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
-                      : "border-border hover:bg-muted/40",
-                  )}
-                >
-                  {active && <Check className="size-3 shrink-0 text-primary" />}
-                  <span className="truncate">{fs}</span>
-                </button>
-              );
-            })}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {THEMES.map((tObj) => (
+              <ThemeCard
+                key={tObj.id}
+                id={tObj.id}
+                name={t(`themes.${tObj.id}.name`)}
+                tagline={t(`themes.${tObj.id}.tagline`)}
+                swatch={tObj.swatch}
+                isActive={tObj.id === theme && brandTheme?.preset !== "custom"}
+                onPick={() => {
+                  applyCustomVarsPreview(null);
+                  setTheme(tObj.id);
+                }}
+              />
+            ))}
           </div>
         </div>
-      </div>
 
-      <div className="mt-6 grid gap-6 sm:grid-cols-2">
-        <div className="space-y-3">
+        {/* Chat Wallpaper Picker */}
+        <div className="mt-8 space-y-4">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Gauge className="size-4 text-muted-foreground" />
-            Workspace Density
+            <MessageSquare className="size-4 text-muted-foreground" />
+            Inbox Chat Background
           </h3>
-          <div className="grid grid-cols-3 gap-2">
-            {UI_DENSITIES.map((d) => {
-              const active = density === d;
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {CHAT_WALLPAPERS.map((wp) => {
+              const active = wallpaper === wp.id;
+              const previewColor = mode === "dark" ? wp.darkSwatch : wp.swatch;
               return (
                 <button
-                  key={d}
+                  key={wp.id}
                   type="button"
-                  onClick={() => setDensity(d)}
+                  onClick={() => setWallpaper(wp.id)}
                   className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                    "flex flex-col gap-2 rounded-lg border bg-card p-3 text-left transition-all",
                     active
-                      ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
+                      ? "border-primary/60 ring-2 ring-primary/40"
                       : "border-border hover:bg-muted/40",
                   )}
                 >
-                  {active && <Check className="size-3 shrink-0 text-primary" />}
-                  <span className="truncate">{d}</span>
+                  <span
+                    className="h-9 w-full rounded-md border border-black/10 dark:border-white/10"
+                    style={{ backgroundColor: previewColor }}
+                  />
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate text-xs font-medium text-foreground">
+                      {wp.name}
+                    </span>
+                    {active && <Check className="size-3.5 shrink-0 text-primary" />}
+                  </div>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
-          <div>
-            <p className="text-xs font-semibold text-foreground">Reduced Motion</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Disable UI animations &amp; transitions for faster feel
-            </p>
-          </div>
-          <Switch checked={reducedMotion} onCheckedChange={setReducedMotion} />
-        </div>
-      </div>
-
-      {canEditSettings ? (
-        <div className="mt-8 rounded-xl border border-border bg-card p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Sparkles className="size-4 text-primary" />
-                Workspace Brand Color (All Teammates)
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Set a default brand accent for everyone in this business — use WhatsApp Green, match your uploaded logo, or pick any custom color.
-              </p>
+        {/* Corner Radius, Font Scale and Motion */}
+        <div className="mt-6 grid gap-6 sm:grid-cols-2">
+          <div className="space-y-3">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <LayoutGrid className="size-4 text-muted-foreground" />
+              Card &amp; Button Corner Style
+            </h3>
+            <div className="grid grid-cols-3 gap-2">
+              {UI_RADII.map((r) => {
+                const active = radius === r;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRadius(r)}
+                    className={cn(
+                      "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                      active
+                        ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
+                        : "border-border hover:bg-muted/40",
+                    )}
+                  >
+                    {active && <Check className="size-3 shrink-0 text-primary" />}
+                    <span className="truncate">{r}</span>
+                  </button>
+                );
+              })}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={savingBrand}
-                onClick={() => void saveWorkspaceBrand({ preset: "whatsapp" })}
-              >
-                WhatsApp Default
-              </Button>
-              {logoUrl ? (
+          </div>
+          <div className="space-y-3">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Type className="size-4 text-muted-foreground" />
+              Text Size &amp; Readability
+            </h3>
+            <div className="grid grid-cols-3 gap-2">
+              {UI_FONT_SCALES.map((fs) => {
+                const active = fontScale === fs;
+                return (
+                  <button
+                    key={fs}
+                    type="button"
+                    onClick={() => setFontScale(fs)}
+                    className={cn(
+                      "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                      active
+                        ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
+                        : "border-border hover:bg-muted/40",
+                    )}
+                  >
+                    {active && <Check className="size-3 shrink-0 text-primary" />}
+                    <span className="truncate">{fs}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 grid gap-6 sm:grid-cols-2">
+          <div className="space-y-3">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Gauge className="size-4 text-muted-foreground" />
+              Workspace Density
+            </h3>
+            <div className="grid grid-cols-3 gap-2">
+              {UI_DENSITIES.map((d) => {
+                const active = density === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDensity(d)}
+                    className={cn(
+                      "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                      active
+                        ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
+                        : "border-border hover:bg-muted/40",
+                    )}
+                  >
+                    {active && <Check className="size-3 shrink-0 text-primary" />}
+                    <span className="truncate">{d}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
+            <div>
+              <p className="text-xs font-semibold text-foreground">Reduced Motion</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Disable UI animations &amp; transitions for faster feel</p>
+            </div>
+            <Switch checked={reducedMotion} onCheckedChange={setReducedMotion} />
+          </div>
+        </div>
+
+        {canEditSettings ? (
+          <div className="mt-8 rounded-xl border border-border bg-card p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Sparkles className="size-4 text-primary" />
+                  Workspace Brand Color (All Teammates)
+                </h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Set a default brand accent for everyone in this business — use WhatsApp Green, match your uploaded logo, or pick any custom color.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   disabled={savingBrand}
-                  onClick={handleMatchLogoColor}
+                  onClick={() => void saveWorkspaceBrand({ preset: "whatsapp" })}
                 >
-                  <Wand2 className="mr-1.5 size-3.5" />
-                  Match Logo Color
+                  WhatsApp Default
                 </Button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="color"
-              aria-label="Pick custom brand color"
-              value={/^#[0-9a-fA-F]{6}$/.test(customHex) ? customHex : "#00A884"}
-              onChange={(e) => {
-                setCustomHex(e.target.value);
-                applyCustomVarsPreview(e.target.value);
-              }}
-              className="h-9 w-12 cursor-pointer rounded border border-border bg-transparent p-0.5"
-            />
-            <Input
-              value={customHex}
-              onChange={(e) => setCustomHex(e.target.value)}
-              placeholder="#00A884"
-              className="w-32 font-mono text-xs"
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={savingBrand || !/^#[0-9a-fA-F]{6}$/.test(customHex.trim())}
-              onClick={() =>
-                void saveWorkspaceBrand({
-                  preset: "custom",
-                  customColor: customHex.trim(),
-                })
-              }
-            >
-              {savingBrand ? "Saving…" : "Save for Team"}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-      </div>
-
-      {/* Sticky Live Multi-Surface Preview */}
-      <aside className="xl:sticky xl:top-6 space-y-3">
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-          <div className="flex items-center justify-between border-b border-border bg-muted/40 px-3.5 py-2.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Live Preview
-            </span>
-            <span className="text-[10px] font-medium text-muted-foreground capitalize">
-              {mode} · {theme}
-            </span>
-          </div>
-          <div className="grid grid-cols-[96px_1fr]">
-            <div className="flex flex-col gap-1 border-r border-sidebar-border bg-sidebar p-2 text-[11px] text-sidebar-foreground">
-              <div className="rounded-md bg-sidebar-primary px-2 py-1 font-semibold text-sidebar-primary-foreground">
-                Inbox
-              </div>
-              <div className="rounded-md px-2 py-1 text-muted-foreground">Dashboard</div>
-              <div className="rounded-md px-2 py-1 text-muted-foreground">Contacts</div>
-              <div className="rounded-md px-2 py-1 text-muted-foreground">Broadcasts</div>
-            </div>
-            <div
-              className="flex flex-col justify-between gap-2 p-3"
-              style={{ backgroundColor: "var(--wa-wallpaper, #eae6df)" }}
-            >
-              <div className="max-w-[88%] self-start rounded-xl rounded-tl-xs bg-[var(--wa-incoming,#ffffff)] px-2.5 py-1.5 text-[11px] text-[var(--wa-incoming-foreground,#111b21)] shadow-xs">
-                Hi! Share today&apos;s rates?
-              </div>
-              <div className="max-w-[88%] self-end rounded-xl rounded-tr-xs bg-[var(--wa-outgoing,#d9fdd3)] px-2.5 py-1.5 text-[11px] text-[var(--wa-outgoing-foreground,#111b21)] shadow-xs">
-                Sending updated quote! ✓✓
+                {logoUrl ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={savingBrand}
+                    onClick={handleMatchLogoColor}
+                  >
+                    <Wand2 className="mr-1.5 size-3.5" />
+                    Match Logo Color
+                  </Button>
+                ) : null}
               </div>
             </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="color"
+                aria-label="Pick custom brand color"
+                value={/^#[0-9a-fA-F]{6}$/.test(customHex) ? customHex : "#00A884"}
+                onChange={(e) => {
+                  setCustomHex(e.target.value);
+                  applyCustomVarsPreview(e.target.value);
+                }}
+                className="h-9 w-12 cursor-pointer rounded border border-border bg-transparent p-0.5"
+              />
+              <Input
+                value={customHex}
+                onChange={(e) => setCustomHex(e.target.value)}
+                placeholder="#00A884"
+                className="w-32 font-mono text-xs"
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={savingBrand || !/^#[0-9a-fA-F]{6}$/.test(customHex.trim())}
+                onClick={() =>
+                  void saveWorkspaceBrand({
+                    preset: "custom",
+                    customColor: customHex.trim(),
+                  })
+                }
+              >
+                {savingBrand ? "Saving…" : "Save for Team"}
+              </Button>
+            </div>
           </div>
-          <div className="border-t border-border bg-muted/20 px-3.5 py-2 text-[11px] text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 capitalize">
-            <span>Wallpaper: <strong className="text-foreground">{wallpaper}</strong></span>
-            <span>·</span>
-            <span>Corner: <strong className="text-foreground">{radius}</strong></span>
-            <span>·</span>
-            <span>Density: <strong className="text-foreground">{density}</strong></span>
+        ) : null}
+        
+        {/* Sticky Live Multi-Surface Preview + Tag Preview */}
+        <aside className="xl:sticky xl:top-6 space-y-3">
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+            <div className="flex items-center justify-between border-b border-border bg-muted/40 px-3.5 py-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Live Preview
+              </span>
+              <span className="text-[10px] font-medium text-muted-foreground capitalize">
+                {mode} · {theme}
+              </span>
+            </div>
+            <div className="grid grid-cols-[96px_1fr]">
+              <div className="flex flex-col gap-1 border-r border-sidebar-border bg-sidebar p-2 text-[11px] text-sidebar-foreground">
+                <div className="rounded-md bg-sidebar-primary px-2 py-1 font-semibold text-sidebar-primary-foreground">
+                  Inbox
+                </div>
+                <div className="rounded-md px-2 py-1 text-muted-foreground">Dashboard</div>
+                <div className="rounded-md px-2 py-1 text-muted-foreground">Contacts</div>
+                <div className="rounded-md px-2 py-1 text-muted-foreground">Broadcasts</div>
+              </div>
+              <div
+                className="flex flex-col justify-between gap-2 p-3"
+                style={{ backgroundColor: "var(--wa-wallpaper, #eae6df)" }}
+              >
+                <div className="max-w-[88%] self-start rounded-xl rounded-tl-xs bg-[var(--wa-incoming,#ffffff)] px-2.5 py-1.5 text-[11px] text-[var(--wa-incoming-foreground,#111b21)] shadow-xs">
+                  Hi! Share today&apos;s rates?
+                </div>
+                <div className="max-w-[88%] self-end rounded-xl rounded-tr-xs bg-[var(--wa-outgoing,#d9fdd3)] px-2.5 py-1.5 text-[11px] text-[var(--wa-outgoing-foreground,#111b21)] shadow-xs">
+                  Sending updated quote! ✓✓
+                </div>
+                {/* Custom Tags Preview */}
+                <div className="flex gap-2 mt-2">
+                  <div className="relative px-1.5 py-0.5 rounded-full bg-primary text-white text-[10px] font-semibold">
+                    Hot Lead</div>
+                  <div className="relative px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-semibold">
+                    Payment Pending</div>
+                </div>
+              </div>
+            </div>
+            <div className="border-t border-border bg-muted/20 px-3.5 py-2 text-[11px] text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 capitalize">
+              <span>Wallpaper: <strong className="text-foreground">{wallpaper}</strong></span>
+              <span>·</span>
+              <span>Corner: <strong className="text-foreground">{radius}</strong></span>
+              <span>·</span>
+              <span>Density: <strong className="text-foreground">{density}</strong></span>
+            </div>
           </div>
-        </div>
-      </aside>
+        </aside>
       </div>
     </section>
   );
 }
-
 function ModeCard({
   mode,
   isActive,

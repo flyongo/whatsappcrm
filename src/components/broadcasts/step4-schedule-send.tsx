@@ -51,6 +51,7 @@ export function Step4ScheduleSend({
 }: Step4Props) {
   const t = useTranslations('Broadcasts.wizard');
   const [showConfirm, setShowConfirm] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [loadingReach, setLoadingReach] = useState(true);
 
@@ -70,6 +71,7 @@ export function Step4ScheduleSend({
   }, [audience]);
 
   const isScheduled = Boolean(scheduledAt.trim());
+  const canReview = !!name.trim() && !loadingReach && !isProcessing;
   const audienceLabel =
     audience.type === 'all'
       ? t('scheduleSend.audienceAll')
@@ -92,9 +94,9 @@ export function Step4ScheduleSend({
 
       {/* Broadcast Name */}
       <div>
-        <label className="mb-1.5 block text-sm font-medium text-foreground">{t('scheduleSend.broadcastName')}</label>
+        <label htmlFor="broadcast-name" className="mb-1.5 block text-sm font-medium text-foreground">{t('scheduleSend.broadcastName')}</label>
         <Input
-          value={name}
+          id="broadcast-name" value={name}
           onChange={(e) => onNameChange(e.target.value)}
           placeholder={t('scheduleSend.broadcastNamePlaceholder')}
           className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
@@ -104,7 +106,7 @@ export function Step4ScheduleSend({
       {/* Summary Card */}
       <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.summary')}</p>
-        <div className="grid grid-cols-2 gap-3 text-sm">
+        <div className="grid grid-cols-2 gap-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-4">
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.template')}</p>
             <p className="text-foreground">{template.name}</p>
@@ -137,12 +139,12 @@ export function Step4ScheduleSend({
       <div className="rounded-xl border border-border bg-card/50 p-4 space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <label htmlFor="broadcast-time" className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
               <CalendarClock className="h-3.5 w-3.5 text-primary" />
               {t('scheduleSend.scheduleTimeLabel')}
             </label>
             <Input
-              type="datetime-local"
+              id="broadcast-time" type="datetime-local"
               value={scheduledAt}
               onChange={(e) => onScheduledAtChange?.(e.target.value)}
               className="border-border bg-muted text-foreground"
@@ -152,12 +154,12 @@ export function Step4ScheduleSend({
             </p>
           </div>
           <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <label htmlFor="broadcast-pace" className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
               <Gauge className="h-3.5 w-3.5 text-primary" />
               {t('scheduleSend.throttleLabel')}
             </label>
             <select
-              value={String(throttleMs)}
+              id="broadcast-pace" value={String(throttleMs)}
               onChange={(e) => onThrottleMsChange?.(Number(e.target.value) || 150)}
               className="w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground"
             >
@@ -191,7 +193,7 @@ export function Step4ScheduleSend({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+      <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 border-t bg-background/95 py-3 backdrop-blur sm:flex sm:items-center [&_button]:min-h-11">
         <Button
           variant="outline"
           onClick={onBack}
@@ -202,7 +204,7 @@ export function Step4ScheduleSend({
           {t('back')}
         </Button>
 
-        <div className="flex items-center gap-2">
+        <div className="contents sm:ml-auto sm:flex sm:gap-2">
           {onSaveDraft && (
             <Button
               variant="outline"
@@ -215,19 +217,22 @@ export function Step4ScheduleSend({
             </Button>
           )}
 
-          <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
+          <Dialog open={showConfirm} onOpenChange={(open) => {
+            setReviewed(false);
+            setShowConfirm(open);
+          }}>
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing}
-                className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                disabled={!canReview}
+                className="col-span-2 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
           >
             <Send className="h-4 w-4" />
-            {isScheduled ? t('scheduleSend.scheduleButton') : t('scheduleSend.sendNow')}
+            {t('scheduleSend.title')}
           </DialogTrigger>
-          <DialogContent className="border-border bg-popover sm:max-w-md">
+          <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-popover [overflow-wrap:anywhere] sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="text-popover-foreground">{t('scheduleSend.confirmTitle')}</DialogTitle>
               <DialogDescription className="text-muted-foreground">
@@ -240,6 +245,26 @@ export function Step4ScheduleSend({
                 })}
               </DialogDescription>
             </DialogHeader>
+            <dl className="space-y-3 rounded-xl border bg-muted/50 p-4 text-sm">
+              {[
+                [t('scheduleSend.broadcastName'), name],
+                [t('scheduleSend.audience'), audienceLabel],
+                [t('scheduleSend.throttleLabel'), throttleMs + ' ms'],
+                [t('scheduleSend.title'), isScheduled
+                  ? new Date(scheduledAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })
+                  : t('scheduleSend.sendNow')],
+              ].map(([label, value]) => (
+                <div key={label} className="grid gap-1 sm:grid-cols-2">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-medium sm:text-right">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+              <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={reviewed}
+                onChange={(event) => setReviewed(event.target.checked)} />
+              I reviewed the audience, template and delivery time.
+            </label>
             <DialogFooter>
               <Button
                 variant="outline"
@@ -249,7 +274,10 @@ export function Step4ScheduleSend({
                 {t('cancel')}
               </Button>
               <Button
+                disabled={!reviewed || !canReview}
                 onClick={() => {
+                  if (!reviewed || !canReview) return;
+                  setReviewed(false);
                   setShowConfirm(false);
                   onSend();
                 }}

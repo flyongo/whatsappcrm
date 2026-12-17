@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
   ArrowRight,
+  CheckCircle2,
   FileText,
   Loader2,
   Plus,
@@ -25,6 +26,12 @@ const categoryColors: Record<string, string> = {
   Marketing: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
   Utility: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
   Authentication: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
+};
+
+const categoryDotColors: Record<string, string> = {
+  Marketing: 'bg-purple-400',
+  Utility: 'bg-blue-400',
+  Authentication: 'bg-orange-400',
 };
 
 interface Step1Props {
@@ -118,22 +125,28 @@ export function Step1ChooseTemplate({
 
   if (loading) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      <div className="flex h-64 flex-col items-center justify-center gap-3">
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
+        <p className="text-sm text-muted-foreground">Loading approved templates…</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center gap-2">
-        <p className="text-sm text-red-400">{error}</p>
+      <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-xl border border-red-500/20 bg-red-500/5 p-6 text-center">
+        <p className="text-sm font-medium text-red-400">{error}</p>
+        <Button size="sm" variant="outline" onClick={() => void fetchTemplates()}>
+          <RefreshCw className="mr-1.5 size-3.5" />
+          Retry
+        </Button>
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
@@ -157,8 +170,9 @@ export function Step1ChooseTemplate({
             variant="outline"
             onClick={handleSyncFromMeta}
             disabled={syncing}
+            className="h-8 gap-1.5 text-xs"
           >
-            <RefreshCw className={`mr-1.5 size-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`size-3.5 ${syncing ? 'animate-spin' : ''}`} />
             {syncing ? 'Syncing…' : 'Sync Meta'}
           </Button>
           <Link
@@ -179,35 +193,47 @@ export function Step1ChooseTemplate({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search approved templates by name or message…"
+              placeholder="Search by name, message or language…"
               className="bg-background pl-9"
             />
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {(['ALL', 'Marketing', 'Utility', 'Authentication'] as const).map((cat) => (
-              <Button
+              <button
                 key={cat}
                 type="button"
-                size="sm"
-                variant={categoryFilter === cat ? 'default' : 'outline'}
-                className="h-8 text-xs"
                 onClick={() => setCategoryFilter(cat)}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-all ${
+                  categoryFilter === cat
+                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    : 'border-border bg-muted text-muted-foreground hover:border-primary/20 hover:text-foreground'
+                }`}
               >
+                {cat !== 'ALL' && (
+                  <span
+                    className={`inline-block h-1.5 w-1.5 rounded-full ${categoryDotColors[cat] ?? 'bg-muted-foreground'}`}
+                  />
+                )}
                 {cat === 'ALL' ? 'All' : cat}
-              </Button>
+              </button>
             ))}
           </div>
         </div>
       )}
 
       {templates.length === 0 ? (
-        <div className="flex h-52 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card/50 p-6 text-center">
-          <FileText className="h-8 w-8 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">{t('chooseTemplate.noTemplates')}</p>
-          <p className="text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
+        /* Empty state */
+        <div className="flex h-56 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-card/40 p-8 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
+            <FileText className="h-6 w-6 text-muted-foreground" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-foreground">{t('chooseTemplate.noTemplates')}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
+          </div>
           <Link
             href="/settings?tab=templates"
-            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            className="mt-1 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="size-3.5" />
             Open Template Studio
@@ -215,10 +241,14 @@ export function Step1ChooseTemplate({
         </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          {/* Template Grid */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {filtered.length === 0 ? (
-              <div className="col-span-full rounded-xl border border-border bg-card/40 p-8 text-center text-xs text-muted-foreground">
-                No approved templates match &ldquo;{search}&rdquo;.
+              <div className="col-span-full flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/40 p-8 text-center">
+                <Search className="h-5 w-5 text-muted-foreground opacity-50" />
+                <p className="text-xs text-muted-foreground">
+                  No approved templates match &ldquo;{search}&rdquo;.
+                </p>
               </div>
             ) : (
               filtered.map((template) => {
@@ -230,27 +260,34 @@ export function Step1ChooseTemplate({
                     key={template.id}
                     type="button"
                     onClick={() => onSelect(template)}
-                    className={`flex cursor-pointer flex-col gap-2.5 rounded-xl border p-4 text-left transition-all duration-150 ${
+                    className={`group relative flex cursor-pointer flex-col gap-2.5 rounded-xl border p-4 text-left transition-all duration-150 ${
                       isSelected
-                        ? 'border-primary bg-primary/8 ring-1 ring-primary/40 shadow-xs'
-                        : 'border-border bg-card/60 hover:border-primary/30 hover:bg-card'
+                        ? 'border-primary bg-primary/8 shadow-sm ring-1 ring-primary/40'
+                        : 'border-border bg-card/60 hover:border-primary/30 hover:bg-card hover:shadow-sm'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    {/* Selected checkmark */}
+                    {isSelected && (
+                      <span className="absolute right-3 top-3">
+                        <CheckCircle2 className="h-4 w-4 text-primary" />
+                      </span>
+                    )}
+
+                    <div className="flex items-start justify-between gap-2 pr-5">
                       <h3 className="truncate text-sm font-semibold text-foreground">
                         {template.name}
                       </h3>
-                      <span
-                        className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${catColor}`}
-                      >
-                        {template.category}
-                      </span>
+                      <Badge variant="outline" className={catColor}>{template.category}</Badge>
                     </div>
+
                     <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
                       {template.body_text}
                     </p>
+
                     <div className="mt-auto flex flex-wrap items-center gap-2 pt-1 text-[10px] text-muted-foreground">
-                      <span className="uppercase">{template.language ?? 'en_US'}</span>
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-mono uppercase">
+                        {template.language ?? 'en_US'}
+                      </span>
                       {template.header_type && (
                         <Badge variant="outline" className="h-4 px-1.5 text-[9px] uppercase">
                           {template.header_type}
@@ -287,16 +324,17 @@ export function Step1ChooseTemplate({
                 carouselCards={selectedTemplate.carousel_cards}
               />
             ) : (
-              <div className="flex h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/40 p-6 text-center text-xs text-muted-foreground">
-                <FileText className="mb-2 size-6 opacity-60" />
-                Select any approved template on the left to preview the exact WhatsApp message bubble.
+              <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-card/40 p-6 text-center text-xs text-muted-foreground">
+                <FileText className="mb-1 size-7 opacity-40" />
+                <p>Select any approved template on the left to preview the exact WhatsApp message bubble.</p>
               </div>
             )}
           </div>
         </div>
       )}
 
-      <div className="flex items-center justify-between border-t border-border pt-4">
+      {/* Footer Actions */}
+      <div className="flex items-center justify-between border-t border-border pt-5">
         <Button variant="outline" onClick={onBack} className="border-border text-muted-foreground">
           {t('back')}
         </Button>
@@ -306,7 +344,7 @@ export function Step1ChooseTemplate({
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="ml-1.5 h-4 w-4" />
         </Button>
       </div>
     </div>
