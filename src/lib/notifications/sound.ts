@@ -20,22 +20,31 @@ export function setNotifySoundEnabled(enabled: boolean): void {
   }
 }
 
+let sharedCtx: AudioContext | null = null;
+
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
+  if (sharedCtx) {
+    if (sharedCtx.state === 'suspended') {
+      void sharedCtx.resume().catch(() => undefined);
+    }
+    return sharedCtx;
+  }
   const Ctor =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   try {
-    return new Ctor();
+    sharedCtx = new Ctor();
+    return sharedCtx;
   } catch {
     return null;
   }
 }
 
 /**
- * Crisp two-tone WhatsApp-style incoming message chime using Web Audio API
- * (zero external MP3 dependency, works offline in installed PWAs).
+ * Crisp two-tone WhatsApp-style incoming message chime (C6 -> F6 with soft
+ * marimba harmonic) using a singleton AudioContext (works offline in PWAs).
  */
 export function playMessageChime(): void {
   if (!isNotifySoundEnabled()) return;
@@ -43,20 +52,32 @@ export function playMessageChime(): void {
   if (!ctx) return;
 
   try {
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
     const now = ctx.currentTime;
-    const playTone = (freq: number, startOffset: number, duration: number) => {
+    const playTone = (freq: number, startOffset: number, duration: number, peak = 0.16) => {
       const osc = ctx.createOscillator();
+      const harmonic = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
+      harmonic.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now + startOffset);
+      harmonic.frequency.setValueAtTime(freq * 2, now + startOffset);
       gain.gain.setValueAtTime(0.001, now + startOffset);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(peak, now + startOffset + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration);
       osc.connect(gain);
+      harmonic.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now + startOffset);
+      harmonic.start(now + startOffset);
       osc.stop(now + startOffset + duration);
+      harmonic.stop(now + startOffset + duration);
     };
+
+    playTone(1046.5, 0, 0.09, 0.15);
+    playTone(1396.9, 0.085, 0.18, 0.18);
 
     playTone(880, 0, 0.14);
     playTone(1174.66, 0.11, 0.18);
