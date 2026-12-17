@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "FLYONGO Lead Grabber (Maps, Justdial, Sulekha & Web)",
-  "version": "1.0.0",
-  "description": "Extract visible business names & phone numbers from Google Maps, Justdial, Sulekha, IndiaMART, or any webpage into FLYONGO CRM.",
-  "permissions": ["activeTab", "scripting"],
+  "name": "FLYONGO Lead Grabber v2 (LinkedIn, Google Maps & Web)",
+  "version": "2.0.0",
+  "description": "Extract leads from your logged-in LinkedIn, Google Maps, Justdial, Sulekha, IndiaMART, or any webpage and push directly to FLYONGO CRM.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://*/*", "http://localhost/*"],
   "action": {
     "default_popup": "popup.html",
     "default_title": "FLYONGO Lead Grabber"

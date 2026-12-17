@@ -159,6 +159,32 @@ export function UltraAddContactModal({
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [leadSearching, setLeadSearching] = useState(false);
   const [leadError, setLeadError] = useState<string | null>(null);
+  const [syncToken, setSyncToken] = useState('');
+  const [syncedBatches, setSyncedBatches] = useState<
+    Array<{
+      id: string;
+      source: string;
+      query_label?: string | null;
+      created_at: string;
+      leads: Array<{
+        name: string;
+        phone: string;
+        email?: string;
+        company?: string;
+        title?: string;
+        website?: string;
+        linkedinUrl?: string;
+        rating?: number;
+        source: string;
+      }>;
+    }>
+  >([]);
+  const [syncChecking, setSyncChecking] = useState(false);
+  const [filterRequirePhone, setFilterRequirePhone] = useState(false);
+  const [filterRequireEmail, setFilterRequireEmail] = useState(false);
+  const [filterRequireWebsite, setFilterRequireWebsite] = useState(false);
+  const [filterMinRating, setFilterMinRating] = useState<'any' | '4.0'>('any');
+  const [leadSeniority, setLeadSeniority] = useState('');
 
   // WhatsApp availability verification state
   const [onlyWhatsAppNumbers, setOnlyWhatsAppNumbers] = useState(true);
@@ -547,6 +573,80 @@ export function UltraAddContactModal({
     }
   };
 
+  const fetchLeadSyncStatus = useCallback(async () => {
+    setSyncChecking(true);
+    try {
+      const res = await fetch('/api/contacts/lead-sync', { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        syncToken?: string;
+        batches?: typeof syncedBatches;
+      };
+      if (json.syncToken) setSyncToken(json.syncToken);
+      if (Array.isArray(json.batches)) setSyncedBatches(json.batches);
+    } catch {
+      // ignore non-fatal
+    } finally {
+      setSyncChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open && tab === 'leads') {
+      void fetchLeadSyncStatus();
+    }
+  }, [open, tab, fetchLeadSyncStatus]);
+
+  const applyLeadFilters = <
+    T extends {
+      phone?: string;
+      email?: string;
+      website?: string;
+      rating?: number;
+    },
+  >(
+    items: T[],
+  ): T[] =>
+    items.filter((item) => {
+      if (filterRequirePhone && !item.phone) return false;
+      if (filterRequireEmail && !item.email) return false;
+      if (filterRequireWebsite && !item.website) return false;
+      if (filterMinRating === '4.0' && (typeof item.rating !== 'number' || item.rating < 4.0)) {
+        return false;
+      }
+      return true;
+    });
+
+  const handleLoadSyncedBatch = async (batch: (typeof syncedBatches)[number]) => {
+    const filtered = applyLeadFilters(batch.leads);
+    if (filtered.length === 0) {
+      toast.error('No leads in that synced batch match your active filters.');
+      return;
+    }
+    const tagLabel = batch.query_label || batch.source || 'synced-leads';
+    setParsed({
+      format: 'smart_paste',
+      rows: filtered.map((l) => ({
+        name: l.name,
+        phone: l.phone || '',
+        email: l.email || '',
+        company: l.company || l.title || l.name,
+        tagNames: [tagLabel, l.source],
+      })),
+      duplicateCount: 0,
+      invalidCount: 0,
+    });
+    if (!targetListId) {
+      setTargetListId('__new__');
+      setNewListName(tagLabel);
+    }
+    await fetch(`/api/contacts/lead-sync?id=${encodeURIComponent(batch.id)}`, {
+      method: 'DELETE',
+    }).catch(() => {});
+    setSyncedBatches((prev) => prev.filter((b) => b.id !== batch.id));
+    toast.success(`Loaded ${filtered.length} synced leads into CRM preview!`);
+  };
+
   const handleLeadSearch = async () => {
     if (leadSource === 'google_places' && placesApiKey.trim() && typeof window !== 'undefined') {
       window.localStorage.setItem('flyongo_places_api_key', placesApiKey.trim());
@@ -554,12 +654,13 @@ export function UltraAddContactModal({
     setLeadSearching(true);
     setLeadError(null);
     try {
+      const effectiveKeyword = [leadKeyword.trim(), leadSeniority.trim()].filter(Boolean).join(' ');
       const res = await fetch('/api/contacts/lead-discovery', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           source: leadSource,
-          keyword: leadKeyword,
+          keyword: effectiveKeyword || leadKeyword,
           city: leadCity,
           apiKey: placesApiKey.trim() || undefined,
           websiteUrl,
@@ -568,15 +669,22 @@ export function UltraAddContactModal({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Lead search failed (${res.status})`);
-      const leads = (json.leads ?? []) as Array<{
+      const rawLeads = (json.leads ?? []) as Array<{
         name: string;
         phone: string;
         email?: string;
         company?: string;
+        website?: string;
+        rating?: number;
         source: string;
       }>;
+      const leads = applyLeadFilters(rawLeads);
       if (leads.length === 0) {
-        toast.error('No business phone numbers found for that query. Try a broader keyword or city.');
+        toast.error(
+          rawLeads.length > 0
+            ? `Found ${rawLeads.length} leads, but 0 matched your active filters.`
+            : 'No business phone numbers found for that query. Try a broader keyword or city.',
+        );
         return;
       }
       const tagLabel = [leadKeyword.trim(), leadCity.trim()].filter(Boolean).join('-') || leadSource;
@@ -596,7 +704,7 @@ export function UltraAddContactModal({
         setTargetListId('__new__');
         setNewListName(`${leadKeyword.trim()} ${leadCity.trim()}`.trim());
       }
-      toast.success(`Found ${leads.length} business leads with phone numbers`);
+      toast.success(`Found ${leads.length} business leads matching your filters`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Lead search failed';
       setLeadError(msg);
@@ -1779,6 +1887,139 @@ export function UltraAddContactModal({
                     </div>
                   </div>
 
+                    {/* Pro Lead Filters */}
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/20 p-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mr-1">
+                        Filters:
+                      </span>
+                      <select
+                        value={leadSeniority}
+                        onChange={(e) => setLeadSeniority(e.target.value)}
+                        className="h-7 rounded-md border border-border bg-background px-2 text-[11px] text-foreground"
+                      >
+                        <option value="">Any Role / Seniority</option>
+                        <option value="Founder CEO">Founder / CEO</option>
+                        <option value="Director">Director / VP</option>
+                        <option value="Manager">Manager</option>
+                        <option value="Sales">Sales / BD</option>
+                        <option value="Consultant">Consultant / Agent</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setFilterRequirePhone((v) => !v)}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          filterRequirePhone
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-background text-muted-foreground'
+                        }`}
+                      >
+                        {filterRequirePhone ? '✓ ' : ''}Has Phone
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFilterRequireEmail((v) => !v)}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          filterRequireEmail
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-background text-muted-foreground'
+                        }`}
+                      >
+                        {filterRequireEmail ? '✓ ' : ''}Has Email
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFilterRequireWebsite((v) => !v)}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          filterRequireWebsite
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-background text-muted-foreground'
+                        }`}
+                      >
+                        {filterRequireWebsite ? '✓ ' : ''}Has Website
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFilterMinRating((v) => (v === '4.0' ? 'any' : '4.0'))
+                        }
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          filterMinRating === '4.0'
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-background text-muted-foreground'
+                        }`}
+                      >
+                        {filterMinRating === '4.0' ? '✓ ' : ''}4.0+ ★
+                      </button>
+                    </div>
+
+                    {/* Connected LinkedIn & Google Maps Live Sync Hub */}
+                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-foreground">
+                            Connected LinkedIn &amp; Google Maps Live Sync (Like WhatsApp QR)
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Pair <code>scripts/flyongo-lead-extension</code> once with your Sync Token, then log into LinkedIn or Google Maps in Chrome and click <strong>Push Directly to CRM</strong>.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {syncToken && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px]"
+                              onClick={() => {
+                                navigator.clipboard.writeText(syncToken);
+                                toast.success('Lead Sync Token copied! Paste it in the Chrome Extension.');
+                              }}
+                            >
+                              <Copy className="mr-1 h-3 w-3" /> Copy Sync Token
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 text-[11px]"
+                            disabled={syncChecking}
+                            onClick={() => void fetchLeadSyncStatus()}
+                          >
+                            {syncChecking ? (
+                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                            ) : (
+                              <RefreshCw className="mr-1 h-3 w-3" />
+                            )}
+                            Check Synced ({syncedBatches.length})
+                          </Button>
+                        </div>
+                      </div>
+
+                      {syncedBatches.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {syncedBatches.map((batch) => (
+                            <div
+                              key={batch.id}
+                              className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-background px-2.5 py-1.5 text-xs"
+                            >
+                              <span className="truncate font-medium text-foreground">
+                                {batch.query_label || batch.source} · {batch.leads.length} leads
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 text-[11px]"
+                                onClick={() => void handleLoadSyncedBatch(batch)}
+                              >
+                                Load into CRM →
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
                   {leadSource === 'linkedin_b2b' && (
                     <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
                       <p className="text-xs font-semibold text-foreground">
@@ -1901,7 +2142,140 @@ export function UltraAddContactModal({
                         {leadError}
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        {leadSource === 'linkedin_b2b' && (
+                          {/* Pro Lead Filters */}
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/20 p-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mr-1">
+                        Filters:
+                      </span>
+                      <select
+                        value={leadSeniority}
+                        onChange={(e) => setLeadSeniority(e.target.value)}
+                        className="h-7 rounded-md border border-border bg-background px-2 text-[11px] text-foreground"
+                      >
+                        <option value="">Any Role / Seniority</option>
+                        <option value="Founder CEO">Founder / CEO</option>
+                        <option value="Director">Director / VP</option>
+                        <option value="Manager">Manager</option>
+                        <option value="Sales">Sales / BD</option>
+                        <option value="Consultant">Consultant / Agent</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setFilterRequirePhone((v) => !v)}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          filterRequirePhone
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-background text-muted-foreground'
+                        }`}
+                      >
+                        {filterRequirePhone ? '✓ ' : ''}Has Phone
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFilterRequireEmail((v) => !v)}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          filterRequireEmail
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-background text-muted-foreground'
+                        }`}
+                      >
+                        {filterRequireEmail ? '✓ ' : ''}Has Email
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFilterRequireWebsite((v) => !v)}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          filterRequireWebsite
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-background text-muted-foreground'
+                        }`}
+                      >
+                        {filterRequireWebsite ? '✓ ' : ''}Has Website
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFilterMinRating((v) => (v === '4.0' ? 'any' : '4.0'))
+                        }
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          filterMinRating === '4.0'
+                            ? 'border-primary bg-primary/15 text-primary'
+                            : 'border-border bg-background text-muted-foreground'
+                        }`}
+                      >
+                        {filterMinRating === '4.0' ? '✓ ' : ''}4.0+ ★
+                      </button>
+                    </div>
+
+                    {/* Connected LinkedIn & Google Maps Live Sync Hub */}
+                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-foreground">
+                            Connected LinkedIn &amp; Google Maps Live Sync (Like WhatsApp QR)
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Pair <code>scripts/flyongo-lead-extension</code> once with your Sync Token, then log into LinkedIn or Google Maps in Chrome and click <strong>Push Directly to CRM</strong>.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {syncToken && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px]"
+                              onClick={() => {
+                                navigator.clipboard.writeText(syncToken);
+                                toast.success('Lead Sync Token copied! Paste it in the Chrome Extension.');
+                              }}
+                            >
+                              <Copy className="mr-1 h-3 w-3" /> Copy Sync Token
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 text-[11px]"
+                            disabled={syncChecking}
+                            onClick={() => void fetchLeadSyncStatus()}
+                          >
+                            {syncChecking ? (
+                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                            ) : (
+                              <RefreshCw className="mr-1 h-3 w-3" />
+                            )}
+                            Check Synced ({syncedBatches.length})
+                          </Button>
+                        </div>
+                      </div>
+
+                      {syncedBatches.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {syncedBatches.map((batch) => (
+                            <div
+                              key={batch.id}
+                              className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-background px-2.5 py-1.5 text-xs"
+                            >
+                              <span className="truncate font-medium text-foreground">
+                                {batch.query_label || batch.source} · {batch.leads.length} leads
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 text-[11px]"
+                                onClick={() => void handleLoadSyncedBatch(batch)}
+                              >
+                                Load into CRM →
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                  {leadSource === 'linkedin_b2b' && (
                     <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
                       <p className="text-xs font-semibold text-foreground">
                         Zero-API LinkedIn &amp; B2B Decision Maker Launcher

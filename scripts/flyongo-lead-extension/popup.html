@@ -2,25 +2,51 @@
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>FLYONGO Lead Grabber</title>
+    <title>FLYONGO Lead Grabber v2</title>
     <style>
-      body { font-family: system-ui, sans-serif; width: 320px; margin: 0; padding: 14px; background: #0f172a; color: #f8fafc; }
-      h1 { font-size: 14px; margin: 0 0 6px; }
-      p { font-size: 11px; color: #94a3b8; margin: 0 0 10px; }
+      body { font-family: system-ui, -apple-system, sans-serif; width: 350px; margin: 0; padding: 14px; background: #0f172a; color: #f8fafc; }
+      h1 { font-size: 14px; margin: 0 0 4px; display: flex; align-items: center; justify-content: space-between; }
+      .badge { font-size: 10px; padding: 2px 6px; border-radius: 99px; background: #1e293b; color: #38bdf8; border: 1px solid #334155; }
+      p { font-size: 11px; color: #94a3b8; margin: 0 0 10px; line-height: 1.4; }
+      label { display: block; font-size: 10px; color: #94a3b8; margin-bottom: 3px; }
+      input { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid #334155; background: #020617; color: #f8fafc; font-size: 11px; margin-bottom: 7px; }
       button { width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; margin-bottom: 6px; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
       #scanBtn { background: #6366f1; color: #fff; }
-      #copyBtn { background: #10b981; color: #052e16; display: none; }
+      #scrollScanBtn { background: #1e293b; color: #e2e8f0; border: 1px solid #475569; }
+      #pushBtn { background: #10b981; color: #052e16; display: none; }
+      #copyBtn { background: #0ea5e9; color: #082f49; display: none; }
       #csvBtn { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; display: none; }
-      #preview { max-height: 160px; overflow: auto; background: #020617; border: 1px solid #1e293b; border-radius: 8px; padding: 8px; font-size: 11px; font-family: monospace; white-space: pre-wrap; margin-top: 6px; display: none; }
+      .box { background: #020617; border: 1px solid #1e293b; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+      #preview { max-height: 150px; overflow: auto; background: #020617; border: 1px solid #1e293b; border-radius: 8px; padding: 8px; font-size: 10px; font-family: monospace; white-space: pre-wrap; margin-top: 6px; display: none; }
     </style>
   </head>
   <body>
-    <h1>FLYONGO Lead Grabber</h1>
-    <p>Open Google Maps, Justdial, Sulekha, IndiaMART, or any directory tab, then click Extract.</p>
-    <button id="scanBtn">Extract Visible Leads from Page</button>
-    <button id="copyBtn">Copy for FLYONGO CRM</button>
-    <button id="csvBtn">Download CSV</button>
-    <div id="status" style="font-size:11px;color:#cbd5e1;"></div>
+    <h1>
+      <span>FLYONGO Lead Grabber</span>
+      <span id="siteBadge" class="badge">Ready</span>
+    </h1>
+    <p>Works with your logged-in <strong>LinkedIn</strong>, <strong>Google Maps</strong>, <strong>Justdial</strong>, <strong>Sulekha</strong> &amp; <strong>IndiaMART</strong> tabs.</p>
+
+    <div class="box">
+      <label>CRM URL</label>
+      <input id="crmUrl" placeholder="https://whatsappcrm-orpin.vercel.app" />
+      <label>CRM Lead Sync Token (from Lead Finder → Connect)</label>
+      <input id="syncToken" type="password" placeholder="Paste your Sync Token once..." />
+    </div>
+
+    <div class="row">
+      <button id="scanBtn">Extract Visible</button>
+      <button id="scrollScanBtn">Auto-Scroll + Extract</button>
+    </div>
+
+    <button id="pushBtn">Push Directly to CRM</button>
+    <div class="row">
+      <button id="copyBtn">Copy Leads</button>
+      <button id="csvBtn">Download CSV</button>
+    </div>
+
+    <div id="status" style="font-size:11px;color:#cbd5e1;margin-top:4px;"></div>
     <div id="preview"></div>
     <script src="popup.js"></script>
   </body>
