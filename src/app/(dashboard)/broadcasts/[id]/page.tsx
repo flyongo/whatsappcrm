@@ -738,13 +738,14 @@ export default function BroadcastDetailPage() {
           onClick={() => selectStatFilter('failed')}
         />
         {(() => {
-          const rate = metaCategory === 'Marketing' ? 0.7846 : 0.115;
+          const rate = metaCategory === 'Marketing' ? 0.8631 : 0.115;
           const totalCost = broadcast.delivered_count * rate;
+          const totalInclGst = totalCost * 1.18;
           return (
             <button
               type="button"
               onClick={() => void loadMetaBilling()}
-              title="Click to re-verify Meta India billing"
+              title={`Approx. ₹${totalInclGst.toFixed(2)} incl. 18% GST (Oct 2026 India rate: ₹${rate}/deliv.). Click to re-verify.`}
               className="w-full text-left rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 transition-all duration-150 hover:border-emerald-500/50 hover:shadow-md active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
             >
               <div className="flex items-center justify-between gap-1">
