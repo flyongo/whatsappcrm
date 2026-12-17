@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
+import { MetaBilling } from './meta-billing';
 import { useAuth } from '@/hooks/use-auth';
 import {
   DEFAULT_CAMPAIGN_SETTINGS,
@@ -67,7 +68,7 @@ const CREDIT_ROWS: Array<{
 ];
 
 export function CampaignBillingWaPaySettings() {
-  const { canEditSettings } = useAuth();
+  const { canEditSettings, accountId } = useAuth();
   const [campaignSettings, setCampaignSettings] = useState<WorkspaceCampaignSettings>(
     DEFAULT_CAMPAIGN_SETTINGS,
   );
@@ -133,10 +134,11 @@ export function CampaignBillingWaPaySettings() {
   return (
     <section className="max-w-3xl space-y-6 animate-in fade-in-50 duration-200">
       <SettingsPanelHead
-        title="Campaign Protection, WA Pay & INR Usage"
+        title="Meta billing, campaigns & WA Pay"
         description="Auto-pause campaigns when Meta reclassifies templates, configure WhatsApp Pay India, and audit Meta INR conversation credits."
       />
 
+      {canEditSettings && accountId && <MetaBilling key={accountId} />}
       {loading ? (
         <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Loading billing & campaign rules...

@@ -68,7 +68,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   optin: { id: 'optin', label: 'Opt-in & DND', icon: ShieldCheck, group: 'workspace' },
   fields: { id: 'fields', label: 'Fields & tags', icon: Tags, group: 'workspace' },
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace' },
-  billing: { id: 'billing', label: 'Campaigns & WA Pay', icon: CreditCard, group: 'workspace' },
+  billing: { id: 'billing', label: 'Billing & WA Pay', icon: CreditCard, group: 'workspace' },
   connectors: { id: 'connectors', label: 'Connectors', icon: PlugZap, group: 'workspace' },
   events: { id: 'events', label: 'Events & Fallback', icon: Activity, group: 'workspace' },
   members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace' },
