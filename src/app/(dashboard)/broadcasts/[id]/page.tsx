@@ -117,19 +117,40 @@ function explainBroadcastFailure(raw: string | null | undefined): {
   };
 }
 
-function StatCard({ label, value, total, icon, color }: StatCardProps) {
+function StatCard({
+  label,
+  value,
+  total,
+  icon,
+  color,
+  active,
+  onClick,
+}: StatCardProps & { active?: boolean; onClick?: () => void }) {
   const pct = total > 0 ? Math.round((value / total) * 100) : 0;
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full text-left rounded-xl border p-4 transition-all duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+        active
+          ? 'border-primary bg-primary/5 ring-2 ring-primary/25 shadow-sm'
+          : 'border-border bg-card hover:border-primary/40 hover:shadow-md'
+      }`}
+    >
       <div className="flex items-center justify-between">
         <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${color}`}>
           {icon}
         </div>
-        <span className="text-xs text-muted-foreground">{pct}%</span>
+        <span className="text-xs font-medium text-muted-foreground">{pct}%</span>
       </div>
       <p className="mt-3 text-2xl font-bold text-foreground">{value.toLocaleString()}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
-    </div>
+      <div className="flex items-center justify-between gap-1">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        {active && (
+          <span className="text-[10px] font-semibold text-primary">Filtered</span>
+        )}
+      </div>
+    </button>
   );
 }
 
@@ -226,6 +247,12 @@ export default function BroadcastDetailPage() {
   const [statusFilter, setStatusFilter] = useState<RecipientStatus | 'all'>(
     'all',
   );
+  const [metaCategory, setMetaCategory] = useState<'Marketing' | 'Utility' | 'Authentication'>('Marketing');
+
+  function selectStatFilter(next: RecipientStatus | 'all') {
+    setStatusFilter(next);
+    document.getElementById('recipients-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deliveryInFlight, setDeliveryInFlight] = useState(false);
@@ -623,7 +650,7 @@ export default function BroadcastDetailPage() {
 
       {broadcast.status === 'draft' && <BroadcastApprovalPanel broadcastId={broadcast.id} />}
 
-      {/* Stats — 6 cards: Total / Sent / Delivered / Read / Replied / Failed */}
+      {/* Stats — 6 clickable cards: Total / Sent / Delivered / Read / Replied / Failed */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label={t('stats.totalRecipients')}
@@ -631,6 +658,8 @@ export default function BroadcastDetailPage() {
           total={broadcast.total_recipients}
           icon={<Users className="h-4 w-4" />}
           color="bg-muted text-muted-foreground"
+          active={statusFilter === 'all'}
+          onClick={() => selectStatFilter('all')}
         />
         <StatCard
           label={t('stats.sent')}
@@ -638,6 +667,8 @@ export default function BroadcastDetailPage() {
           total={broadcast.total_recipients}
           icon={<Send className="h-4 w-4" />}
           color="bg-primary/10 text-primary"
+          active={statusFilter === 'sent'}
+          onClick={() => selectStatFilter('sent')}
         />
         <StatCard
           label={t('stats.delivered')}
@@ -645,6 +676,8 @@ export default function BroadcastDetailPage() {
           total={broadcast.total_recipients}
           icon={<CheckCheck className="h-4 w-4" />}
           color="bg-teal-500/10 text-teal-400"
+          active={statusFilter === 'delivered'}
+          onClick={() => selectStatFilter('delivered')}
         />
         <StatCard
           label={t('stats.read')}
@@ -652,6 +685,8 @@ export default function BroadcastDetailPage() {
           total={broadcast.total_recipients}
           icon={<Eye className="h-4 w-4" />}
           color="bg-blue-500/10 text-blue-400"
+          active={statusFilter === 'read'}
+          onClick={() => selectStatFilter('read')}
         />
         <StatCard
           label={t('stats.replied')}
@@ -659,6 +694,8 @@ export default function BroadcastDetailPage() {
           total={broadcast.total_recipients}
           icon={<MessageCircle className="h-4 w-4" />}
           color="bg-indigo-500/10 text-indigo-400"
+          active={statusFilter === 'replied'}
+          onClick={() => selectStatFilter('replied')}
         />
         <StatCard
           label={t('stats.failed')}
@@ -666,8 +703,75 @@ export default function BroadcastDetailPage() {
           total={broadcast.total_recipients}
           icon={<AlertCircle className="h-4 w-4" />}
           color="bg-red-500/10 text-red-400"
+          active={statusFilter === 'failed'}
+          onClick={() => selectStatFilter('failed')}
         />
       </div>
+
+      {/* Meta Costing & ROI Breakdown */}
+      {(() => {
+        const rate = metaCategory === 'Marketing' ? 0.78 : 0.115;
+        const totalCost = broadcast.delivered_count * rate;
+        const costPerRead = broadcast.read_count > 0 ? totalCost / broadcast.read_count : null;
+        const costPerReply = broadcast.replied_count > 0 ? totalCost / broadcast.replied_count : null;
+        const savedOnFailed = broadcast.failed_count * rate;
+        return (
+          <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Meta WhatsApp Billing & Costing</h3>
+                <p className="text-xs text-muted-foreground">
+                  Estimated Meta charge for delivered messages (failed messages are not billed by Meta).
+                </p>
+              </div>
+              <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
+                {(['Marketing', 'Utility', 'Authentication'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setMetaCategory(cat)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      metaCategory === cat
+                        ? 'bg-background text-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-3">
+                <p className="text-[11px] text-muted-foreground">Estimated Meta Charge</p>
+                <p className="mt-1 text-lg font-bold text-foreground">₹{totalCost.toFixed(2)}</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {broadcast.delivered_count} delivered × ₹{rate}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-3">
+                <p className="text-[11px] text-muted-foreground">Cost per Read</p>
+                <p className="mt-1 text-lg font-bold text-foreground">
+                  {costPerRead !== null ? `₹${costPerRead.toFixed(2)}` : '—'}
+                </p>
+                <p className="text-[10px] text-muted-foreground">{broadcast.read_count} reads</p>
+              </div>
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-3">
+                <p className="text-[11px] text-muted-foreground">Cost per Reply</p>
+                <p className="mt-1 text-lg font-bold text-foreground">
+                  {costPerReply !== null ? `₹${costPerReply.toFixed(2)}` : '—'}
+                </p>
+                <p className="text-[10px] text-muted-foreground">{broadcast.replied_count} replies</p>
+              </div>
+              <div className="rounded-lg border border-border/70 bg-emerald-500/5 p-3">
+                <p className="text-[11px] text-muted-foreground">Not Billed (Failed)</p>
+                <p className="mt-1 text-lg font-bold text-emerald-500">₹{savedOnFailed.toFixed(2)}</p>
+                <p className="text-[10px] text-muted-foreground">{broadcast.failed_count} failed</p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Funnel & Click Tracking (PRO) */}
       <div className="grid gap-4 lg:grid-cols-3">
