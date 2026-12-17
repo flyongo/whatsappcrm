@@ -63,6 +63,17 @@ export function WhatsAppProfileCard() {
   const [catalogs, setCatalogs] = useState<LinkedCatalog[]>([])
   const [catalogIdInput, setCatalogIdInput] = useState('')
   const [newCatalogName, setNewCatalogName] = useState('')
+  const [itemForm, setItemForm] = useState({
+    name: '',
+    price: '',
+    sale_price: '',
+    description: '',
+    url: '',
+    retailer_id: '',
+    image_url: '',
+    origin_country: 'IN',
+    hidden: false,
+  })
   const [isCatalogVisible, setIsCatalogVisible] = useState(true)
   const [isCartEnabled, setIsCartEnabled] = useState(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -173,6 +184,45 @@ export function WhatsAppProfileCard() {
         return
       }
       toast.success('WhatsApp Catalog & Cart visibility updated on Meta!')
+    } finally {
+      setSavingCommerce(false)
+    }
+  }
+
+  async function addCatalogItem(catalogId: string) {
+    if (!itemForm.name.trim() || !itemForm.price.trim()) {
+      toast.error('Product name and Price (INR) are required')
+      return
+    }
+    setSavingCommerce(true)
+    try {
+      const res = await fetch('/api/whatsapp/commerce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add_catalog_item',
+          catalog_id: catalogId,
+          item: itemForm,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Could not add item to catalog')
+        return
+      }
+      if (Array.isArray(data.catalogs)) setCatalogs(data.catalogs)
+      setItemForm({
+        name: '',
+        price: '',
+        sale_price: '',
+        description: '',
+        url: '',
+        retailer_id: '',
+        image_url: '',
+        origin_country: 'IN',
+        hidden: false,
+      })
+      toast.success('Product added to WhatsApp Catalog!')
     } finally {
       setSavingCommerce(false)
     }
@@ -424,6 +474,80 @@ export function WhatsAppProfileCard() {
                       </Button>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {catalogs.length > 0 && (
+                <div className="space-y-3 rounded-lg border border-border/70 bg-muted/20 p-3">
+                  <p className="text-xs font-semibold text-foreground">
+                    Add Item to {catalogs[0].name || 'Catalog'}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Input
+                      placeholder="Item name *"
+                      value={itemForm.name}
+                      onChange={(e) => setItemForm((p) => ({ ...p, name: e.target.value }))}
+                    />
+                    <Input
+                      type="number"
+                      placeholder="Price ₹ (Recommended) *"
+                      value={itemForm.price}
+                      onChange={(e) => setItemForm((p) => ({ ...p, price: e.target.value }))}
+                    />
+                    <Input
+                      type="number"
+                      placeholder="Sale price ₹ (optional)"
+                      value={itemForm.sale_price}
+                      onChange={(e) => setItemForm((p) => ({ ...p, sale_price: e.target.value }))}
+                    />
+                    <Input
+                      placeholder="Item code / SKU (optional)"
+                      value={itemForm.retailer_id}
+                      onChange={(e) => setItemForm((p) => ({ ...p, retailer_id: e.target.value }))}
+                    />
+                    <Input
+                      placeholder="Image URL (https://...)"
+                      value={itemForm.image_url}
+                      onChange={(e) => setItemForm((p) => ({ ...p, image_url: e.target.value }))}
+                    />
+                    <Input
+                      placeholder="Link (optional)"
+                      value={itemForm.url}
+                      onChange={(e) => setItemForm((p) => ({ ...p, url: e.target.value }))}
+                    />
+                    <Input
+                      placeholder="Description (optional)"
+                      value={itemForm.description}
+                      onChange={(e) => setItemForm((p) => ({ ...p, description: e.target.value }))}
+                    />
+                    <Input
+                      placeholder="Country of origin (e.g. IN)"
+                      value={itemForm.origin_country}
+                      onChange={(e) => setItemForm((p) => ({ ...p, origin_country: e.target.value }))}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Switch
+                        checked={itemForm.hidden}
+                        onCheckedChange={(v) => setItemForm((p) => ({ ...p, hidden: v }))}
+                      />
+                      Hide item from customers
+                    </label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={savingCommerce}
+                      onClick={() => void addCatalogItem(catalogs[0].id)}
+                    >
+                      {savingCommerce ? (
+                        <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                      ) : (
+                        <ShoppingBag className="mr-1.5 size-3.5" />
+                      )}
+                      Add to Catalogue
+                    </Button>
+                  </div>
                 </div>
               )}
 

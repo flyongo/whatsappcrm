@@ -54,8 +54,19 @@ export async function POST(request: Request) {
   try {
     const { supabase, accountId } = await requireRole('admin')
     const body = (await request.json().catch(() => null)) as {
-      action?: 'toggle_settings' | 'link_catalog' | 'unlink_catalog' | 'create_catalog'
+      action?: 'toggle_settings' | 'link_catalog' | 'unlink_catalog' | 'create_catalog' | 'add_catalog_item'
       name?: string
+      item?: {
+        name?: string
+        price?: string
+        sale_price?: string
+        description?: string
+        url?: string
+        retailer_id?: string
+        image_url?: string
+        origin_country?: string
+        hidden?: boolean
+      }
       is_cart_enabled?: boolean
       is_catalog_visible?: boolean
       catalog_id?: string
@@ -73,6 +84,57 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'WhatsApp Cloud API not configured' }, { status: 400 })
     }
     const accessToken = decrypt(cfg.access_token)
+
+    if (body.action === 'add_catalog_item') {
+      const catalogId = (body.catalog_id ?? '').trim()
+      const item = body.item
+      if (!catalogId || !item?.name?.trim() || !item?.price) {
+        return NextResponse.json({ error: 'catalog_id, name, and price are required' }, { status: 400 })
+      }
+      const pricePaise = Math.round(Number(item.price) * 100)
+      if (!Number.isFinite(pricePaise) || pricePaise <= 0) {
+        return NextResponse.json({ error: 'Enter a valid positive price in INR' }, { status: 400 })
+      }
+      const payload: Record<string, unknown> = {
+        retailer_id: (item.retailer_id || `SKU-${Date.now()}`).trim(),
+        name: item.name.trim(),
+        price: pricePaise,
+        currency: 'INR',
+        availability: 'in stock',
+        condition: 'new',
+        visibility: item.hidden ? 'hidden' : 'published',
+        origin_country: (item.origin_country || 'IN').trim().toUpperCase(),
+      }
+      if (item.sale_price && Number(item.sale_price) > 0) {
+        payload.sale_price = Math.round(Number(item.sale_price) * 100)
+      }
+      if (item.description?.trim()) payload.description = item.description.trim()
+      if (item.url?.trim()) payload.url = item.url.trim()
+      if (item.image_url?.trim()) payload.image_url = item.image_url.trim()
+
+      const res = await fetch(
+        `${META_API_BASE}/${encodeURIComponent(catalogId)}/products`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        },
+      )
+      const json = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string } }
+      if (!res.ok || !json.id) {
+        return NextResponse.json(
+          { error: json.error?.message || 'Meta failed to add product to catalog' },
+          { status: 400 },
+        )
+      }
+      const catalogs = cfg.waba_id
+        ? await listWabaProductCatalogs({ wabaId: cfg.waba_id, accessToken }).catch(() => [])
+        : []
+      return NextResponse.json({ ok: true, productId: json.id, catalogs })
+    }
 
     if (body.action === 'create_catalog') {
       const name = (body as { name?: string }).name?.trim() || 'WhatsApp Product Catalog'
