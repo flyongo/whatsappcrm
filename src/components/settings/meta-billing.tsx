@@ -31,7 +31,12 @@ export function MetaBilling() {
     return () => controller.abort()
   }, [attempt])
   const data = typeof result === 'string' ? null : result
-  const url = new URL('https://business.facebook.com/billing_hub/accounts')
+  const url = new URL(
+    data?.businessId
+      ? 'https://business.facebook.com/latest/billing_hub/accounts/details/'
+      : 'https://business.facebook.com/latest/billing_hub/accounts/',
+  )
+  if (data?.id) url.searchParams.set('asset_id', data.id)
   if (data?.businessId) url.searchParams.set('business_id', data.businessId)
   return (
     <section className="rounded-2xl border bg-linear-to-br from-primary/10 via-card to-card p-5 shadow-sm" aria-label="Meta billing">
