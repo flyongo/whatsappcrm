@@ -54,7 +54,8 @@ export async function POST(request: Request) {
   try {
     const { supabase, accountId } = await requireRole('admin')
     const body = (await request.json().catch(() => null)) as {
-      action?: 'toggle_settings' | 'link_catalog' | 'unlink_catalog'
+      action?: 'toggle_settings' | 'link_catalog' | 'unlink_catalog' | 'create_catalog'
+      name?: string
       is_cart_enabled?: boolean
       is_catalog_visible?: boolean
       catalog_id?: string

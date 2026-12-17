@@ -443,7 +443,7 @@ export function WhatsAppProfileCard() {
                   {savingCommerce ? (
                     <Loader2 className="mr-1.5 size-3.5 animate-spin" />
                   ) : (
-                    <Store className="mr-1.5 size-3.5" />
+                    <ShoppingBag className="mr-1.5 size-3.5" />
                   )}
                   Create &amp; Link Catalog
                 </Button>
