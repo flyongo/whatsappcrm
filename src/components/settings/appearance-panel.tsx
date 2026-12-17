@@ -177,7 +177,7 @@ export function AppearancePanel() {
   };
 
   return (
-    <section className="max-w-3xl animate-in fade-in-50 duration-200">
+    <section className="max-w-5xl animate-in fade-in-50 duration-200">
       <SettingsPanelHead
         title={t("title")}
         description={t("description")}
@@ -204,38 +204,8 @@ export function AppearancePanel() {
         }
       />
 
-      {/* Live Multi-Surface Preview (Sidebar + Card + Inbox Chat Bubbles) */}
-      <div className="mb-8 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-        <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Live Workspace &amp; Inbox Preview
-          </span>
-          <span className="text-[11px] text-muted-foreground capitalize">
-            {mode} · {theme} · {wallpaper} · {radius}
-          </span>
-        </div>
-        <div className="grid sm:grid-cols-[150px_1fr]">
-          <div className="hidden sm:flex flex-col gap-1.5 border-r border-sidebar-border bg-sidebar p-3 text-xs text-sidebar-foreground">
-            <div className="rounded-md bg-sidebar-primary px-2.5 py-1.5 font-semibold text-sidebar-primary-foreground">
-              Inbox
-            </div>
-            <div className="rounded-md px-2.5 py-1 text-muted-foreground">Dashboard</div>
-            <div className="rounded-md px-2.5 py-1 text-muted-foreground">Contacts</div>
-            <div className="rounded-md px-2.5 py-1 text-muted-foreground">Broadcasts</div>
-          </div>
-          <div
-            className="flex flex-col justify-between gap-2 p-4"
-            style={{ backgroundColor: "var(--wa-wallpaper, #eae6df)" }}
-          >
-            <div className="max-w-[78%] self-start rounded-xl rounded-tl-xs bg-[var(--wa-incoming,#ffffff)] px-3 py-2 text-xs text-[var(--wa-incoming-foreground,#111b21)] shadow-xs">
-              Hi! Can you share today&apos;s package rates?
-            </div>
-            <div className="max-w-[78%] self-end rounded-xl rounded-tr-xs bg-[var(--wa-outgoing,#d9fdd3)] px-3 py-2 text-xs text-[var(--wa-outgoing-foreground,#111b21)] shadow-xs">
-              Sure! Sending our updated brochure &amp; instant quote now. ✓✓
-            </div>
-          </div>
-        </div>
-      </div>
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
+      <div className="min-w-0">
 
       <div className="space-y-4">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -337,14 +307,14 @@ export function AppearancePanel() {
                   type="button"
                   onClick={() => setRadius(r)}
                   className={cn(
-                    "flex items-center justify-between rounded-lg border bg-card px-3 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                    "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
                     active
-                      ? "border-primary/60 ring-2 ring-primary/40"
+                      ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
                       : "border-border hover:bg-muted/40",
                   )}
                 >
-                  <span>{r}</span>
-                  {active && <Check className="size-3.5 text-primary" />}
+                  {active && <Check className="size-3 shrink-0 text-primary" />}
+                  <span className="truncate">{r}</span>
                 </button>
               );
             })}
@@ -365,14 +335,14 @@ export function AppearancePanel() {
                   type="button"
                   onClick={() => setFontScale(fs)}
                   className={cn(
-                    "flex items-center justify-between rounded-lg border bg-card px-3 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                    "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
                     active
-                      ? "border-primary/60 ring-2 ring-primary/40"
+                      ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
                       : "border-border hover:bg-muted/40",
                   )}
                 >
-                  <span>{fs}</span>
-                  {active && <Check className="size-3.5 text-primary" />}
+                  {active && <Check className="size-3 shrink-0 text-primary" />}
+                  <span className="truncate">{fs}</span>
                 </button>
               );
             })}
@@ -395,14 +365,14 @@ export function AppearancePanel() {
                   type="button"
                   onClick={() => setDensity(d)}
                   className={cn(
-                    "flex items-center justify-between rounded-lg border bg-card px-3 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                    "flex items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 py-2 text-xs font-semibold capitalize text-foreground transition-all",
                     active
-                      ? "border-primary/60 ring-2 ring-primary/40"
+                      ? "border-primary/60 bg-primary/5 ring-2 ring-primary/35 text-primary"
                       : "border-border hover:bg-muted/40",
                   )}
                 >
-                  <span>{d}</span>
-                  {active && <Check className="size-3.5 text-primary" />}
+                  {active && <Check className="size-3 shrink-0 text-primary" />}
+                  <span className="truncate">{d}</span>
                 </button>
               );
             })}
@@ -490,6 +460,50 @@ export function AppearancePanel() {
           </div>
         </div>
       ) : null}
+      </div>
+
+      {/* Sticky Live Multi-Surface Preview */}
+      <aside className="xl:sticky xl:top-6 space-y-3">
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <div className="flex items-center justify-between border-b border-border bg-muted/40 px-3.5 py-2.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Live Preview
+            </span>
+            <span className="text-[10px] font-medium text-muted-foreground capitalize">
+              {mode} · {theme}
+            </span>
+          </div>
+          <div className="grid grid-cols-[96px_1fr]">
+            <div className="flex flex-col gap-1 border-r border-sidebar-border bg-sidebar p-2 text-[11px] text-sidebar-foreground">
+              <div className="rounded-md bg-sidebar-primary px-2 py-1 font-semibold text-sidebar-primary-foreground">
+                Inbox
+              </div>
+              <div className="rounded-md px-2 py-1 text-muted-foreground">Dashboard</div>
+              <div className="rounded-md px-2 py-1 text-muted-foreground">Contacts</div>
+              <div className="rounded-md px-2 py-1 text-muted-foreground">Broadcasts</div>
+            </div>
+            <div
+              className="flex flex-col justify-between gap-2 p-3"
+              style={{ backgroundColor: "var(--wa-wallpaper, #eae6df)" }}
+            >
+              <div className="max-w-[88%] self-start rounded-xl rounded-tl-xs bg-[var(--wa-incoming,#ffffff)] px-2.5 py-1.5 text-[11px] text-[var(--wa-incoming-foreground,#111b21)] shadow-xs">
+                Hi! Share today&apos;s rates?
+              </div>
+              <div className="max-w-[88%] self-end rounded-xl rounded-tr-xs bg-[var(--wa-outgoing,#d9fdd3)] px-2.5 py-1.5 text-[11px] text-[var(--wa-outgoing-foreground,#111b21)] shadow-xs">
+                Sending updated quote! ✓✓
+              </div>
+            </div>
+          </div>
+          <div className="border-t border-border bg-muted/20 px-3.5 py-2 text-[11px] text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 capitalize">
+            <span>Wallpaper: <strong className="text-foreground">{wallpaper}</strong></span>
+            <span>·</span>
+            <span>Corner: <strong className="text-foreground">{radius}</strong></span>
+            <span>·</span>
+            <span>Density: <strong className="text-foreground">{density}</strong></span>
+          </div>
+        </div>
+      </aside>
+      </div>
     </section>
   );
 }
