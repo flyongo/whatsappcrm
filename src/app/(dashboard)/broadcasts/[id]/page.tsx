@@ -151,28 +151,28 @@ function FunnelChart({ steps }: { steps: FunnelStep[] }) {
       <h3 className="mb-4 text-sm font-medium text-foreground">{t('funnel')}</h3>
       <div className="space-y-2">
         {steps.map((step) => {
-          const pctOfMax = Math.max(5, Math.round((step.value / max) * 100));
+          const pctOfMax = Math.max(4, Math.round((step.value / max) * 100));
           const pctOfSent =
             steps[0].value > 0
               ? Math.round((step.value / steps[0].value) * 100)
               : 0;
           return (
             <div key={step.label} className="flex items-center gap-3">
-              <span className="w-20 shrink-0 text-xs text-muted-foreground">
+              <span className="w-20 shrink-0 text-xs font-medium text-muted-foreground">
                 {step.label}
               </span>
-              <div className="relative h-7 flex-1 rounded-full bg-muted">
+              <div className="h-6 flex-1 overflow-hidden rounded-full bg-muted">
                 <div
-                  className={`h-7 rounded-full ${step.color} transition-[width] duration-500`}
+                  className={`h-6 rounded-full ${step.color} transition-[width] duration-500`}
                   style={{ width: `${pctOfMax}%` }}
                 />
-                <span className="absolute inset-0 flex items-center px-3 text-xs font-medium text-foreground">
-                  {step.value.toLocaleString()}
-                  <span className="ml-2 text-muted-foreground/80">
-                    ({pctOfSent}%)
-                  </span>
-                </span>
               </div>
+              <span className="w-24 shrink-0 text-right text-xs font-semibold tabular-nums text-foreground">
+                {step.value.toLocaleString()}
+                <span className="ml-1 font-normal text-muted-foreground">
+                  ({pctOfSent}%)
+                </span>
+              </span>
             </div>
           );
         })}
@@ -401,12 +401,13 @@ export default function BroadcastDetailPage() {
     >();
     for (const r of failed) {
       const raw = (r.error_message || 'Unknown error').trim();
-      const existing = groups.get(raw);
+      const explained = explainBroadcastFailure(raw);
+      const groupKey = explained.title;
+      const existing = groups.get(groupKey);
       if (existing) {
         existing.count += 1;
       } else {
-        const explained = explainBroadcastFailure(raw);
-        groups.set(raw, { raw, count: 1, ...explained });
+        groups.set(groupKey, { raw, count: 1, ...explained });
       }
     }
     return Array.from(groups.values()).sort((a, b) => b.count - a.count);
@@ -690,7 +691,22 @@ export default function BroadcastDetailPage() {
                 Failure Breakdown ({retryableCount} failed)
               </h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                className="h-7 text-xs"
+                disabled={resumingScope !== null}
+                onClick={() => void handleResume('failed')}
+              >
+                {resumingScope === 'failed' ? (
+                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                ) : (
+                  <Repeat className="mr-1 h-3 w-3" />
+                )}
+                Retry Failed ({retryableCount})
+              </Button>
               <Button
                 type="button"
                 size="sm"
@@ -883,18 +899,22 @@ export default function BroadcastDetailPage() {
 }
 
 function TrackedLinkCreator({ broadcastId }: { broadcastId: string }) {
-  const [urlInput, setUrlInput] = useState('https://flyongo.com');
+  const [urlInput, setUrlInput] = useState('');
   const [creating, setCreating] = useState(false);
   const [shortUrl, setShortUrl] = useState<string | null>(null);
 
   async function handleCreate() {
-    if (!urlInput.trim()) return;
+    const trimmed = urlInput.trim();
+    if (!trimmed) {
+      toast.error('Enter your destination URL first');
+      return;
+    }
     setCreating(true);
     try {
       const res = await fetch('/api/tracked-links', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target_url: urlInput.trim(), broadcast_id: broadcastId }),
+        body: JSON.stringify({ target_url: trimmed, broadcast_id: broadcastId }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -916,7 +936,7 @@ function TrackedLinkCreator({ broadcastId }: { broadcastId: string }) {
         <Input
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
-          placeholder="https://flyongo.com/offer"
+          placeholder="https://yourwebsite.com/offer"
           className="h-8 text-xs"
         />
         <Button type="button" size="sm" className="h-8 text-xs shrink-0" onClick={() => void handleCreate()} disabled={creating}>

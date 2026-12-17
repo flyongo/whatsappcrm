@@ -2186,6 +2186,7 @@
       "api": "API 키",
       "connectors": "커넥터",
       "optin": "수신 동의 및 DND",
+      "events": "웹훅 및 이벤트",
       "billing": "캠페인 및 WA Pay"
     },
     "groups": {

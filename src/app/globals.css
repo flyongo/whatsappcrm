@@ -420,6 +420,23 @@ html[data-theme="whatsapp"][data-mode="dark"] {
     --radius: 0.95rem;
   }
 
+  /* ---- FONT SCALE & REDUCED MOTION ---- */
+  html[data-font-size="compact"] {
+    font-size: 14.5px;
+  }
+  html[data-font-size="default"] {
+    font-size: 16px;
+  }
+  html[data-font-size="large"] {
+    font-size: 17.5px;
+  }
+  html[data-motion="reduced"] *,
+  html[data-motion="reduced"] *::before,
+  html[data-motion="reduced"] *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
   /* ---- INBOX CHAT WALLPAPER PRESETS ---- */
   html[data-wallpaper="classic"] {
     --wa-wallpaper: #efeae2;

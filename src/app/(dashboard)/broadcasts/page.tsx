@@ -337,6 +337,43 @@ export default function BroadcastsPage() {
         </div>
       </div>
 
+      {/* Live Broadcasts KPI Summary Strip */}
+      {broadcasts.length > 0 && (() => {
+        const totals = broadcasts.reduce(
+          (acc, b) => ({
+            sent: acc.sent + (b.sent_count || 0),
+            delivered: acc.delivered + (b.delivered_count || 0),
+            read: acc.read + (b.read_count || 0),
+            clicks: acc.clicks + (b.clicks_count || 0),
+          }),
+          { sent: 0, delivered: 0, read: 0, clicks: 0 },
+        );
+        return (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="text-[11px] text-muted-foreground">Total Campaigns</p>
+              <p className="mt-0.5 text-xl font-bold tabular-nums text-foreground">{broadcasts.length}</p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="text-[11px] text-muted-foreground">Messages Sent</p>
+              <p className="mt-0.5 text-xl font-bold tabular-nums text-foreground">{totals.sent.toLocaleString()}</p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="text-[11px] text-muted-foreground">Delivery Rate</p>
+              <p className="mt-0.5 text-xl font-bold tabular-nums text-emerald-500">{percent(totals.delivered, totals.sent)}%</p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="text-[11px] text-muted-foreground">Read Rate</p>
+              <p className="mt-0.5 text-xl font-bold tabular-nums text-blue-500">{percent(totals.read, totals.delivered)}%</p>
+            </div>
+            <div className="col-span-2 rounded-xl border border-border bg-card p-3 sm:col-span-1">
+              <p className="text-[11px] text-muted-foreground">Tracked Clicks</p>
+              <p className="mt-0.5 text-xl font-bold tabular-nums text-primary">{totals.clicks.toLocaleString()}</p>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Filter Tabs + Search + Overview CSV Export */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">

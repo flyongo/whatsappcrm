@@ -2186,6 +2186,7 @@
       "api": "Chaves de API",
       "connectors": "Conectores",
       "optin": "Opt-in e DND",
+      "events": "Webhooks e Eventos",
       "billing": "Campanhas e WA Pay"
     },
     "groups": {

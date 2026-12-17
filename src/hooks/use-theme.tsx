@@ -10,21 +10,29 @@ import {
 } from "react";
 
 import {
+  DEFAULT_DENSITY,
+  DEFAULT_FONT_SCALE,
   DEFAULT_MODE,
   DEFAULT_RADIUS,
   DEFAULT_THEME,
   DEFAULT_WALLPAPER,
+  DENSITY_STORAGE_KEY,
+  FONT_SCALE_STORAGE_KEY,
   MODE_STORAGE_KEY,
   RADIUS_STORAGE_KEY,
   STORAGE_KEY,
   WALLPAPER_STORAGE_KEY,
   isMode,
   isThemeId,
+  isUiDensity,
+  isUiFontScale,
   isUiRadius,
   isWallpaperId,
   type ChatWallpaperId,
   type Mode,
   type ThemeId,
+  type UiDensity,
+  type UiFontScale,
   type UiRadius,
 } from "@/lib/themes";
 
@@ -55,6 +63,12 @@ interface ThemeContextValue {
   setWallpaper: (next: ChatWallpaperId) => void;
   radius: UiRadius;
   setRadius: (next: UiRadius) => void;
+  fontScale: UiFontScale;
+  setFontScale: (next: UiFontScale) => void;
+  density: UiDensity;
+  setDensity: (next: UiDensity) => void;
+  reducedMotion: boolean;
+  setReducedMotion: (next: boolean) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -114,17 +128,54 @@ function readInitialRadius(): UiRadius {
   return DEFAULT_RADIUS;
 }
 
+function readInitialFontScale(): UiFontScale {
+  if (typeof window === "undefined") return DEFAULT_FONT_SCALE;
+  try {
+    const stored = localStorage.getItem(FONT_SCALE_STORAGE_KEY);
+    if (isUiFontScale(stored)) return stored;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_FONT_SCALE;
+}
+
+function readInitialDensity(): UiDensity {
+  if (typeof window === "undefined") return DEFAULT_DENSITY;
+  try {
+    const stored = localStorage.getItem(DENSITY_STORAGE_KEY);
+    if (isUiDensity(stored)) return stored;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_DENSITY;
+}
+
+function readInitialReducedMotion(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem("wacrm.reducedMotion") === "true";
+  } catch {
+    return false;
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>(readInitialTheme);
   const [mode, setModeState] = useState<Mode>(readInitialMode);
   const [wallpaper, setWallpaperState] = useState<ChatWallpaperId>(readInitialWallpaper);
   const [radius, setRadiusState] = useState<UiRadius>(readInitialRadius);
+  const [fontScale, setFontScaleState] = useState<UiFontScale>(readInitialFontScale);
+  const [density, setDensityState] = useState<UiDensity>(readInitialDensity);
+  const [reducedMotion, setReducedMotionState] = useState<boolean>(readInitialReducedMotion);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.documentElement.dataset.wallpaper = wallpaper;
     document.documentElement.dataset.radius = radius;
-  }, [wallpaper, radius]);
+    document.documentElement.dataset.fontSize = fontScale;
+    document.documentElement.dataset.density = density;
+    document.documentElement.dataset.motion = reducedMotion ? "reduced" : "smooth";
+  }, [wallpaper, radius, fontScale, density, reducedMotion]);
 
   const setTheme = useCallback((next: ThemeId) => {
     setThemeState(next);
@@ -179,6 +230,42 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setFontScale = useCallback((next: UiFontScale) => {
+    setFontScaleState(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.fontSize = next;
+    }
+    try {
+      localStorage.setItem(FONT_SCALE_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setDensity = useCallback((next: UiDensity) => {
+    setDensityState(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.density = next;
+    }
+    try {
+      localStorage.setItem(DENSITY_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setReducedMotion = useCallback((next: boolean) => {
+    setReducedMotionState(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.motion = next ? "reduced" : "smooth";
+    }
+    try {
+      localStorage.setItem("wacrm.reducedMotion", String(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Sync from other tabs — change theme or mode in tab A, tab B
   // catches up without a refresh.
   useEffect(() => {
@@ -213,6 +300,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setWallpaper,
         radius,
         setRadius,
+        fontScale,
+        setFontScale,
+        density,
+        setDensity,
+        reducedMotion,
+        setReducedMotion,
       }}
     >
       {children}
@@ -236,6 +329,12 @@ export function useTheme(): ThemeContextValue {
       setWallpaper: () => {},
       radius: DEFAULT_RADIUS,
       setRadius: () => {},
+      fontScale: DEFAULT_FONT_SCALE,
+      setFontScale: () => {},
+      density: DEFAULT_DENSITY,
+      setDensity: () => {},
+      reducedMotion: false,
+      setReducedMotion: () => {},
     };
   }
   return ctx;

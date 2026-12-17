@@ -1,17 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Check, LayoutGrid, MessageSquare, Moon, Palette, RotateCcw, Sparkles, SunMoon, Sun, Wand2 } from "lucide-react";
+import { Check, Gauge, LayoutGrid, MessageSquare, Moon, Palette, RotateCcw, Sparkles, SunMoon, Sun, Type, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   CHAT_WALLPAPERS,
   MODES,
   THEMES,
+  UI_DENSITIES,
+  UI_FONT_SCALES,
   UI_RADII,
   buildCustomThemeVars,
   type AccountBrandTheme,
@@ -35,7 +38,22 @@ import { SettingsPanelHead } from "./settings-panel-head";
  * loads.
  */
 export function AppearancePanel() {
-  const { theme, setTheme, mode, setMode, wallpaper, setWallpaper, radius, setRadius } = useTheme();
+  const {
+    theme,
+    setTheme,
+    mode,
+    setMode,
+    wallpaper,
+    setWallpaper,
+    radius,
+    setRadius,
+    fontScale,
+    setFontScale,
+    density,
+    setDensity,
+    reducedMotion,
+    setReducedMotion,
+  } = useTheme();
   const { canEditSettings, logoUrl, brandTheme, refreshProfile } = useAuth();
   const t = useTranslations("Settings.appearance");
   const [customHex, setCustomHex] = useState<string>(
@@ -174,6 +192,9 @@ export function AppearancePanel() {
               setTheme("whatsapp");
               setWallpaper("classic");
               setRadius("rounded");
+              setFontScale("default");
+              setDensity("comfortable");
+              setReducedMotion(false);
               toast.success("Reset to clean WhatsApp Business defaults");
             }}
           >
@@ -300,32 +321,102 @@ export function AppearancePanel() {
         </div>
       </div>
 
-      {/* Corner Radius Style */}
-      <div className="mt-8 space-y-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <LayoutGrid className="size-4 text-muted-foreground" />
-          Card &amp; Button Corner Style
-        </h3>
-        <div className="grid max-w-md grid-cols-3 gap-3">
-          {UI_RADII.map((r) => {
-            const active = radius === r;
-            return (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRadius(r)}
-                className={cn(
-                  "flex items-center justify-between rounded-lg border bg-card px-3.5 py-2.5 text-xs font-semibold capitalize text-foreground transition-all",
-                  active
-                    ? "border-primary/60 ring-2 ring-primary/40"
-                    : "border-border hover:bg-muted/40",
-                )}
-              >
-                <span>{r}</span>
-                {active && <Check className="size-3.5 text-primary" />}
-              </button>
-            );
-          })}
+      {/* Corner Radius, Font Scale & Motion */}
+      <div className="mt-8 grid gap-6 sm:grid-cols-2">
+        <div className="space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <LayoutGrid className="size-4 text-muted-foreground" />
+            Card &amp; Button Corner Style
+          </h3>
+          <div className="grid grid-cols-3 gap-2">
+            {UI_RADII.map((r) => {
+              const active = radius === r;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRadius(r)}
+                  className={cn(
+                    "flex items-center justify-between rounded-lg border bg-card px-3 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                    active
+                      ? "border-primary/60 ring-2 ring-primary/40"
+                      : "border-border hover:bg-muted/40",
+                  )}
+                >
+                  <span>{r}</span>
+                  {active && <Check className="size-3.5 text-primary" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Type className="size-4 text-muted-foreground" />
+            Text Size &amp; Readability
+          </h3>
+          <div className="grid grid-cols-3 gap-2">
+            {UI_FONT_SCALES.map((fs) => {
+              const active = fontScale === fs;
+              return (
+                <button
+                  key={fs}
+                  type="button"
+                  onClick={() => setFontScale(fs)}
+                  className={cn(
+                    "flex items-center justify-between rounded-lg border bg-card px-3 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                    active
+                      ? "border-primary/60 ring-2 ring-primary/40"
+                      : "border-border hover:bg-muted/40",
+                  )}
+                >
+                  <span>{fs}</span>
+                  {active && <Check className="size-3.5 text-primary" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-6 sm:grid-cols-2">
+        <div className="space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Gauge className="size-4 text-muted-foreground" />
+            Workspace Density
+          </h3>
+          <div className="grid grid-cols-3 gap-2">
+            {UI_DENSITIES.map((d) => {
+              const active = density === d;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDensity(d)}
+                  className={cn(
+                    "flex items-center justify-between rounded-lg border bg-card px-3 py-2 text-xs font-semibold capitalize text-foreground transition-all",
+                    active
+                      ? "border-primary/60 ring-2 ring-primary/40"
+                      : "border-border hover:bg-muted/40",
+                  )}
+                >
+                  <span>{d}</span>
+                  {active && <Check className="size-3.5 text-primary" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
+          <div>
+            <p className="text-xs font-semibold text-foreground">Reduced Motion</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Disable UI animations &amp; transitions for faster feel
+            </p>
+          </div>
+          <Switch checked={reducedMotion} onCheckedChange={setReducedMotion} />
         </div>
       </div>
 

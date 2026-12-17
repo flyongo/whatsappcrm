@@ -131,6 +131,28 @@ export function isUiRadius(value: unknown): value is UiRadius {
   );
 }
 
+export const UI_FONT_SCALES = ["compact", "default", "large"] as const;
+export type UiFontScale = (typeof UI_FONT_SCALES)[number];
+export const DEFAULT_FONT_SCALE: UiFontScale = "default";
+export const FONT_SCALE_STORAGE_KEY = "wacrm.fontScale";
+
+export function isUiFontScale(value: unknown): value is UiFontScale {
+  return (
+    typeof value === "string" && (UI_FONT_SCALES as ReadonlyArray<string>).includes(value)
+  );
+}
+
+export const UI_DENSITIES = ["compact", "comfortable", "spacious"] as const;
+export type UiDensity = (typeof UI_DENSITIES)[number];
+export const DEFAULT_DENSITY: UiDensity = "comfortable";
+export const DENSITY_STORAGE_KEY = "wacrm.density";
+
+export function isUiDensity(value: unknown): value is UiDensity {
+  return (
+    typeof value === "string" && (UI_DENSITIES as ReadonlyArray<string>).includes(value)
+  );
+}
+
 export interface ThemeMeta {
   id: ThemeId;
   name: string;
