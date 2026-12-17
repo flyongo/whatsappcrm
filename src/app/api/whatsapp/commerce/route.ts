@@ -84,15 +84,15 @@ export async function POST(request: Request) {
       try {
         await linkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId })
       } catch (metaErr) {
-        return NextResponse.json(
-          {
-            error:
-              metaErr instanceof Error
-                ? metaErr.message
-                : 'Meta rejected linking this Catalog ID. Verify catalog_management & whatsapp_business_management permissions.',
-          },
-          { status: 400 },
-        )
+        const rawMsg =
+          metaErr instanceof Error
+            ? metaErr.message
+            : 'Meta rejected linking this Catalog ID.'
+        const friendly =
+          /unknown error/i.test(rawMsg)
+            ? 'Meta rejected linking this Catalog ("An unknown error occurred"). In Meta Business Settings → Data Sources → Catalogs, assign your System User (with Full Control) to this Catalog and verify it belongs to the same Business Portfolio as your WABA.'
+            : rawMsg
+        return NextResponse.json({ error: friendly }, { status: 400 })
       }
       await supabase
         .from('commerce_settings')
