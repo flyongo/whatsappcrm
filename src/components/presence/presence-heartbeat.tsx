@@ -43,8 +43,7 @@ export function PresenceHeartbeat() {
     };
 
     const currentStatus = (): StoredPresence => {
-      if (typeof document !== "undefined" && document.hidden) return "away";
-      if (Date.now() - lastActivityRef.current > IDLE_AFTER_MS) return "away";
+      // Default is always 'online'; never auto-flip to 'away' on hidden tab or idle.
       return "online";
     };
 

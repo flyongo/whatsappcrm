@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ModeToggle } from "@/components/layout/mode-toggle";
+import { AvailabilitySelector } from "@/components/presence/availability-selector";
 import { AiAssistantDrawer } from "@/components/layout/ai-assistant-drawer";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { PwaInstallButton } from "@/components/notifications/pwa-install-button";
@@ -67,27 +68,6 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   const resolvedTitle = titleKey.startsWith("sidebar:")
     ? tSidebar(titleKey.slice("sidebar:".length))
     : t(titleKey as string);
-  const [availability, setAvailability] = useState<"online" | "away" | "offline">("online");
-
-  useEffect(() => {
-    fetch("/api/account/availability")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.availability === "online" || d.availability === "away" || d.availability === "offline") {
-          setAvailability(d.availability);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  async function updateAvailability(next: "online" | "away" | "offline") {
-    setAvailability(next);
-    await fetch("/api/account/availability", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ availability: next }),
-    }).catch(() => {});
-  }
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -114,16 +94,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       <div className="flex items-center gap-1 sm:gap-2">
         <CommandPalette />
         <PwaInstallButton compact />
-        <select
-          aria-label="Agent availability"
-          value={availability}
-          onChange={(e) => void updateAvailability(e.target.value as "online" | "away" | "offline")}
-          className="h-8 max-w-[5.25rem] rounded-md border border-border bg-muted/60 px-1.5 text-base font-medium text-foreground sm:max-w-none sm:px-2 sm:text-xs"
-        >
-          <option value="online">🟢 Online</option>
-          <option value="away">🟡 Away</option>
-          <option value="offline">⚫ Offline</option>
-        </select>
+        <AvailabilitySelector />
         <AiAssistantDrawer />
         <div className="hidden sm:block">
           <ModeToggle />
