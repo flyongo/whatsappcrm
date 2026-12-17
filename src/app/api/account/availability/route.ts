@@ -14,10 +14,14 @@ export async function GET() {
     const staleMs = 10 * 60 * 1000
     const isStale =
       !data?.last_seen_at || Date.now() - Date.parse(data.last_seen_at) > staleMs
+    // 'away' used to be set automatically by the old presence-heartbeat when
+    // the tab went hidden or idle. We disabled auto-away, so any stored 'away'
+    // value should be treated as 'online' on load. Only 'offline' (which
+    // requires explicit 3-step confirmation) is preserved across sessions.
     const availability =
-      isStale || (data?.status !== 'online' && data?.status !== 'away' && data?.status !== 'offline')
+      isStale || data?.status !== 'offline'
         ? 'online'
-        : (data.status as string)
+        : 'offline'
 
     return NextResponse.json({
       availability,
