@@ -62,6 +62,7 @@ export function WhatsAppProfileCard() {
 
   const [catalogs, setCatalogs] = useState<LinkedCatalog[]>([])
   const [catalogIdInput, setCatalogIdInput] = useState('')
+  const [newCatalogName, setNewCatalogName] = useState('')
   const [isCatalogVisible, setIsCatalogVisible] = useState(true)
   const [isCartEnabled, setIsCartEnabled] = useState(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -172,6 +173,28 @@ export function WhatsAppProfileCard() {
         return
       }
       toast.success('WhatsApp Catalog & Cart visibility updated on Meta!')
+    } finally {
+      setSavingCommerce(false)
+    }
+  }
+
+  async function createCatalog() {
+    const name = newCatalogName.trim() || 'WhatsApp Product Catalog'
+    setSavingCommerce(true)
+    try {
+      const res = await fetch('/api/whatsapp/commerce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create_catalog', name }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Could not create Meta Catalog')
+        return
+      }
+      if (Array.isArray(data.catalogs)) setCatalogs(data.catalogs)
+      setNewCatalogName('')
+      toast.success(`Created & linked catalog (${data.catalogId})!`)
     } finally {
       setSavingCommerce(false)
     }
@@ -404,6 +427,27 @@ export function WhatsAppProfileCard() {
                 </div>
               )}
 
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  className="min-w-48 flex-1"
+                  placeholder="New E-Commerce Catalog name (e.g. Flyongo Store)"
+                  value={newCatalogName}
+                  onChange={(e) => setNewCatalogName(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={savingCommerce}
+                  onClick={() => void createCatalog()}
+                >
+                  {savingCommerce ? (
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                  ) : (
+                    <Store className="mr-1.5 size-3.5" />
+                  )}
+                  Create &amp; Link Catalog
+                </Button>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <Input
                   className="min-w-48 flex-1"

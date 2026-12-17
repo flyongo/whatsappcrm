@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
+  META_API_BASE,
   getWhatsAppCommerceSettings,
   linkWabaProductCatalog,
   listWabaProductCatalogs,
@@ -71,6 +72,55 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'WhatsApp Cloud API not configured' }, { status: 400 })
     }
     const accessToken = decrypt(cfg.access_token)
+
+    if (body.action === 'create_catalog') {
+      const name = (body as { name?: string }).name?.trim() || 'WhatsApp Product Catalog'
+      if (!cfg.waba_id) {
+        return NextResponse.json({ error: 'WABA ID is missing in WhatsApp configuration.' }, { status: 400 })
+      }
+      const wabaRes = await fetch(
+        `${META_API_BASE}/${encodeURIComponent(cfg.waba_id)}?fields=owner_business_info`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      )
+      const wabaJson = (await wabaRes.json().catch(() => ({}))) as {
+        owner_business_info?: { id?: string }
+        error?: { message?: string }
+      }
+      const businessId = wabaJson.owner_business_info?.id
+      if (!businessId) {
+        return NextResponse.json(
+          { error: wabaJson.error?.message || 'Could not resolve Business Portfolio ID from WABA.' },
+          { status: 400 },
+        )
+      }
+      const createRes = await fetch(
+        `${META_API_BASE}/${encodeURIComponent(businessId)}/owned_product_catalogs`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ name, vertical: 'commerce' }),
+        },
+      )
+      const createJson = (await createRes.json().catch(() => ({}))) as {
+        id?: string
+        error?: { message?: string }
+      }
+      if (!createRes.ok || !createJson.id) {
+        return NextResponse.json(
+          { error: createJson.error?.message || 'Meta failed to create product catalog.' },
+          { status: 400 },
+        )
+      }
+      await linkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId: createJson.id }).catch(() => undefined)
+      await supabase
+        .from('commerce_settings')
+        .upsert({ account_id: accountId, meta_catalog_id: createJson.id }, { onConflict: 'account_id' })
+      const catalogs = await listWabaProductCatalogs({ wabaId: cfg.waba_id, accessToken }).catch(() => [])
+      return NextResponse.json({ ok: true, catalogId: createJson.id, catalogs })
+    }
 
     if (body.action === 'link_catalog') {
       const catalogId = (body.catalog_id ?? '').trim()
