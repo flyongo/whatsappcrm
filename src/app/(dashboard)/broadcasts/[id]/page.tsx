@@ -682,7 +682,7 @@ export default function BroadcastDetailPage() {
       {broadcast.status === 'draft' && <BroadcastApprovalPanel broadcastId={broadcast.id} />}
 
       {/* Stats — 6 clickable cards: Total / Sent / Delivered / Read / Replied / Failed */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         <StatCard
           label={t('stats.totalRecipients')}
           value={broadcast.total_recipients}
@@ -737,101 +737,35 @@ export default function BroadcastDetailPage() {
           active={statusFilter === 'failed'}
           onClick={() => selectStatFilter('failed')}
         />
+        {(() => {
+          const rate = metaCategory === 'Marketing' ? 0.7846 : 0.115;
+          const totalCost = broadcast.delivered_count * rate;
+          return (
+            <button
+              type="button"
+              onClick={() => void loadMetaBilling()}
+              title="Click to re-verify Meta India billing"
+              className="w-full text-left rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 transition-all duration-150 hover:border-emerald-500/50 hover:shadow-md active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-xs font-bold text-emerald-500">
+                  ₹
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <RefreshCw className={`size-2.5 ${billingLoading ? 'animate-spin' : ''}`} />
+                  {billingSource === 'meta_api' ? 'Meta API' : 'Approx.'}
+                </span>
+              </div>
+              <p className="mt-3 text-2xl font-bold text-foreground">
+                ₹{totalCost.toFixed(2)}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">
+                {metaCategory} · {broadcast.delivered_count} deliv.
+              </p>
+            </button>
+          );
+        })()}
       </div>
-
-      {/* Meta Costing & ROI Breakdown */}
-      {(() => {
-        const rate = metaCategory === 'Marketing' ? 0.78 : 0.115;
-        const totalCost = broadcast.delivered_count * rate;
-        const costPerRead = broadcast.read_count > 0 ? totalCost / broadcast.read_count : null;
-        const costPerReply = broadcast.replied_count > 0 ? totalCost / broadcast.replied_count : null;
-        const savedOnFailed = broadcast.failed_count * rate;
-        return (
-          <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">Meta WhatsApp Billing & Costing</h3>
-                  <Badge
-                    variant="outline"
-                    className={
-                      billingSource === 'meta_api'
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500 text-[10px]'
-                        : 'border-amber-500/30 bg-amber-500/10 text-amber-500 text-[10px]'
-                    }
-                  >
-                    {billingSource === 'meta_api'
-                      ? 'Verified via Meta Graph API'
-                      : 'Meta Rate Card Estimate'}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {billingSource === 'meta_api' && metaApiCost !== null
-                    ? `Meta Graph API reported $${metaApiCost.toFixed(4)} USD across ${metaApiConversations ?? 0} conversations in this window.`
-                    : 'Estimated Meta charge for delivered messages (failed messages are not billed by Meta).'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void loadMetaBilling()}
-                  disabled={billingLoading}
-                  className="h-8 gap-1.5 text-xs"
-                >
-                  <RefreshCw className={`size-3.5 ${billingLoading ? 'animate-spin' : ''}`} />
-                  Verify with Meta
-                </Button>
-              <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
-                {(['Marketing', 'Utility', 'Authentication'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setMetaCategory(cat)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                      metaCategory === cat
-                        ? 'bg-background text-foreground shadow-2xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-lg border border-border/70 bg-muted/30 p-3">
-                <p className="text-[11px] text-muted-foreground">Estimated Meta Charge</p>
-                <p className="mt-1 text-lg font-bold text-foreground">₹{totalCost.toFixed(2)}</p>
-                <p className="text-[10px] text-muted-foreground">
-                  {broadcast.delivered_count} delivered × ₹{rate}
-                </p>
-              </div>
-              <div className="rounded-lg border border-border/70 bg-muted/30 p-3">
-                <p className="text-[11px] text-muted-foreground">Cost per Read</p>
-                <p className="mt-1 text-lg font-bold text-foreground">
-                  {costPerRead !== null ? `₹${costPerRead.toFixed(2)}` : '—'}
-                </p>
-                <p className="text-[10px] text-muted-foreground">{broadcast.read_count} reads</p>
-              </div>
-              <div className="rounded-lg border border-border/70 bg-muted/30 p-3">
-                <p className="text-[11px] text-muted-foreground">Cost per Reply</p>
-                <p className="mt-1 text-lg font-bold text-foreground">
-                  {costPerReply !== null ? `₹${costPerReply.toFixed(2)}` : '—'}
-                </p>
-                <p className="text-[10px] text-muted-foreground">{broadcast.replied_count} replies</p>
-              </div>
-              <div className="rounded-lg border border-border/70 bg-emerald-500/5 p-3">
-                <p className="text-[11px] text-muted-foreground">Not Billed (Failed)</p>
-                <p className="mt-1 text-lg font-bold text-emerald-500">₹{savedOnFailed.toFixed(2)}</p>
-                <p className="text-[10px] text-muted-foreground">{broadcast.failed_count} failed</p>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Funnel & Click Tracking (PRO) */}
       <div className="grid gap-4 lg:grid-cols-3">

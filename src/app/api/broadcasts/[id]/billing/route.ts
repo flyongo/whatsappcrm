@@ -3,7 +3,7 @@ import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { decrypt } from '@/lib/whatsapp/encryption';
 
 const META_INR_RATES: Record<'Marketing' | 'Utility' | 'Authentication', number> = {
-  Marketing: 0.78,
+  Marketing: 0.7846,
   Utility: 0.115,
   Authentication: 0.115,
 };
