@@ -68,7 +68,7 @@ export default function CataloguePage() {
     description: '',
     url: '',
     retailer_id: '',
-    image_url: '',
+    image_urls: [''],
     origin_country: 'IN',
     hidden: false,
   })
@@ -171,8 +171,8 @@ export default function CataloguePage() {
 
   async function addItem() {
     if (!catalog?.id) return
-    if (!itemForm.name.trim() || !itemForm.price.trim()) {
-      toast.error('Item name and Price (₹) are required')
+    if (!itemForm.name.trim()) {
+      toast.error('Item name is required')
       return
     }
     setSaving(true)
@@ -199,7 +199,7 @@ export default function CataloguePage() {
         description: '',
         url: '',
         retailer_id: '',
-        image_url: '',
+        image_urls: [''],
         origin_country: 'IN',
         hidden: false,
       })
@@ -478,10 +478,10 @@ export default function CataloguePage() {
               />
             </div>
             <div className="space-y-1">
-              <Label>Price ₹ (Recommended) *</Label>
+              <Label>Price ₹ (Recommended)</Label>
               <Input
                 type="number"
-                placeholder="24999"
+                placeholder="Optional (e.g. 24999)"
                 value={itemForm.price}
                 onChange={(e) => setItemForm((p) => ({ ...p, price: e.target.value }))}
               />
@@ -495,13 +495,55 @@ export default function CataloguePage() {
                 onChange={(e) => setItemForm((p) => ({ ...p, sale_price: e.target.value }))}
               />
             </div>
-            <div className="space-y-1 sm:col-span-2">
-              <Label>Image URL</Label>
-              <Input
-                placeholder="https://..."
-                value={itemForm.image_url}
-                onChange={(e) => setItemForm((p) => ({ ...p, image_url: e.target.value }))}
-              />
+            <div className="space-y-2 sm:col-span-2">
+              <div className="flex items-center justify-between">
+                <Label>Images (optional, up to 10)</Label>
+                {itemForm.image_urls.length < 10 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() =>
+                      setItemForm((p) => ({ ...p, image_urls: [...p.image_urls, ''] }))
+                    }
+                  >
+                    <Plus className="mr-1 size-3" /> Add image ({itemForm.image_urls.length}/10)
+                  </Button>
+                )}
+              </div>
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                {itemForm.image_urls.map((imgUrl, idx) => (
+                  <div key={idx} className="flex items-center gap-1.5">
+                    <Input
+                      placeholder={`Image ${idx + 1} URL (https://...)`}
+                      value={imgUrl}
+                      onChange={(e) =>
+                        setItemForm((p) => {
+                          const next = [...p.image_urls]
+                          next[idx] = e.target.value
+                          return { ...p, image_urls: next }
+                        })
+                      }
+                    />
+                    {itemForm.image_urls.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() =>
+                          setItemForm((p) => ({
+                            ...p,
+                            image_urls: p.image_urls.filter((_, i) => i !== idx),
+                          }))
+                        }
+                      >
+                        <Trash2 className="size-3.5 text-destructive" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="space-y-1 sm:col-span-2">
               <Label>Description (optional)</Label>
@@ -529,11 +571,21 @@ export default function CataloguePage() {
             </div>
             <div className="space-y-1">
               <Label>Country of origin (required)</Label>
-              <Input
-                placeholder="IN"
+              <select
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
                 value={itemForm.origin_country}
                 onChange={(e) => setItemForm((p) => ({ ...p, origin_country: e.target.value }))}
-              />
+              >
+                <option value="IN">India (IN)</option>
+                <option value="AE">United Arab Emirates (AE)</option>
+                <option value="US">United States (US)</option>
+                <option value="GB">United Kingdom (GB)</option>
+                <option value="SG">Singapore (SG)</option>
+                <option value="TH">Thailand (TH)</option>
+                <option value="MY">Malaysia (MY)</option>
+                <option value="ID">Indonesia (ID)</option>
+                <option value="VN">Vietnam (VN)</option>
+              </select>
             </div>
             <div className="flex items-end pb-2">
               <label className="flex items-center gap-2 text-xs text-muted-foreground">

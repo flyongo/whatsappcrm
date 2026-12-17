@@ -65,6 +65,7 @@ export async function POST(request: Request) {
         url?: string
         retailer_id?: string
         image_url?: string
+        image_urls?: string[]
         origin_country?: string
         hidden?: boolean
       }
@@ -117,29 +118,32 @@ export async function POST(request: Request) {
     if (body.action === 'add_catalog_item') {
       const catalogId = (body.catalog_id ?? '').trim()
       const item = body.item
-      if (!catalogId || !item?.name?.trim() || !item?.price) {
-        return NextResponse.json({ error: 'catalog_id, name, and price are required' }, { status: 400 })
-      }
-      const pricePaise = Math.round(Number(item.price) * 100)
-      if (!Number.isFinite(pricePaise) || pricePaise <= 0) {
-        return NextResponse.json({ error: 'Enter a valid positive price in INR' }, { status: 400 })
+      if (!catalogId || !item?.name?.trim()) {
+        return NextResponse.json({ error: 'catalog_id and item name are required' }, { status: 400 })
       }
       const payload: Record<string, unknown> = {
         retailer_id: (item.retailer_id || `SKU-${Date.now()}`).trim(),
         name: item.name.trim(),
-        price: pricePaise,
-        currency: 'INR',
         availability: 'in stock',
         condition: 'new',
         visibility: item.hidden ? 'hidden' : 'published',
         origin_country: (item.origin_country || 'IN').trim().toUpperCase(),
+      }
+      if (item.price && Number(item.price) > 0) {
+        payload.price = Math.round(Number(item.price) * 100)
+        payload.currency = 'INR'
       }
       if (item.sale_price && Number(item.sale_price) > 0) {
         payload.sale_price = Math.round(Number(item.sale_price) * 100)
       }
       if (item.description?.trim()) payload.description = item.description.trim()
       if (item.url?.trim()) payload.url = item.url.trim()
-      if (item.image_url?.trim()) payload.image_url = item.image_url.trim()
+      const imgs = (item.image_urls?.length ? item.image_urls : item.image_url ? [item.image_url] : [])
+        .map((u) => u.trim())
+        .filter(Boolean)
+        .slice(0, 10)
+      if (imgs[0]) payload.image_url = imgs[0]
+      if (imgs.length > 1) payload.additional_image_urls = imgs.slice(1)
 
       const res = await fetch(
         `${META_API_BASE}/${encodeURIComponent(catalogId)}/products`,
