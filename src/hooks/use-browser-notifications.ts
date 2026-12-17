@@ -13,6 +13,10 @@ import {
   stopCallRingtone,
 } from "@/lib/notifications/sound";
 import { subscribeDeviceToWebPush } from "@/lib/notifications/push-client";
+import {
+  dismissHeadsUpCall,
+  emitHeadsUpNotification,
+} from "@/components/notifications/heads-up-notification-center";
 import type { Message } from "@/types";
 
 async function showOsNotification(
@@ -131,15 +135,25 @@ export function useBrowserNotifications(): void {
 
   useEffect(() => {
     if (!enabled) return;
-    if (getNotificationPermission() !== "granted") return;
 
-    // Register & sync this device's PushSubscription so alerts arrive even when closed.
-    void subscribeDeviceToWebPush(isNotifySoundEnabled());
+    // Register & sync this device's PushSubscription when OS permission is granted.
+    if (getNotificationPermission() === "granted") {
+      void subscribeDeviceToWebPush(isNotifySoundEnabled());
+    }
 
     const onSwMessage = (event: MessageEvent) => {
       if (event.data?.type === "WACRM_PUSH_ALERT") {
         if (event.data.isCall) startCallRingtone();
         else playMessageChime();
+        if (event.data.title) {
+          emitHeadsUpNotification({
+            id: `sw-${Date.now()}`,
+            title: event.data.title,
+            body: event.data.body || "",
+            url: event.data.url || "/inbox",
+            isCall: Boolean(event.data.isCall),
+          });
+        }
       }
     };
     if ("serviceWorker" in navigator) {
@@ -170,21 +184,30 @@ export function useBrowserNotifications(): void {
 
       try {
         playMessageChime();
-        await showOsNotification(
+        emitHeadsUpNotification({
+          id: msg.id,
           title,
-          {
-            body,
-            // One alert per conversation: a second message from the same
-            // customer replaces the first instead of stacking.
-            tag: msg.conversation_id,
-            icon: "/icons/icon-any-192.png",
-            badge: "/icons/icon-any-192.png",
-            renotify: true,
-            vibrate: [140, 60, 140],
-            data: { url: conversationHref(msg.conversation_id) },
-          },
-          () => router.push(conversationHref(msg.conversation_id)),
-        );
+          body,
+          url: conversationHref(msg.conversation_id),
+          conversationId: msg.conversation_id,
+        });
+        if (getNotificationPermission() === "granted") {
+          await showOsNotification(
+            title,
+            {
+              body,
+              // One alert per conversation: a second message from the same
+              // customer replaces the first instead of stacking.
+              tag: msg.conversation_id,
+              icon: "/icons/icon-any-192.png",
+              badge: "/icons/icon-any-192.png",
+              renotify: true,
+              vibrate: [140, 60, 140],
+              data: { url: conversationHref(msg.conversation_id) },
+            },
+            () => router.push(conversationHref(msg.conversation_id)),
+          );
+        }
       } catch (err) {
         // Some browsers throw from the constructor (e.g. Android Chrome
         // requires a service worker). Non-fatal.
@@ -198,9 +221,6 @@ export function useBrowserNotifications(): void {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages" },
         (payload) => {
-          // Re-check every time: the user can revoke permission in the
-          // browser without the preference flipping.
-          if (getNotificationPermission() !== "granted") return;
           const msg = payload.new as Message;
           const shouldNotify = shouldNotifyForMessage(msg, {
             documentVisible: document.visibilityState === "visible",
@@ -233,43 +253,38 @@ export function useBrowserNotifications(): void {
               ? conversationHref(call.conversation_id)
               : "/inbox";
             const toastId = `wa-call-${call.id ?? caller}`;
-            toast.info(`Incoming WhatsApp Call from ${caller}`, {
+            emitHeadsUpNotification({
               id: toastId,
-              duration: 30000,
-              action: {
-                label: "Open Chat",
-                onClick: () => {
+              title: caller,
+              body: `${caller} is calling on WhatsApp`,
+              url,
+              conversationId: call.conversation_id ?? undefined,
+              isCall: true,
+            });
+            if (getNotificationPermission() === "granted") {
+              void showOsNotification(
+                "Incoming WhatsApp Call",
+                {
+                  body: `${caller} is calling on WhatsApp`,
+                  tag: toastId,
+                  icon: "/icons/icon-any-192.png",
+                  badge: "/icons/icon-any-192.png",
+                  requireInteraction: true,
+                  renotify: true,
+                  vibrate: [300, 150, 300, 150, 300],
+                  data: { url },
+                },
+                () => {
                   stopCallRingtone();
                   router.push(url);
                 },
-              },
-              cancel: {
-                label: "Dismiss",
-                onClick: () => stopCallRingtone(),
-              },
-            });
-            void showOsNotification(
-              "Incoming WhatsApp Call",
-              {
-                body: `${caller} is calling on WhatsApp`,
-                tag: toastId,
-                icon: "/icons/icon-any-192.png",
-                badge: "/icons/icon-any-192.png",
-                requireInteraction: true,
-                renotify: true,
-                vibrate: [300, 150, 300, 150, 300],
-                data: { url },
-              },
-              () => {
-                stopCallRingtone();
-                router.push(url);
-              },
-            ).catch((err) =>
-              console.error(
-                "[useBrowserNotifications] call notify failed:",
-                err,
-              ),
-            );
+              ).catch((err) =>
+                console.error(
+                  "[useBrowserNotifications] call notify failed:",
+                  err,
+                ),
+              );
+            }
           } else if (
             call.status === "ended" ||
             call.status === "rejected" ||
@@ -278,6 +293,7 @@ export function useBrowserNotifications(): void {
             call.status === "terminated"
           ) {
             stopCallRingtone();
+            dismissHeadsUpCall(call.id ? `wa-call-${call.id}` : undefined);
             if (call.id) toast.dismiss(`wa-call-${call.id}`);
           }
         },

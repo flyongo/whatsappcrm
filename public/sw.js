@@ -1,5 +1,5 @@
-// WhatsApp CRM Service Worker — enables 1-click desktop/mobile PWA install,
-// reliable Android/Desktop/iOS notifications, and tap-to-open conversation routing.
+// WhatsApp CRM Service Worker v2 — enables 1-click desktop/mobile PWA install,
+// reliable Android/Desktop/iOS notifications with action buttons, and tap-to-open routing.
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -15,6 +15,8 @@ self.addEventListener('fetch', () => {});
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  if (event.action === 'dismiss') return;
+
   const targetUrl =
     (event.notification.data && event.notification.data.url) || '/inbox';
 
@@ -48,12 +50,15 @@ self.addEventListener('push', (event) => {
     payload = { title: 'New WhatsApp Message', body: event.data.text() };
   }
   const title = payload.title || 'New WhatsApp Message';
+  const body = payload.body || '';
+  const url = payload.url || '/inbox';
   const isCall = Boolean(payload.isCall || payload.kind === 'call');
   const soundEnabled = payload.sound !== false;
+
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(title, {
-        body: payload.body || '',
+        body,
         icon: payload.icon || '/icons/icon-any-192.png',
         badge: '/icons/icon-any-192.png',
         tag: payload.tag || (isCall ? 'wa-incoming-call' : 'wa-message'),
@@ -61,20 +66,31 @@ self.addEventListener('push', (event) => {
         silent: !soundEnabled,
         requireInteraction: isCall,
         vibrate: isCall ? [400, 150, 400, 150, 400] : [200, 100, 200],
-        data: { url: payload.url || '/inbox' },
+        actions: isCall
+          ? [
+              { action: 'open', title: 'Answer / Open' },
+              { action: 'dismiss', title: 'Dismiss' },
+            ]
+          : [
+              { action: 'open', title: 'Open Chat' },
+              { action: 'dismiss', title: 'Dismiss' },
+            ],
+        data: { url },
       }),
-      soundEnabled
-        ? self.clients
-            .matchAll({ type: 'window', includeUncontrolled: true })
-            .then((clients) => {
-              for (const client of clients) {
-                client.postMessage({
-                  type: 'WACRM_PUSH_ALERT',
-                  isCall,
-                });
-              }
-            })
-        : Promise.resolve(),
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clients) => {
+          for (const client of clients) {
+            client.postMessage({
+              type: 'WACRM_PUSH_ALERT',
+              isCall,
+              soundEnabled,
+              title,
+              body,
+              url,
+            });
+          }
+        }),
     ]),
   );
 });
