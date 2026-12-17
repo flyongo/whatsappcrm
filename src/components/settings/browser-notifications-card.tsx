@@ -15,6 +15,12 @@ import {
 } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { useBrowserNotifyPref } from '@/hooks/use-browser-notifications';
+import {
+  DEFAULT_WA_NOTIFY_PREFS,
+  readWhatsAppNotifyPrefs,
+  writeWhatsAppNotifyPrefs,
+  type WhatsAppNotifyPrefs,
+} from '@/lib/notifications/whatsapp-notify-prefs';
 import { PwaInstallButton } from '@/components/notifications/pwa-install-button';
 import {
   isNotifySoundEnabled,
@@ -58,6 +64,14 @@ const serverPermission = (): BrowserNotifyPermission => 'unsupported';
  */
 export function BrowserNotificationsCard({ className }: { className?: string }) {
   const t = useTranslations('Settings.browserNotifications');
+  const [waPrefs, setWaPrefs] = useState<WhatsAppNotifyPrefs>(() =>
+    typeof window !== 'undefined' ? readWhatsAppNotifyPrefs() : DEFAULT_WA_NOTIFY_PREFS,
+  );
+  function updateWaPrefs(patch: Partial<WhatsAppNotifyPrefs>) {
+    const next = { ...waPrefs, ...patch };
+    setWaPrefs(next);
+    writeWhatsAppNotifyPrefs(next);
+  }
   const enabled = useBrowserNotifyPref();
   const permission = useSyncExternalStore(
     subscribePermission,
@@ -239,7 +253,105 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
                 <BellRing className="size-4" />
                 {t('sendTest')}
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => playMessageChime()}
+              >
+                <Volume2 className="size-4" />
+                Test WhatsApp Sound
+              </Button>
               <PwaInstallButton />
+            </div>
+
+            {/* WhatsApp-Native Notification Controls */}
+            <div className="space-y-3 rounded-xl border border-border/70 bg-muted/15 p-3.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                WhatsApp App Notification Controls
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs">
+                  <span className="font-medium text-foreground">Show notification banner</span>
+                  <select
+                    className="rounded border border-border bg-background px-2 py-1 text-xs"
+                    value={waPrefs.bannerMode}
+                    onChange={(e) =>
+                      updateWaPrefs({ bannerMode: e.target.value as WhatsAppNotifyPrefs['bannerMode'] })
+                    }
+                  >
+                    <option value="always">Always</option>
+                    <option value="open_only">Only when app is open</option>
+                    <option value="never">Never</option>
+                  </select>
+                </label>
+
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs">
+                  <span className="font-medium text-foreground">Taskbar notification badge</span>
+                  <select
+                    className="rounded border border-border bg-background px-2 py-1 text-xs"
+                    value={waPrefs.badgeMode}
+                    onChange={(e) =>
+                      updateWaPrefs({ badgeMode: e.target.value as WhatsAppNotifyPrefs['badgeMode'] })
+                    }
+                  >
+                    <option value="always">Always</option>
+                    <option value="never">Never</option>
+                  </select>
+                </label>
+
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs">
+                  <span className="font-medium text-foreground">Message tone</span>
+                  <select
+                    className="rounded border border-border bg-background px-2 py-1 text-xs"
+                    value={waPrefs.messageTone}
+                    onChange={(e) => {
+                      const tone = e.target.value as WhatsAppNotifyPrefs['messageTone'];
+                      updateWaPrefs({ messageTone: tone });
+                      if (tone !== 'mute') playMessageChime();
+                    }}
+                  >
+                    <option value="default">Default (WhatsApp)</option>
+                    <option value="chime">Chime</option>
+                    <option value="pop">Pop</option>
+                    <option value="mute">Mute</option>
+                  </select>
+                </label>
+
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs">
+                  <span className="font-medium text-foreground">Show message previews</span>
+                  <Switch
+                    checked={waPrefs.showPreviews}
+                    onCheckedChange={(v) => updateWaPrefs({ showPreviews: v })}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs">
+                  <span className="font-medium text-foreground">Incoming calls alerts &amp; ringtone</span>
+                  <Switch
+                    checked={waPrefs.callsEnabled && waPrefs.callsSoundEnabled}
+                    onCheckedChange={(v) =>
+                      updateWaPrefs({ callsEnabled: v, callsSoundEnabled: v })
+                    }
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs">
+                  <span className="font-medium text-foreground">Reaction notifications</span>
+                  <Switch
+                    checked={waPrefs.reactionNotifications}
+                    onCheckedChange={(v) => updateWaPrefs({ reactionNotifications: v })}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs sm:col-span-2">
+                  <span className="font-medium text-foreground">Play sound for outgoing messages</span>
+                  <Switch
+                    checked={waPrefs.outgoingSoundEnabled}
+                    onCheckedChange={(v) => updateWaPrefs({ outgoingSoundEnabled: v })}
+                  />
+                </div>
+              </div>
             </div>
           </>
         )}
