@@ -54,7 +54,8 @@ export async function POST(request: Request) {
   try {
     const { supabase, accountId } = await requireRole('admin')
     const body = (await request.json().catch(() => null)) as {
-      action?: 'toggle_settings' | 'link_catalog' | 'unlink_catalog' | 'create_catalog' | 'add_catalog_item'
+      action?: 'toggle_settings' | 'link_catalog' | 'unlink_catalog' | 'create_catalog' | 'add_catalog_item' | 'list_catalog_items' | 'delete_catalog_item'
+      product_id?: string
       name?: string
       item?: {
         name?: string
@@ -84,6 +85,34 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'WhatsApp Cloud API not configured' }, { status: 400 })
     }
     const accessToken = decrypt(cfg.access_token)
+
+    if (body.action === 'list_catalog_items') {
+      const catalogId = (body.catalog_id ?? '').trim()
+      if (!catalogId) return NextResponse.json({ error: 'catalog_id is required' }, { status: 400 })
+      const res = await fetch(
+        `${META_API_BASE}/${encodeURIComponent(catalogId)}/products?fields=id,retailer_id,name,description,price,sale_price,currency,availability,visibility,image_url,url&limit=100`,
+        { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' },
+      )
+      const json = (await res.json().catch(() => ({}))) as { data?: unknown[]; error?: { message?: string } }
+      if (!res.ok) {
+        return NextResponse.json({ error: json.error?.message || 'Failed to fetch catalog products' }, { status: 400 })
+      }
+      return NextResponse.json({ ok: true, items: json.data ?? [] })
+    }
+
+    if (body.action === 'delete_catalog_item') {
+      const productId = (body.product_id ?? '').trim()
+      if (!productId) return NextResponse.json({ error: 'product_id is required' }, { status: 400 })
+      const res = await fetch(`${META_API_BASE}/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
+      if (!res.ok) {
+        return NextResponse.json({ error: json.error?.message || 'Failed to delete product' }, { status: 400 })
+      }
+      return NextResponse.json({ ok: true })
+    }
 
     if (body.action === 'add_catalog_item') {
       const catalogId = (body.catalog_id ?? '').trim()
@@ -177,6 +206,13 @@ export async function POST(request: Request) {
           { status: 400 },
         )
       }
+      // Enforce strict 1-to-1: unlink any other catalog linked to this WABA first.
+      const existing = await listWabaProductCatalogs({ wabaId: cfg.waba_id, accessToken }).catch(() => [])
+      for (const old of existing) {
+        if (old.id !== createJson.id) {
+          await unlinkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId: old.id }).catch(() => undefined)
+        }
+      }
       await linkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId: createJson.id }).catch(() => undefined)
       await supabase
         .from('commerce_settings')
@@ -195,6 +231,13 @@ export async function POST(request: Request) {
         )
       }
       try {
+        // Enforce strict 1-to-1: unlink any other catalog linked to this WABA first.
+        const existing = await listWabaProductCatalogs({ wabaId: cfg.waba_id, accessToken }).catch(() => [])
+        for (const old of existing) {
+          if (old.id !== catalogId) {
+            await unlinkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId: old.id }).catch(() => undefined)
+          }
+        }
         await linkWabaProductCatalog({ wabaId: cfg.waba_id, accessToken, catalogId })
       } catch (metaErr) {
         const rawMsg =

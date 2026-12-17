@@ -1,0 +1,561 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import {
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  ShoppingCart,
+  Store,
+  Trash2,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+
+interface LinkedCatalog {
+  id: string
+  name?: string
+  product_count?: number
+}
+
+interface CatalogProduct {
+  id: string
+  retailer_id?: string
+  name?: string
+  description?: string
+  price?: string
+  sale_price?: string
+  currency?: string
+  availability?: string
+  visibility?: string
+  image_url?: string
+  url?: string
+}
+
+export default function CataloguePage() {
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [catalog, setCatalog] = useState<LinkedCatalog | null>(null)
+  const [items, setItems] = useState<CatalogProduct[]>([])
+  const [itemsLoading, setItemsLoading] = useState(false)
+  const [isCatalogVisible, setIsCatalogVisible] = useState(true)
+  const [isCartEnabled, setIsCartEnabled] = useState(true)
+  const [search, setSearch] = useState('')
+  const [addOpen, setAddOpen] = useState(false)
+  const [newCatalogName, setNewCatalogName] = useState('')
+  const [itemForm, setItemForm] = useState({
+    name: '',
+    price: '',
+    sale_price: '',
+    description: '',
+    url: '',
+    retailer_id: '',
+    image_url: '',
+    origin_country: 'IN',
+    hidden: false,
+  })
+
+  const loadItems = useCallback(async (catalogId: string) => {
+    setItemsLoading(true)
+    try {
+      const res = await fetch('/api/whatsapp/commerce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'list_catalog_items', catalog_id: catalogId }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && Array.isArray(data.items)) {
+        setItems(data.items)
+      }
+    } finally {
+      setItemsLoading(false)
+    }
+  }, [])
+
+  const loadCommerce = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/whatsapp/commerce', { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (data.settings) {
+        if (typeof data.settings.is_catalog_visible === 'boolean') {
+          setIsCatalogVisible(data.settings.is_catalog_visible)
+        }
+        if (typeof data.settings.is_cart_enabled === 'boolean') {
+          setIsCartEnabled(data.settings.is_cart_enabled)
+        }
+      }
+      const primary: LinkedCatalog | null =
+        Array.isArray(data.catalogs) && data.catalogs.length > 0 ? data.catalogs[0] : null
+      setCatalog(primary)
+      if (primary?.id) {
+        await loadItems(primary.id)
+      } else {
+        setItems([])
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [loadItems])
+
+  useEffect(() => {
+    void loadCommerce()
+  }, [loadCommerce])
+
+  async function updateToggles(nextVisible: boolean, nextCart: boolean) {
+    setIsCatalogVisible(nextVisible)
+    setIsCartEnabled(nextCart)
+    setSaving(true)
+    try {
+      const res = await fetch('/api/whatsapp/commerce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'toggle_settings',
+          is_catalog_visible: nextVisible,
+          is_cart_enabled: nextCart,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to update storefront settings')
+        return
+      }
+      toast.success('Storefront settings synced with Meta')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function createAndLinkCatalog() {
+    setSaving(true)
+    try {
+      const res = await fetch('/api/whatsapp/commerce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_catalog',
+          name: newCatalogName.trim() || 'WhatsApp Product Catalog',
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Could not create Meta catalog')
+        return
+      }
+      setNewCatalogName('')
+      toast.success('WhatsApp Catalog created & linked (1-to-1)!')
+      await loadCommerce()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function addItem() {
+    if (!catalog?.id) return
+    if (!itemForm.name.trim() || !itemForm.price.trim()) {
+      toast.error('Item name and Price (₹) are required')
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch('/api/whatsapp/commerce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add_catalog_item',
+          catalog_id: catalog.id,
+          item: itemForm,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to add item to Meta catalog')
+        return
+      }
+      setAddOpen(false)
+      setItemForm({
+        name: '',
+        price: '',
+        sale_price: '',
+        description: '',
+        url: '',
+        retailer_id: '',
+        image_url: '',
+        origin_country: 'IN',
+        hidden: false,
+      })
+      toast.success('Item added to WhatsApp Catalogue!')
+      await loadItems(catalog.id)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function deleteItem(productId: string) {
+    if (!catalog?.id) return
+    setSaving(true)
+    try {
+      const res = await fetch('/api/whatsapp/commerce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_catalog_item', product_id: productId }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to delete item')
+        return
+      }
+      setItems((prev) => prev.filter((p) => p.id !== productId))
+      toast.success('Item removed from Meta Catalogue')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return items
+    return items.filter(
+      (i) =>
+        i.name?.toLowerCase().includes(q) ||
+        i.retailer_id?.toLowerCase().includes(q) ||
+        i.description?.toLowerCase().includes(q),
+    )
+  }, [items, search])
+
+  return (
+    <div className="animate-in fade-in-50 slide-in-from-bottom-2 space-y-6 duration-200">
+      {/* Hero Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card/80 p-5 shadow-xs backdrop-blur-md">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Store className="size-5 text-primary" />
+            <h1 className="text-xl font-bold tracking-tight text-foreground">
+              WhatsApp Catalogue
+            </h1>
+            <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              1-to-1 Linked
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {catalog
+              ? `${catalog.name || 'WhatsApp Product Catalog'} · ID: ${catalog.id} · ${items.length} items`
+              : 'One WhatsApp Business API number links strictly to one Meta E-Commerce Catalog.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {catalog && (
+            <>
+              <label className="flex items-center gap-2 rounded-xl border border-border bg-background/60 px-3 py-2 text-xs font-medium">
+                <ShoppingBag className="size-3.5 text-primary" />
+                <span>Storefront</span>
+                <Switch
+                  checked={isCatalogVisible}
+                  disabled={saving}
+                  onCheckedChange={(v) => void updateToggles(v, isCartEnabled)}
+                />
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-border bg-background/60 px-3 py-2 text-xs font-medium">
+                <ShoppingCart className="size-3.5 text-primary" />
+                <span>In-Chat Cart</span>
+                <Switch
+                  checked={isCartEnabled}
+                  disabled={saving}
+                  onCheckedChange={(v) => void updateToggles(isCatalogVisible, v)}
+                />
+              </label>
+              <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
+                <Plus className="mr-1.5 size-4" />
+                Add new item
+              </Button>
+            </>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={loading || itemsLoading}
+            onClick={() => void loadCommerce()}
+          >
+            <RefreshCw className={`size-3.5 ${loading || itemsLoading ? 'animate-spin' : ''}`} />
+          </Button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="flex h-48 items-center justify-center rounded-2xl border border-border bg-card/60">
+          <Loader2 className="size-6 animate-spin text-primary" />
+        </div>
+      ) : !catalog ? (
+        <div className="rounded-2xl border border-border bg-card/80 p-6 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-foreground">
+              Create &amp; Link Your WhatsApp Catalog
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Only one catalog can be linked to your WhatsApp Business API number. Create one below or link an existing E-Commerce Catalog in{' '}
+              <Link href="/settings?tab=whatsapp" className="text-primary underline">
+                Settings → WhatsApp
+              </Link>
+              .
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 max-w-lg">
+            <Input
+              placeholder="Catalog name (e.g. Flyongo Store)"
+              value={newCatalogName}
+              onChange={(e) => setNewCatalogName(e.target.value)}
+            />
+            <Button type="button" disabled={saving} onClick={() => void createAndLinkCatalog()}>
+              {saving ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <Plus className="mr-1.5 size-4" />}
+              Create &amp; Link Catalog
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="relative max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              placeholder="Search items by name, SKU, or description..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-card/40 py-14 text-center">
+              <ShoppingBag className="size-8 text-muted-foreground/60" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-foreground">
+                  {items.length === 0 ? 'Your WhatsApp Catalogue is empty' : 'No matching items'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Add products or services so customers can browse and order directly inside WhatsApp.
+                </p>
+              </div>
+              {items.length === 0 && (
+                <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
+                  <Plus className="mr-1.5 size-4" />
+                  Add first item
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {filtered.map((item) => {
+                const isHidden = item.visibility === 'hidden'
+                return (
+                  <div
+                    key={item.id}
+                    className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card/80 transition-all hover:border-primary/40 hover:shadow-md"
+                  >
+                    <div>
+                      <div className="relative aspect-[4/3] w-full bg-muted/40 overflow-hidden">
+                        {item.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.image_url}
+                            alt={item.name || 'Catalog product'}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-muted-foreground/40">
+                            <ShoppingBag className="size-10" />
+                          </div>
+                        )}
+                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-medium backdrop-blur-xs">
+                          {isHidden ? (
+                            <>
+                              <EyeOff className="size-3 text-amber-500" /> Hidden
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="size-3 text-emerald-500" /> Live
+                            </>
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="line-clamp-1 text-sm font-semibold text-foreground">
+                            {item.name || 'Untitled Item'}
+                          </h3>
+                        </div>
+                        {item.retailer_id && (
+                          <p className="font-mono text-[11px] text-muted-foreground">
+                            SKU: {item.retailer_id}
+                          </p>
+                        )}
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-base font-bold text-foreground">
+                            {item.sale_price || item.price || '—'}
+                          </span>
+                          {item.sale_price && item.price && (
+                            <span className="text-xs text-muted-foreground line-through">
+                              {item.price}
+                            </span>
+                          )}
+                        </div>
+                        {item.description && (
+                          <p className="line-clamp-2 text-xs text-muted-foreground">
+                            {item.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-border/60 px-4 py-2.5">
+                      {item.url ? (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                        >
+                          View link <ExternalLink className="size-3" />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground">No external URL</span>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={saving}
+                        onClick={() => void deleteItem(item.id)}
+                        aria-label="Delete item"
+                      >
+                        <Trash2 className="size-3.5 text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Add New Item Dialog */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add new item to Catalogue</DialogTitle>
+            <DialogDescription>
+              Published directly to {catalog?.name || 'your WhatsApp Product Catalog'} on Meta.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2 sm:grid-cols-2">
+            <div className="space-y-1 sm:col-span-2">
+              <Label>Name *</Label>
+              <Input
+                placeholder="e.g. Dubai 4N/5D Holiday Package"
+                value={itemForm.name}
+                onChange={(e) => setItemForm((p) => ({ ...p, name: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Price ₹ (Recommended) *</Label>
+              <Input
+                type="number"
+                placeholder="24999"
+                value={itemForm.price}
+                onChange={(e) => setItemForm((p) => ({ ...p, price: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Sale price ₹</Label>
+              <Input
+                type="number"
+                placeholder="Optional"
+                value={itemForm.sale_price}
+                onChange={(e) => setItemForm((p) => ({ ...p, sale_price: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>Image URL</Label>
+              <Input
+                placeholder="https://..."
+                value={itemForm.image_url}
+                onChange={(e) => setItemForm((p) => ({ ...p, image_url: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>Description (optional)</Label>
+              <Input
+                placeholder="Highlights, inclusions, or key details"
+                value={itemForm.description}
+                onChange={(e) => setItemForm((p) => ({ ...p, description: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Link (optional)</Label>
+              <Input
+                placeholder="https://flyongo.com/..."
+                value={itemForm.url}
+                onChange={(e) => setItemForm((p) => ({ ...p, url: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Item code / SKU</Label>
+              <Input
+                placeholder="Optional SKU"
+                value={itemForm.retailer_id}
+                onChange={(e) => setItemForm((p) => ({ ...p, retailer_id: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Country of origin (required)</Label>
+              <Input
+                placeholder="IN"
+                value={itemForm.origin_country}
+                onChange={(e) => setItemForm((p) => ({ ...p, origin_country: e.target.value }))}
+              />
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Switch
+                  checked={itemForm.hidden}
+                  onCheckedChange={(v) => setItemForm((p) => ({ ...p, hidden: v }))}
+                />
+                Hide item
+              </label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={saving} onClick={() => void addItem()}>
+              {saving && <Loader2 className="mr-1.5 size-4 animate-spin" />}
+              Add to catalogue
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

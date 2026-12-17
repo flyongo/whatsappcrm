@@ -21,6 +21,7 @@
     "primaryNav": "Primary",
     "dashboard": "Dashboard",
     "inbox": "Inbox",
+    "catalogue": "Catalogue",
     "notifications": "Notifications",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
@@ -54,6 +55,7 @@
   "Header": {
     "dashboard": "Dashboard",
     "inbox": "Inbox",
+    "catalogue": "Catalogue",
     "notifications": "Notifications",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
@@ -2182,6 +2184,7 @@
       "fields": "Fields & tags",
       "deals": "Deals & currency",
       "inbox": "Inbox",
+    "catalogue": "Catalogue",
       "members": "Team members",
       "api": "API keys",
       "connectors": "Connectors",

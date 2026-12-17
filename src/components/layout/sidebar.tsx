@@ -23,6 +23,7 @@ import {
   MessageSquare,
   Phone,
   Plane,
+  Store,
   Radio,
   Settings,
   Shield,
@@ -109,6 +110,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
       { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
+      { href: "/catalogue", labelKey: "catalogue", icon: Store },
       { href: "/notifications", labelKey: "notifications", icon: Bell },
     ],
   },
