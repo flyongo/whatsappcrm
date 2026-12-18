@@ -101,7 +101,7 @@ export function Step2SelectAudience({
     },
   ], [t]);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [contactLists, setContactLists] = useState<Array<{ id: string; name: string; member_count?: number }>>([]);
+  const [contactLists, setContactLists] = useState<Array<{ id: string; name: string; member_count?: number; created_at?: string }>>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [pastBroadcasts, setPastBroadcasts] = useState<BroadcastSummaryOption[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
@@ -426,10 +426,10 @@ export function Step2SelectAudience({
         <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4">
           <div>
             <p className="text-sm font-medium text-foreground">
-              {t('selectAudience.uploadCsv')}
+              Upload File
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {t('selectAudience.csvFormatDesc')}
+              Supports Excel (.xlsx, .xls), CSV, TSV, or Text (.txt) files. 10-digit numbers auto-prefix +91.
             </p>
           </div>
 
@@ -446,7 +446,7 @@ export function Step2SelectAudience({
               )}
             </div>
             <p className="text-sm text-foreground">
-              {csvFileName ?? t('selectAudience.uploadCsv')}
+              {csvFileName ?? 'Upload File'}
             </p>
             {csvCount > 0 && (
               <p className="text-xs text-primary">
@@ -577,6 +577,11 @@ export function Step2SelectAudience({
                     }`}
                   >
                     <span>{list.name}</span>
+                    {list.created_at?.slice(0, 10) === new Date().toISOString().slice(0, 10) && (
+                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
+                        Today
+                      </span>
+                    )}
                     {typeof list.member_count === 'number' && (
                       <span className="opacity-75">({list.member_count})</span>
                     )}
