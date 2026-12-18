@@ -11,7 +11,7 @@ export interface CustomFieldFilter {
   value: string;
 }
 
-export type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv' | 'retarget';
+export type AudienceType = 'all' | 'tags' | 'list' | 'custom_field' | 'csv' | 'retarget';
 
 export type RetargetSegment = 'delivered_not_replied' | 'read' | 'not_read' | 'failed';
 
@@ -23,6 +23,7 @@ export interface CsvAudienceRow {
 export interface AudienceConfig {
   type: AudienceType;
   tagIds?: string[];
+  listIds?: string[];
   customField?: CustomFieldFilter;
   csvContacts?: CsvAudienceRow[];
   /** Save uploaded file contacts into a named Contacts group/tag (default true). */
@@ -158,6 +159,14 @@ async function fetchAudienceContactIds(
 ): Promise<Set<string> | null> {
   if (audience.type === 'tags' && audience.tagIds && audience.tagIds.length > 0) {
     return fetchTaggedContactIds(db, audience.tagIds);
+  }
+  if (audience.type === 'list' && audience.listIds && audience.listIds.length > 0) {
+    const { data, error } = await db
+      .from('contact_list_members')
+      .select('contact_id')
+      .in('list_id', audience.listIds);
+    if (error) throw new Error(error.message);
+    return Array.from(new Set((data ?? []).map((r: { contact_id: string }) => r.contact_id)));
   }
   if (audience.type === 'custom_field' && hasCustomFieldFilter(audience)) {
     return fetchCustomFieldContactIds(db, audience.customField);

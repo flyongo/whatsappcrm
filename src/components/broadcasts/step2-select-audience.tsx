@@ -76,6 +76,12 @@ export function Step2SelectAudience({
       icon: Tags,
     },
     {
+      type: 'list',
+      label: 'Contact Lists',
+      description: 'Send to saved Contact Lists & bulk import groups.',
+      icon: Users,
+    },
+    {
       type: 'custom_field',
       label: t('selectAudience.method.customField'),
       description: t('selectAudience.customFieldDesc'),
@@ -95,6 +101,7 @@ export function Step2SelectAudience({
     },
   ], [t]);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [contactLists, setContactLists] = useState<Array<{ id: string; name: string; member_count?: number }>>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [pastBroadcasts, setPastBroadcasts] = useState<BroadcastSummaryOption[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
@@ -134,6 +141,12 @@ export function Step2SelectAudience({
       } finally {
         setLoadingTags(false);
       }
+      fetch('/api/contacts/lists')
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d.lists)) setContactLists(d.lists);
+        })
+        .catch(() => undefined);
     }
     fetchTags();
   }, []);
@@ -528,6 +541,47 @@ export function Step2SelectAudience({
                   </table>
                 </div>
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Contact Lists selector */}
+      {audience.type === 'list' && (
+        <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
+          <p className="text-xs font-medium text-foreground">Select Contact Lists</p>
+          {contactLists.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No Contact Lists found. Create or import a list under Contacts → Segments &amp; Lists.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {contactLists.map((list) => {
+                const selected = (audience.listIds ?? []).includes(list.id);
+                return (
+                  <button
+                    key={list.id}
+                    type="button"
+                    onClick={() => {
+                      const cur = audience.listIds ?? [];
+                      const next = selected
+                        ? cur.filter((id) => id !== list.id)
+                        : [...cur, list.id];
+                      onUpdate({ ...audience, listIds: next });
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      selected
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-muted/40 text-foreground hover:bg-muted'
+                    }`}
+                  >
+                    <span>{list.name}</span>
+                    {typeof list.member_count === 'number' && (
+                      <span className="opacity-75">({list.member_count})</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
