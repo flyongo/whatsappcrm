@@ -166,7 +166,7 @@ async function fetchAudienceContactIds(
       .select('contact_id')
       .in('list_id', audience.listIds);
     if (error) throw new Error(error.message);
-    return Array.from(new Set((data ?? []).map((r: { contact_id: string }) => r.contact_id)));
+    return new Set((data ?? []).map((r: { contact_id: string }) => r.contact_id));
   }
   if (audience.type === 'custom_field' && hasCustomFieldFilter(audience)) {
     return fetchCustomFieldContactIds(db, audience.customField);
