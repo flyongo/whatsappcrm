@@ -89,8 +89,8 @@ export function Step2SelectAudience({
     },
     {
       type: 'csv',
-      label: t('selectAudience.method.csv'),
-      description: t('selectAudience.csvDesc'),
+      label: 'Upload Bulk Contact',
+      description: 'Upload Excel (.xlsx/.xls), CSV, TSV, or Text (.txt) files with phone numbers.',
       icon: Upload,
     },
     {
