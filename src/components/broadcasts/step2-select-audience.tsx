@@ -10,7 +10,7 @@ import {
   type CustomFieldOperator,
   type RetargetSegment,
 } from '@/lib/broadcast-audience';
-import { parseBroadcastCsv } from '@/lib/broadcast-csv';
+import { parseContactFile } from '@/lib/contacts/parse-contact-file';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -191,33 +191,27 @@ export function Step2SelectAudience({
     const selected = e.target.files?.[0];
     if (!selected) return;
 
-    const result = parseBroadcastCsv(await selected.text());
+    const parsed = await parseContactFile(selected);
+    const contacts = parsed.uniqueRows.map(({ phone, name }) =>
+      name ? { phone, name } : { phone },
+    );
 
-    if (!result.ok) {
-      toast.error(
-        result.error === 'missing_phone_column'
-          ? t('selectAudience.errorCsvMissingPhone')
-          : t('selectAudience.errorCsvParse'),
-      );
-      // Clear the input so re-picking the same corrected file still
-      // fires `change` (the browser suppresses it for an identical value).
+    if (contacts.length === 0) {
+      toast.error(t('selectAudience.errorCsvParse'));
       e.target.value = '';
       setPickedCsvName(null);
       onUpdate({ ...audience, csvContacts: undefined });
       return;
     }
 
-    // Rows without a leading `+` and country code were refused (issue
-    // #586). Say so, or a spreadsheet export that stripped the `+` looks
-    // like a mysteriously smaller audience.
-    if (result.invalid > 0) {
+    if (parsed.invalid > 0) {
       toast.warning(
-        t('selectAudience.csvInvalidPhones', { count: result.invalid }),
+        t('selectAudience.csvInvalidPhones', { count: parsed.invalid }),
       );
     }
 
     setPickedCsvName(selected.name);
-    onUpdate({ ...audience, csvContacts: result.contacts });
+    onUpdate({ ...audience, csvContacts: contacts });
   }
 
   function toggleTag(tagId: string) {
@@ -444,7 +438,7 @@ export function Step2SelectAudience({
           <input
             ref={csvInputRef}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,.xls,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
             onChange={handleCsvChange}
             className="hidden"
           />

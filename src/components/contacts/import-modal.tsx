@@ -9,9 +9,9 @@ import {
   normalizeKey,
 } from '@/lib/contacts/dedupe';
 import {
-  parseContactCsv,
   type ParsedContactRow,
 } from '@/lib/contacts/parse-contact-csv';
+import { parseContactFile } from '@/lib/contacts/parse-contact-file';
 import {
   assignImportedContactTags,
   resolveImportTagIds,
@@ -132,6 +132,7 @@ export function ImportModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
+  const [groupName, setGroupName] = useState(() => `Import ${new Date().toISOString().slice(0, 10)}`);
   const [parsedRows, setParsedRows] = useState<ParsedContactRow[]>([]);
   const [hasTagsColumn, setHasTagsColumn] = useState(false);
   const [hasCompanyColumn, setHasCompanyColumn] = useState(false);
@@ -170,12 +171,17 @@ export function ImportModal({
     setFile(selected);
     setResult(null);
 
-    const text = await selected.text();
-    const {
-      rows,
-      hasTagsColumn: csvHasTags,
-      hasCompanyColumn: csvHasCompany,
-    } = parseContactCsv(text);
+    const parsed = await parseContactFile(selected);
+    const trimmedGroup = groupName.trim();
+    const rows = parsed.uniqueRows.map((r) => ({
+      ...r,
+      tagNames:
+        trimmedGroup && !r.tagNames.some((t) => t.toLowerCase() === trimmedGroup.toLowerCase())
+          ? [...r.tagNames, trimmedGroup]
+          : r.tagNames,
+    }));
+    const csvHasTags = rows.some((r) => r.tagNames.length > 0);
+    const csvHasCompany = rows.some((r) => Boolean(r.company));
 
     if (rows.length === 0) {
       toast.error(t('toastNoValidRows'));
@@ -493,10 +499,24 @@ export function ImportModal({
             )}
           </div>
 
+          <div className="mb-3 space-y-1">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+              <Tag className="size-3.5 text-primary" />
+              Import Group / Tag Name (auto-named by date or campaign)
+            </label>
+            <input
+              type="text"
+              value={groupName}
+              onChange={(e) => setGroupName(e.target.value)}
+              placeholder="e.g. Import 2026-12-18 or Diwali Campaign"
+              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            />
+          </div>
+
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,.xls,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
             onChange={handleFileChange}
             className="hidden"
           />

@@ -59,6 +59,7 @@ import {
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
+import { BulkDeleteDialog } from '@/components/contacts/bulk-delete-dialog';
 import { UltraAddContactModal, type UltraTab } from '@/components/contacts/ultra-add-contact-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
 import { SegmentsAndListsPanel } from '@/components/contacts/segments-lists-panels';
@@ -471,6 +472,16 @@ export default function ContactsPage() {
           >
             <Upload className="size-4" />
             {t('importBtn')}
+          </GatedButton>
+          <GatedButton
+            variant="outline"
+            canAct={canEdit}
+            gateReason={tGate('reasons.addOrImportContacts')}
+            onClick={() => setBulkDeleteOpen(true)}
+            className="border-destructive/30 text-destructive hover:bg-destructive/10"
+          >
+            <Trash2 className="size-4" />
+            Bulk Delete
           </GatedButton>
           <GatedButton
             variant="outline"
@@ -1019,6 +1030,13 @@ export default function ContactsPage() {
         open={importOpen}
         onOpenChange={setImportOpen}
         onImported={fetchContacts}
+      />
+
+      <BulkDeleteDialog
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        tags={allTags}
+        onDeleted={fetchContacts}
       />
 
       {/* Ultra-Advanced Add / Group Sync / vCard Modal */}
