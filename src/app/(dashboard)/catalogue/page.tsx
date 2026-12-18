@@ -401,6 +401,14 @@ export default function CataloguePage() {
                             </>
                           )}
                         </span>
+                        {/* Availability badge */}
+                        <span className={`absolute left-2 top-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs ${
+                          item.availability === 'out of stock'
+                            ? 'bg-red-500/90 text-white'
+                            : 'bg-emerald-500/90 text-white'
+                        }`}>
+                          {item.availability === 'out of stock' ? 'Out of Stock' : 'In Stock'}
+                        </span>
                       </div>
 
                       <div className="space-y-1.5 p-4">
@@ -466,7 +474,7 @@ export default function CataloguePage() {
 
       {/* Add New Item Dialog */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg sm:rounded-lg">
           <DialogHeader>
             <DialogTitle>Add new item to Catalogue</DialogTitle>
             <DialogDescription>

@@ -61,7 +61,7 @@ export function KpiTile({
   return (
     <Card
       size="sm"
-      className="gap-2 px-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"
+      className="gap-2 px-4 rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg"
     >
       <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <span className="truncate">{title}</span>
@@ -75,7 +75,7 @@ export function KpiTile({
           <TooltipContent>{info}</TooltipContent>
         </Tooltip>
       </div>
-      <p className="text-2xl leading-none font-semibold tracking-tight text-foreground tabular-nums">
+      <p className="text-3xl leading-none font-bold tracking-tight text-foreground tabular-nums">
         {value}
         {unit ? <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span> : null}
       </p>

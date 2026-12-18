@@ -60,7 +60,7 @@ export function CampaignsCard({ data }: { data: DashboardOverview | null }) {
   const success = c ? ratio(c.automationRuns - c.automationFailed, c.automationRuns) : null
 
   return (
-    <Card className="h-full">
+    <Card className="h-full rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
       <CardHeader>
         <CardTitle>{t('title')}</CardTitle>
         <CardDescription>{t('description')}</CardDescription>

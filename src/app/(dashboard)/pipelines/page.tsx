@@ -333,6 +333,12 @@ export default function PipelinesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Pipelines</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">Track deals through your sales stages</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           {/* Pipeline selector dropdown */}
           <DropdownMenu>
@@ -588,13 +594,15 @@ export default function PipelinesPage() {
             }
 
             return (
-              <PipelineBoard
-                stages={stages}
-                deals={visibleDeals}
-                onDealMoved={handleDealMoved}
-                onAddDeal={handleAddDeal}
-                onEditDeal={handleEditDeal}
-              />
+              <div className="overflow-x-auto pb-4 [scrollbar-width:thin] snap-x snap-mandatory">
+                <PipelineBoard
+                  stages={stages}
+                  deals={visibleDeals}
+                  onDealMoved={handleDealMoved}
+                  onAddDeal={handleAddDeal}
+                  onEditDeal={handleEditDeal}
+                />
+              </div>
             );
           })()}
         </>

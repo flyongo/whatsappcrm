@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { FlyongoLogo } from "@/components/brand/flyongo-logo";
@@ -13,6 +13,7 @@ import {
   Bell,
   Bot,
   CheckSquare,
+  ChevronLeft,
   Crown,
   FileSpreadsheet,
   GitBranch,
@@ -176,6 +177,19 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const isFlyongoBrand = /\bflyongo\b/i.test(brandName);
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
+
+  // Desktop collapsible state — persisted across reloads
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("sidebar-collapsed") === "true";
+  });
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem("sidebar-collapsed", String(next));
+      return next;
+    });
+  };
   // Only surface the account-name strip when it actually carries
   // information. A solo user's personal account is named after them
   // (the 017 signup trigger seeds it from `full_name`), so showing it
@@ -223,7 +237,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         aria-label={t("closeMenu")}
         onClick={onClose}
         className={cn(
-          "fixed inset-0 z-30 touch-none bg-background/70 backdrop-blur-sm transition-opacity lg:hidden",
+          "fixed inset-0 z-30 touch-none bg-black/40 backdrop-blur-sm transition-opacity lg:hidden",
           open
             ? "pointer-events-auto opacity-100"
             : "pointer-events-none opacity-0",
@@ -233,20 +247,27 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       <aside
         className={cn(
           // Mobile: fixed drawer that slides in from the left.
-          "fixed inset-y-0 left-0 z-40 flex h-dvh w-64 flex-col border-r border-sidebar-border bg-sidebar/95 backdrop-blur-xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
-          "transition-transform duration-200 ease-out will-change-transform",
+          "fixed inset-y-0 left-0 z-40 flex h-dvh flex-col border-r border-sidebar-border bg-sidebar/95 backdrop-blur-xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
+          "w-64 transition-transform duration-200 ease-out will-change-transform",
           open ? "translate-x-0" : "-translate-x-full",
           // Desktop: static, always visible — reset all the mobile framing.
-          "lg:static lg:z-0 lg:h-full lg:w-60 lg:translate-x-0 lg:pt-0 lg:pb-0 lg:transition-none",
+          // Width transitions between collapsed (w-16) and expanded (w-64)
+          "lg:static lg:z-0 lg:h-full lg:translate-x-0 lg:pt-0 lg:pb-0",
+          "lg:transition-all lg:duration-300",
+          collapsed ? "lg:w-16" : "lg:w-64",
         )}
         aria-label={t("primaryNav")}
       >
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
-        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
+        <div className={cn(
+          "flex h-14 shrink-0 items-center border-b border-border",
+          collapsed ? "justify-center px-2" : "justify-between gap-2 px-4",
+        )}>
           {profileLoading ? (
             <div className="flex items-center gap-2">
-              <div className="h-7 w-28 animate-pulse rounded bg-muted" />
+              <div className="h-7 w-7 animate-pulse rounded bg-muted" />
+              {!collapsed && <div className="h-5 w-24 animate-pulse rounded bg-muted" />}
             </div>
           ) : account?.logo_url ? (
             <Link href="/dashboard" className="flex min-w-0 items-center gap-2" aria-label={brandName || t("title")}>
@@ -256,19 +277,29 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 alt={brandName}
                 className="h-7 w-7 shrink-0 rounded-md border border-border object-cover"
               />
-              <span className="truncate text-sm font-semibold text-foreground" title={brandName}>
-                {brandName}
-              </span>
-              <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-primary">
-                CRM
-              </span>
+              {!collapsed && (
+                <>
+                  <span className="truncate text-sm font-semibold text-foreground" title={brandName}>
+                    {brandName}
+                  </span>
+                  <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-primary">
+                    CRM
+                  </span>
+                </>
+              )}
             </Link>
           ) : account?.name && isFlyongoBrand ? (
             <Link href="/dashboard" className="flex items-center gap-2" aria-label={t("title")}>
-              <FlyongoLogo wordmarkWidth={98} showCompactMark />
-              <span className="rounded bg-[#FF6045]/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#FF6045]">
-                CRM
-              </span>
+              {collapsed ? (
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-xs font-bold text-primary">F</span>
+              ) : (
+                <>
+                  <FlyongoLogo wordmarkWidth={98} showCompactMark />
+                  <span className="rounded bg-[#FF6045]/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#FF6045]">
+                    CRM
+                  </span>
+                </>
+              )}
             </Link>
           ) : (
             <Link
@@ -280,14 +311,16 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 bg-muted/50 text-[10px] font-semibold text-muted-foreground group-hover:border-primary group-hover:text-primary">
                 +
               </span>
-              <div className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate text-xs font-semibold text-foreground" title={brandName}>
-                  {brandName}
-                </span>
-                <span className="truncate text-[10px] text-muted-foreground group-hover:text-primary">
-                  Upload logo
-                </span>
-              </div>
+              {!collapsed && (
+                <div className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate text-xs font-semibold text-foreground" title={brandName}>
+                    {brandName}
+                  </span>
+                  <span className="truncate text-[10px] text-muted-foreground group-hover:text-primary">
+                    Upload logo
+                  </span>
+                </div>
+              )}
             </Link>
           )}
           <button
@@ -301,12 +334,16 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         </div>
 
         {/* Main navigation */}
-        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+        <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-4">
           {NAV_SECTIONS.map((section) => (
             <div key={section.title} className="space-y-1">
-              <p className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
-                {section.title}
-              </p>
+              {collapsed ? (
+                <div className="mx-auto my-1 h-px w-8 bg-sidebar-border/60" />
+              ) : (
+                <p className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75">
+                  {section.title}
+                </p>
+              )}
               <ul className="flex flex-col gap-0.5">
                 {section.items
                   .filter((item) => {
@@ -331,33 +368,39 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        title={collapsed ? t(item.labelKey as string) : undefined}
                         className={cn(
                           "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
+                          collapsed && "justify-center px-2",
                           isActive
                             ? "bg-gradient-to-r from-primary/15 via-primary/10 to-transparent text-primary shadow-2xs ring-1 ring-primary/20"
                             : "text-muted-foreground hover:translate-x-0.5 hover:bg-sidebar-accent/80 hover:text-foreground",
                         )}
                       >
                         <item.icon className="h-4 w-4 shrink-0" />
-                        <span className="flex-1 truncate">{t(item.labelKey as string)}</span>
-                        {item.beta && (
-                          <span
-                            aria-label={t("beta")}
-                            className="rounded-full border border-[#FF6045]/40 bg-[#FF6045]/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#FF6045]"
-                          >
-                            {t("beta")}
-                          </span>
+                        {!collapsed && (
+                          <>
+                            <span className="flex-1 truncate">{t(item.labelKey as string)}</span>
+                            {item.beta && (
+                              <span
+                                aria-label={t("beta")}
+                                className="rounded-full border border-[#FF6045]/40 bg-[#FF6045]/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#FF6045]"
+                              >
+                                {t("beta")}
+                              </span>
+                            )}
+                          </>
                         )}
                         {showUnreadDot && (
                           <span
                             aria-label={t("unreadConversations", { count: totalUnread })}
-                            className="relative flex h-2 w-2"
+                            className={cn("relative flex h-2 w-2", collapsed && "absolute top-1 right-1")}
                           >
                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ff6045] opacity-75" />
                             <span className="relative inline-flex h-2 w-2 rounded-full bg-[#ff6045]" />
                           </span>
                         )}
-                        {showNotificationBadge && (
+                        {showNotificationBadge && !collapsed && (
                           <span
                             aria-label={t("unreadNotifications", { count: unreadNotifications })}
                             className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff6045] px-1 text-[10px] font-semibold text-white shadow-xs"
@@ -511,6 +554,20 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {/* Collapse toggle button — desktop only */}
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
+            className={cn(
+              "flex h-9 w-full items-center justify-center rounded-lg px-2 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex",
+              collapsed && "lg:rotate-180",
+            )}
+            title={collapsed ? t("expandSidebar") : t("collapseSidebar")}
+          >
+            <ChevronLeft className="h-4 w-4 shrink-0 transition-transform duration-200" />
+          </button>
         </div>
       </aside>
     </>

@@ -444,18 +444,22 @@ export default function FormsAndListsPage() {
               ) : (
                 <div className="grid gap-3 md:grid-cols-3">
                   {forms.map((f) => (
-                    <div key={f.id} className="rounded-lg border border-border p-3">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">{f.name}</p>
-                          <p className="text-[11px] text-muted-foreground capitalize">
-                            {f.template_type.replace(/_/g, ' ')} · {f.submissions_count} responses
+                    <div key={f.id} className="group rounded-xl border border-border bg-card/80 p-4 transition-all hover:border-primary/40 hover:shadow-md">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="truncate text-sm font-semibold text-foreground">{f.name}</p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground capitalize">
+                            {f.template_type.replace(/_/g, ' ')}
                           </p>
                         </div>
-                        <Badge variant="secondary">{f.status}</Badge>
+                        <Badge variant="secondary" className="shrink-0">{f.status}</Badge>
                       </div>
-                      <p className="mt-1 font-mono text-[10px] text-muted-foreground">ID: {f.id}</p>
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-2 flex items-center gap-3 text-[11px] text-muted-foreground">
+                        <span className="font-semibold text-foreground">{f.submissions_count} responses</span>
+                        <span>·</span>
+                        <span className="font-mono">ID: {f.id.slice(0, 8)}…</span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openSubmissions(f)}>
                           View Responses
                         </Button>
@@ -482,7 +486,7 @@ export default function FormsAndListsPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-7 text-xs text-destructive"
+                          className="h-7 text-xs text-destructive hover:bg-destructive/10"
                           onClick={async () => {
                             const res = await fetch(`/api/forms?id=${f.id}`, { method: 'DELETE' })
                             if (!res.ok) {
@@ -633,7 +637,7 @@ export default function FormsAndListsPage() {
 
       {/* SUBMISSIONS MODAL */}
       <Dialog open={Boolean(viewingSubsFor)} onOpenChange={(open) => !open && setViewingSubsFor(null)}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl sm:rounded-lg">
           <DialogHeader>
             <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
               <div>

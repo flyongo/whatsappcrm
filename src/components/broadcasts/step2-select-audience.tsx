@@ -90,7 +90,7 @@ export function Step2SelectAudience({
     {
       type: 'csv',
       label: 'Upload Bulk Contact',
-      description: 'Upload Excel (.xlsx/.xls), CSV, TSV, or Text (.txt) files with phone numbers.',
+      description: 'Upload Excel, CSV, or Text files with phone numbers.',
       icon: Upload,
     },
     {
@@ -446,7 +446,7 @@ export function Step2SelectAudience({
               )}
             </div>
             <p className="text-sm text-foreground">
-              {csvFileName ?? 'Upload File'}
+              {csvFileName ?? 'Click to browse files'}
             </p>
             {csvCount > 0 && (
               <p className="text-xs text-primary">

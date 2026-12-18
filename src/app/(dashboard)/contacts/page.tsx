@@ -415,93 +415,98 @@ export default function ContactsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canEditSettings && (
+      {/* Gradient header */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/10 via-primary/5 to-transparent border border-primary/20 px-6 py-5">
+        <div className="absolute inset-0 bg-gradient-to-r from-primary/5 to-transparent pointer-events-none" />
+        <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-foreground tracking-tight">{t('title')}</h1>
+            <p className="text-sm text-muted-foreground mt-1.5 flex items-center gap-1.5">
+              <Users className="size-3.5 inline-block" />
+              {totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditSettings && (
+              <Button
+                variant="outline"
+                onClick={() => setCustomFieldsOpen(true)}
+                className="border-border text-muted-foreground hover:bg-muted rounded-xl"
+              >
+                <SlidersHorizontal className="size-4" />
+                {t('customFieldsBtn')}
+              </Button>
+            )}
             <Button
+              type="button"
               variant="outline"
-              onClick={() => setCustomFieldsOpen(true)}
-              className="border-border text-muted-foreground hover:bg-muted"
+              onClick={() => {
+                const target =
+                  selected.size > 0
+                    ? contacts.filter((c) => selected.has(c.id))
+                    : contacts;
+                const headers = ['Name', 'Phone', 'Email', 'Company', 'Lead Stage', 'Opted Out', 'Created At'];
+                const rows = target.map((c) => [
+                  c.name ?? '',
+                  c.phone ?? '',
+                  c.email ?? '',
+                  c.company ?? '',
+                  c.lead_stage ?? '',
+                  c.opted_out ? 'Yes' : 'No',
+                  c.created_at ?? '',
+                ]);
+                downloadCsv(
+                  `contacts-${new Date().toISOString().slice(0, 10)}.csv`,
+                  headers,
+                  rows,
+                  { emptyMessage: 'No contacts to export' },
+                );
+              }}
+              className="border-emerald-500/40 bg-emerald-500/8 text-emerald-600 hover:bg-emerald-500/15 rounded-xl font-medium"
             >
-              <SlidersHorizontal className="size-4" />
-              {t('customFieldsBtn')}
+              <FileText className="size-4" />
+              Export CSV
             </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              const target =
-                selected.size > 0
-                  ? contacts.filter((c) => selected.has(c.id))
-                  : contacts;
-              const headers = ['Name', 'Phone', 'Email', 'Company', 'Lead Stage', 'Opted Out', 'Created At'];
-              const rows = target.map((c) => [
-                c.name ?? '',
-                c.phone ?? '',
-                c.email ?? '',
-                c.company ?? '',
-                c.lead_stage ?? '',
-                c.opted_out ? 'Yes' : 'No',
-                c.created_at ?? '',
-              ]);
-              downloadCsv(
-                `contacts-${new Date().toISOString().slice(0, 10)}.csv`,
-                headers,
-                rows,
-                { emptyMessage: 'No contacts to export' },
-              );
-            }}
-            className="border-border text-muted-foreground hover:bg-muted"
-          >
-            Export CSV
-          </Button>
-          <GatedButton
-            variant="outline"
-            canAct={canEdit}
-            gateReason={tGate('reasons.addOrImportContacts')}
-            onClick={() => setImportOpen(true)}
-            className="border-border text-muted-foreground hover:bg-muted"
-          >
-            <Upload className="size-4" />
-            {t('importBtn')}
-          </GatedButton>
-          <GatedButton
-            variant="outline"
-            canAct={canEdit}
-            gateReason={tGate('reasons.addOrImportContacts')}
-            onClick={() => setBulkDeleteOpen(true)}
-            className="border-destructive/30 text-destructive hover:bg-destructive/10"
-          >
-            <Trash2 className="size-4" />
-            Bulk Delete
-          </GatedButton>
-          <GatedButton
-            variant="outline"
-            canAct={canEdit}
-            gateReason={tGate('reasons.addOrImportContacts')}
-            onClick={() => setUltraAddOpen(true)}
-            className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
-          >
-            <Sparkles className="size-4" />
-            Ultra Add / Group Sync
-          </GatedButton>
-          <GatedButton
-            canAct={canEdit}
-            gateReason={tGate('reasons.addOrImportContacts')}
-            onClick={openAddForm}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground"
-          >
-            <Plus className="size-4" />
-            {t('addContactBtn')}
-          </GatedButton>
+            <GatedButton
+              variant="outline"
+              canAct={canEdit}
+              gateReason={tGate('reasons.addOrImportContacts')}
+              onClick={() => setImportOpen(true)}
+              className="border-sky-500/40 bg-sky-500/8 text-sky-600 hover:bg-sky-500/15 rounded-xl font-medium"
+            >
+              <Upload className="size-4" />
+              {t('importBtn')}
+            </GatedButton>
+            <GatedButton
+              variant="outline"
+              canAct={canEdit}
+              gateReason={tGate('reasons.addOrImportContacts')}
+              onClick={() => setBulkDeleteOpen(true)}
+              className="border-destructive/30 text-destructive hover:bg-destructive/10 rounded-xl font-medium"
+            >
+              <Trash2 className="size-4" />
+              Bulk Delete
+            </GatedButton>
+            <GatedButton
+              variant="outline"
+              canAct={canEdit}
+              gateReason={tGate('reasons.addOrImportContacts')}
+              onClick={() => setUltraAddOpen(true)}
+              className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 rounded-xl font-medium"
+            >
+              <Sparkles className="size-4" />
+              Ultra Add / Group Sync
+            </GatedButton>
+            <GatedButton
+              canAct={canEdit}
+              gateReason={tGate('reasons.addOrImportContacts')}
+              onClick={openAddForm}
+              className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl font-semibold shadow-md hover:shadow-lg transition-all duration-200"
+            >
+              <Plus className="size-4" />
+              {t('addContactBtn')}
+            </GatedButton>
+          </div>
         </div>
       </div>
 
@@ -798,10 +803,10 @@ export default function ContactsPage() {
       )}
 
       {/* Table */}
-      <div className="rounded-lg border border-border overflow-hidden">
+      <div className="rounded-2xl border border-border overflow-hidden shadow-sm">
         <Table>
           <TableHeader>
-            <TableRow className="border-border hover:bg-transparent">
+            <TableRow className="border-border hover:bg-transparent bg-muted/30">
               <TableHead className="w-10">
                 <Checkbox
                   checked={allOnPageSelected}
@@ -860,7 +865,7 @@ export default function ContactsPage() {
               contacts.map((contact) => (
                 <TableRow
                   key={contact.id}
-                  className="border-border hover:bg-muted/50 cursor-pointer"
+                  className="border-border hover:bg-muted/50 hover:shadow-sm cursor-pointer transition-all duration-150"
                   onClick={() => openDetail(contact.id)}
                 >
                   <TableCell onClick={(e) => e.stopPropagation()}>

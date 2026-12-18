@@ -117,8 +117,11 @@ function SettingsPageInner() {
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-start">
-        <SettingsRail active={section} onSelect={go} hints={hints} />
-        <div className="min-w-0">{panel[section]}</div>
+        {/* Rail: sticky on desktop, horizontal-scrollable on mobile */}
+        <div className="lg:sticky lg:top-4 lg:self-start">
+          <SettingsRail active={section} onSelect={go} hints={hints} />
+        </div>
+        <div className="min-w-0 space-y-6">{panel[section]}</div>
       </div>
     </div>
   );

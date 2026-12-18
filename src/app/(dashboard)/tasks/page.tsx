@@ -378,116 +378,184 @@ export default function TasksPage() {
           {loading ? (
             <p className="py-10 text-center text-xs text-muted-foreground">Loading tasks…</p>
           ) : visibleTasks.length === 0 ? (
-            <p className="py-10 text-center text-xs text-muted-foreground">No CRM tasks match your current filters.</p>
-          ) : (
-            visibleTasks.map((t) => {
-              const isOverdue =
-                t.due_at &&
-                new Date(t.due_at).getTime() < nowMs &&
-                t.status !== 'completed' &&
-                t.status !== 'cancelled'
-              const assignee = members.find((m) => (m.user_id || m.id) === t.assigned_to)
-              const checked = selectedIds.includes(t.id)
-              return (
-                <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(e) =>
-                        setSelectedIds((prev) =>
-                          e.target.checked ? [...prev, t.id] : prev.filter((x) => x !== t.id),
-                        )
-                      }
-                      aria-label={`Select ${t.title}`}
-                      className="mt-1.5 h-3.5 w-3.5 rounded border-border"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateStatus(t.id, t.status === 'completed' ? 'todo' : 'completed')
-                      }
-                      className="mt-0.5 text-muted-foreground hover:text-primary"
-                    >
-                      <CheckCircle2
-                        className={`size-5 ${t.status === 'completed' ? 'text-emerald-400' : ''}`}
-                      />
-                    </button>
-                    <div>
-                      <p
-                        className={`text-sm font-medium ${
-                          t.status === 'completed' ? 'line-through text-muted-foreground' : 'text-foreground'
-                        }`}
-                      >
-                        {t.title}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <Badge
-                          variant={
-                            t.priority === 'urgent' || t.priority === 'high' ? 'destructive' : 'secondary'
-                          }
-                          className="text-[10px] capitalize"
-                        >
-                          {t.priority}
-                        </Badge>
-                        {t.contact && <span>Contact: {t.contact.name || t.contact.phone}</span>}
-                        {assignee && <span>Assignee: {assignee.full_name || assignee.email}</span>}
-                        {t.due_at && (
-                          <span className={`flex items-center gap-1 ${isOverdue ? 'font-semibold text-destructive' : ''}`}>
-                            <Calendar className="size-3" />
-                            {new Date(t.due_at).toLocaleString()}
-                            {typeof t.remind_before_minutes === 'number' && t.remind_before_minutes > 0 && (
-                              <span className="text-[10px] text-amber-600 dark:text-amber-300">
-                                ({t.remind_before_minutes}m alert)
-                              </span>
-                            )}
-                          </span>
-                        )}
-                        {t.auto_detected && (
-                          <Badge variant="secondary" className="text-[10px]">
-                            <Sparkles className="mr-1 size-2.5" />
-                            Auto-Detected
-                          </Badge>
-                        )}
-                        {t.created_by_name && !t.auto_detected && (
-                          <span>By: {t.created_by_name}</span>
-                        )}
-                        {t.status === 'completed' && t.completed_by_name && (
-                          <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 text-[10px]">
-                            ✓ Done by {t.completed_by_name}
-                          </Badge>
-                        )}
-                      </div>
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-muted">
+                <CheckCircle2 className="size-6 text-muted-foreground" />
+              </div>
+              <p className="font-medium text-foreground">All clear!</p>
+              <p className="mt-1 text-xs text-muted-foreground">No CRM tasks match your current filters.</p>
+            </div>
+          ) : (() => {
+            const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+            const todayEnd = new Date(); todayEnd.setHours(23,59,59,999);
+
+            const groups: { label: string; borderColor: string; badgeClass: string; items: typeof visibleTasks }[] = [
+              {
+                label: 'Overdue',
+                borderColor: 'border-l-destructive',
+                badgeClass: 'bg-destructive/15 text-destructive',
+                items: visibleTasks.filter(
+                  (t) => t.due_at && new Date(t.due_at).getTime() < todayStart.getTime() && t.status !== 'completed' && t.status !== 'cancelled'
+                ),
+              },
+              {
+                label: 'Today',
+                borderColor: 'border-l-amber-500',
+                badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                items: visibleTasks.filter(
+                  (t) => t.due_at && new Date(t.due_at).getTime() >= todayStart.getTime() && new Date(t.due_at).getTime() <= todayEnd.getTime() && t.status !== 'completed' && t.status !== 'cancelled'
+                ),
+              },
+              {
+                label: 'Upcoming',
+                borderColor: 'border-l-primary',
+                badgeClass: 'bg-primary/15 text-primary',
+                items: visibleTasks.filter(
+                  (t) => (!t.due_at || new Date(t.due_at).getTime() > todayEnd.getTime()) && t.status !== 'completed' && t.status !== 'cancelled'
+                ),
+              },
+              {
+                label: 'Completed',
+                borderColor: 'border-l-emerald-500',
+                badgeClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+                items: visibleTasks.filter((t) => t.status === 'completed' || t.status === 'cancelled'),
+              },
+            ].filter((g) => g.items.length > 0);
+
+            return (
+              <div className="space-y-5 pt-2">
+                {groups.map((group) => (
+                  <div key={group.label}>
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</span>
+                      <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${group.badgeClass}`}>{group.items.length}</span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {group.items.map((t) => {
+                        const isOverdue = group.label === 'Overdue';
+                        const isDueToday = group.label === 'Today';
+                        const isCompleted = t.status === 'completed' || t.status === 'cancelled';
+                        const assignee = members.find((m) => (m.user_id || m.id) === t.assigned_to);
+                        const checked = selectedIds.includes(t.id);
+                        return (
+                          <div
+                            key={t.id}
+                            className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border border-l-4 bg-card px-4 py-3 transition-all hover:shadow-sm ${
+                              isCompleted ? 'opacity-60' : ''
+                            } ${isOverdue ? 'border-l-destructive' : isDueToday ? 'border-l-amber-500' : group.label === 'Completed' ? 'border-l-emerald-500' : 'border-l-primary'}`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) =>
+                                  setSelectedIds((prev) =>
+                                    e.target.checked ? [...prev, t.id] : prev.filter((x) => x !== t.id),
+                                  )
+                                }
+                                aria-label={`Select ${t.title}`}
+                                className="mt-1.5 h-3.5 w-3.5 rounded border-border"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateStatus(t.id, t.status === 'completed' ? 'todo' : 'completed')
+                                }
+                                className="mt-0.5 text-muted-foreground transition-colors hover:text-primary"
+                              >
+                                <CheckCircle2
+                                  className={`size-5 ${t.status === 'completed' ? 'text-emerald-400' : ''}`}
+                                />
+                              </button>
+                              <div>
+                                <p
+                                  className={`text-sm font-medium ${
+                                    isCompleted ? 'line-through text-muted-foreground' : 'text-foreground'
+                                  }`}
+                                >
+                                  {t.title}
+                                </p>
+                                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                  <Badge
+                                    variant={
+                                      t.priority === 'urgent' || t.priority === 'high' ? 'destructive' : 'secondary'
+                                    }
+                                    className="text-[10px] capitalize"
+                                  >
+                                    {t.priority}
+                                  </Badge>
+                                  {t.contact && <span>Contact: {t.contact.name || t.contact.phone}</span>}
+                                  {assignee && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <span className="inline-flex size-4 items-center justify-center rounded-full bg-primary/15 text-[9px] font-bold uppercase text-primary">
+                                        {(assignee.full_name || assignee.email || '?')[0]}
+                                      </span>
+                                      {assignee.full_name || assignee.email}
+                                    </span>
+                                  )}
+                                  {t.due_at && (
+                                    <span className={`flex items-center gap-1 ${
+                                      isOverdue ? 'font-semibold text-destructive' : isDueToday ? 'font-semibold text-amber-600 dark:text-amber-400' : ''
+                                    }`}>
+                                      <Calendar className="size-3" />
+                                      {new Date(t.due_at).toLocaleString()}
+                                      {typeof t.remind_before_minutes === 'number' && t.remind_before_minutes > 0 && (
+                                        <span className="text-[10px] text-amber-600 dark:text-amber-300">
+                                          ({t.remind_before_minutes}m alert)
+                                        </span>
+                                      )}
+                                    </span>
+                                  )}
+                                  {t.auto_detected && (
+                                    <Badge variant="secondary" className="text-[10px]">
+                                      <Sparkles className="mr-1 size-2.5" />
+                                      Auto-Detected
+                                    </Badge>
+                                  )}
+                                  {t.created_by_name && !t.auto_detected && (
+                                    <span>By: {t.created_by_name}</span>
+                                  )}
+                                  {t.status === 'completed' && t.completed_by_name && (
+                                    <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 text-[10px]">
+                                      ✓ Done by {t.completed_by_name}
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              {t.conversation_id && (
+                                <Link href={`/inbox?c=${t.conversation_id}`}>
+                                  <Button size="sm" variant="outline" className="h-8 text-xs transition-colors">
+                                    <MessageSquare className="mr-1 size-3.5" />
+                                    Chat
+                                  </Button>
+                                </Link>
+                              )}
+                              <select
+                                className="h-8 rounded border border-input bg-background px-2 text-xs"
+                                value={t.status}
+                                onChange={(e) => updateStatus(t.id, e.target.value as CrmTask['status'])}
+                              >
+                                <option value="todo">Todo</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                              </select>
+                              <Button size="icon-sm" variant="ghost" onClick={() => deleteTask(t.id)}>
+                                <Trash2 className="size-3.5 text-destructive" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2">
-                    {t.conversation_id && (
-                      <Link href={`/inbox?c=${t.conversation_id}`}>
-                        <Button size="sm" variant="outline" className="h-8 text-xs">
-                          <MessageSquare className="mr-1 size-3.5" />
-                          Chat
-                        </Button>
-                      </Link>
-                    )}
-                    <select
-                      className="h-8 rounded border border-input bg-background px-2 text-xs"
-                      value={t.status}
-                      onChange={(e) => updateStatus(t.id, e.target.value as CrmTask['status'])}
-                    >
-                      <option value="todo">Todo</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                    <Button size="icon-sm" variant="ghost" onClick={() => deleteTask(t.id)}>
-                      <Trash2 className="size-3.5 text-destructive" />
-                    </Button>
-                  </div>
-                </div>
-              )
-            })
-          )}
+                ))}
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
     </div>

@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface TimelineDay {
   date: string;
@@ -201,12 +202,32 @@ export default function AnalyticsPage() {
       </div>
 
       {loading || !data ? (
-        <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground justify-center">
-          <Loader2 className="size-5 animate-spin text-primary" /> Loading analytics...
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[...Array(4)].map((_, i) => (
+              <Card key={i}>
+                <CardHeader className="pb-2">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="mt-2 h-8 w-20" />
+                </CardHeader>
+                <CardContent><Skeleton className="h-3 w-full" /></CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="grid gap-6 lg:grid-cols-2">
+            {[...Array(2)].map((_, i) => (
+              <Card key={i}>
+                <CardHeader><Skeleton className="h-5 w-40" /></CardHeader>
+                <CardContent className="space-y-2.5">
+                  {[...Array(6)].map((_, j) => <Skeleton key={j} className="h-6 w-full" />)}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" id="kpi-cards">
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription className="flex items-center gap-1.5">
@@ -269,15 +290,12 @@ export default function AnalyticsPage() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Chats per day */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <BarChart3 className="size-4 text-primary" />
-                  Chats (per day)
-                </CardTitle>
+            <Card className="rounded-2xl border border-border bg-card p-5">
+              <CardHeader className="px-0 pt-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chats per day</p>
                 <CardDescription>User messages vs Chatbot/AI vs Agent replies</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-2.5">
+              <CardContent className="px-0 pb-0 space-y-2.5" style={{ minHeight: '250px' }}>
                 {data.timeline.map((row) => {
                   const sum = row.customerMessages + row.botMessages + row.agentMessages;
                   return (
@@ -309,15 +327,12 @@ export default function AnalyticsPage() {
             </Card>
 
             {/* Agent Activity per day */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Users className="size-4 text-primary" />
-                  Agent Activity (per day)
-                </CardTitle>
+            <Card className="rounded-2xl border border-border bg-card p-5">
+              <CardHeader className="px-0 pt-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Agent Activity per day</p>
                 <CardDescription>Closed conversations vs Assigned / Intervened threads</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-2.5">
+              <CardContent className="px-0 pb-0 space-y-2.5" style={{ minHeight: '250px' }}>
                 {data.timeline.map((row) => (
                   <div
                     key={row.date}

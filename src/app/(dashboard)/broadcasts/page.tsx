@@ -245,7 +245,7 @@ export default function BroadcastsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/broadcasts/campaign-agent">
-            <Button variant="outline" className="border-primary/40">
+            <Button variant="outline" className="border-primary/40 transition-all hover:border-primary/70">
               <Sparkles className="mr-1.5 size-4 text-primary" />
               Try Campaign Agent
             </Button>
@@ -254,7 +254,7 @@ export default function BroadcastsPage() {
             canAct={canCreate}
             gateReason={tGate('reasons.createBroadcasts')}
             onClick={() => router.push('/broadcasts/new')}
-            className="bg-primary text-primary-foreground hover:bg-primary/90"
+            className="bg-gradient-to-r from-green-500 to-emerald-600 text-white shadow-sm transition-all hover:opacity-90 hover:shadow-md"
           >
             <Plus className="h-4 w-4" />
             {t('newBroadcast')}
@@ -407,24 +407,76 @@ export default function BroadcastsPage() {
           No campaigns match your filters. Try a different name, type or status.
         </div>
       ) : filteredBroadcasts.length === 0 ? (
-        <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-border bg-card">
-          <Radio className="mb-3 h-10 w-10 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">{t('noBroadcastsYet')}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
+          <div className="mb-4 flex size-16 items-center justify-center rounded-2xl bg-primary/10">
+            <Radio className="h-8 w-8 text-primary" />
+          </div>
+          <h3 className="text-base font-semibold text-foreground">{t('noBroadcastsYet')}</h3>
+          <p className="mt-1.5 max-w-xs text-sm text-muted-foreground">
             {t('createFirst')}
           </p>
           <GatedButton
             canAct={canCreate}
             gateReason={tGate('reasons.createBroadcasts')}
             onClick={() => router.push('/broadcasts/new')}
-            className="mt-4 bg-primary text-primary-foreground hover:bg-primary/90"
+            className="mt-6 bg-gradient-to-r from-green-500 to-emerald-600 text-white shadow-sm transition-all hover:opacity-90"
           >
             <Plus className="h-4 w-4" />
             {t('newBroadcast')}
           </GatedButton>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <>
+          {/* Mobile cards layout */}
+          <div className="flex flex-col gap-3 sm:hidden">
+            {filteredBroadcasts.map((broadcast) => {
+              const status = getBroadcastStatus(broadcast.status);
+              const deliveryPct = percent(broadcast.delivered_count, broadcast.total_recipients);
+              return (
+                <div
+                  key={broadcast.id}
+                  className="cursor-pointer rounded-2xl border border-border bg-card p-4 shadow-sm transition-all hover:shadow-md active:scale-[0.99]"
+                  onClick={() => router.push(`/broadcasts/${broadcast.id}`)}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">{broadcast.name}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{broadcast.template_name}</p>
+                    </div>
+                    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${status.classes}`}>
+                      {status.pulse && (
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-yellow-400 opacity-75" />
+                          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-yellow-400" />
+                        </span>
+                      )}
+                      {tStatus(status.label)}
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <div className="mb-1 flex justify-between text-xs text-muted-foreground">
+                      <span>Delivery</span>
+                      <span className="tabular-nums">{broadcast.delivered_count.toLocaleString()} / {broadcast.total_recipients.toLocaleString()} ({deliveryPct}%)</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div className="h-1.5 rounded-full bg-primary transition-all" style={{ width: `${deliveryPct}%` }} />
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="tabular-nums">
+                      {broadcast.sent_count.toLocaleString()} sent
+                      {broadcast.failed_count > 0 && (
+                        <span className="ml-2 font-medium text-destructive">{broadcast.failed_count.toLocaleString()} failed</span>
+                      )}
+                    </span>
+                    <span>{new Date(broadcast.created_at).toLocaleDateString()}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {/* Desktop table layout */}
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
           <Table>
             <TableHeader>
               <TableRow className="border-border hover:bg-transparent">
@@ -509,7 +561,8 @@ export default function BroadcastsPage() {
               })}
             </TableBody>
           </Table>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
