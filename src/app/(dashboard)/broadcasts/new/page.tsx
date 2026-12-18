@@ -75,8 +75,12 @@ function NewBroadcastInner() {
   >({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [name, setName] = useState('');
-  const [scheduledAt, setScheduledAt] = useState('');
-  const [throttleMs, setThrottleMs] = useState(150);
+  const [scheduledAt, setScheduledAt] = useState(() => {
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    return now.toISOString().slice(0, 16);
+  });
+  const [throttleMs, setThrottleMs] = useState(1500);
   const [triggerMode, setTriggerMode] = useState<'one_time' | 'ongoing'>('one_time');
   const [triggerEventKey, setTriggerEventKey] = useState('');
   const [postReplyAction, setPostReplyAction] = useState<'none' | 'opt_out' | 'send_products' | 'send_interaktive_list' | 'send_custom_reply' | 'trigger_workflow'>('none');
