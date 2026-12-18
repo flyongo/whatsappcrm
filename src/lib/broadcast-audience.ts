@@ -25,6 +25,10 @@ export interface AudienceConfig {
   tagIds?: string[];
   customField?: CustomFieldFilter;
   csvContacts?: CsvAudienceRow[];
+  /** Save uploaded file contacts into a named Contacts group/tag (default true). */
+  saveCsvToContacts?: boolean;
+  /** Group/tag name when saving uploaded broadcast contacts (defaults to Broadcast YYYY-MM-DD). */
+  csvGroupName?: string;
   excludeTagIds?: string[];
   /** Exclude contacts who replied STOP / opted_out = true (default true). */
   skipOptedOut?: boolean;

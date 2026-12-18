@@ -197,9 +197,46 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
   async function resolveAudience(audience: AudienceConfig): Promise<Contact[]> {
     const supabase = createClient();
-    return resolveAudienceContacts(supabase, audience, (rows) =>
+    const contacts = await resolveAudienceContacts(supabase, audience, (rows) =>
       upsertCsvContacts(supabase, rows),
     );
+    if (
+      audience.type === 'csv' &&
+      audience.saveCsvToContacts !== false &&
+      audience.csvGroupName?.trim() &&
+      contacts.length > 0 &&
+      accountId
+    ) {
+      try {
+        const groupName = audience.csvGroupName.trim();
+        const { data: existingTag } = await supabase
+          .from('tags')
+          .select('id')
+          .eq('account_id', accountId)
+          .ilike('name', groupName)
+          .maybeSingle();
+        let tagId = existingTag?.id as string | undefined;
+        if (!tagId) {
+          const { data: createdTag } = await supabase
+            .from('tags')
+            .insert({ account_id: accountId, name: groupName, color: '#3b82f6' })
+            .select('id')
+            .single();
+          tagId = createdTag?.id as string | undefined;
+        }
+        if (tagId) {
+          const rows = contacts.map((c) => ({ contact_id: c.id, tag_id: tagId }));
+          for (let i = 0; i < rows.length; i += 500) {
+            await supabase
+              .from('contact_tags')
+              .upsert(rows.slice(i, i + 500), { onConflict: 'contact_id,tag_id', ignoreDuplicates: true });
+          }
+        }
+      } catch {
+        // Non-fatal: broadcast can still proceed even if optional group tagging fails
+      }
+    }
+    return contacts;
   }
 
   /**

@@ -105,6 +105,7 @@ export function Step2SelectAudience({
   // themselves live on `audience.csvContacts` (owned by the wizard) so
   // they survive stepping forward and back.
   const [pickedCsvName, setPickedCsvName] = useState<string | null>(null);
+  const [csvSearch, setCsvSearch] = useState('');
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const csvCount = audience.csvContacts?.length ?? 0;
@@ -211,7 +212,12 @@ export function Step2SelectAudience({
     }
 
     setPickedCsvName(selected.name);
-    onUpdate({ ...audience, csvContacts: contacts });
+    onUpdate({
+      ...audience,
+      csvContacts: contacts,
+      saveCsvToContacts: audience.saveCsvToContacts ?? true,
+      csvGroupName: audience.csvGroupName || `Broadcast ${new Date().toISOString().slice(0, 10)}`,
+    });
   }
 
   function toggleTag(tagId: string) {
@@ -442,6 +448,88 @@ export function Step2SelectAudience({
             onChange={handleCsvChange}
             className="hidden"
           />
+
+          {csvCount > 0 && (
+            <div className="mt-4 space-y-3 border-t border-border/70 pt-4">
+              {/* Save to Contacts vs Broadcast Only */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/60 p-3">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-foreground">
+                    Save uploaded numbers to Contacts
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {audience.saveCsvToContacts !== false
+                      ? 'Numbers will be saved under the group/tag below so you can filter or delete them anytime.'
+                      : 'Numbers will be used for this broadcast only (no group tag added).'}
+                  </p>
+                </div>
+                <Switch
+                  checked={audience.saveCsvToContacts !== false}
+                  onCheckedChange={(v) => onUpdate({ ...audience, saveCsvToContacts: v })}
+                />
+              </div>
+
+              {audience.saveCsvToContacts !== false && (
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-foreground">
+                    Contacts Group / Tag Name
+                  </label>
+                  <input
+                    type="text"
+                    value={audience.csvGroupName ?? `Broadcast ${new Date().toISOString().slice(0, 10)}`}
+                    onChange={(e) => onUpdate({ ...audience, csvGroupName: e.target.value })}
+                    placeholder="e.g. Broadcast 2026-12-18 or Diwali Offer"
+                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs"
+                  />
+                </div>
+              )}
+
+              {/* Full Uploaded Numbers Preview */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-foreground">
+                    Uploaded Recipients ({csvCount})
+                  </p>
+                  <input
+                    type="text"
+                    value={csvSearch}
+                    onChange={(e) => setCsvSearch(e.target.value)}
+                    placeholder="Search number or name..."
+                    className="h-8 w-52 rounded-lg border border-input bg-background px-2.5 text-xs"
+                  />
+                </div>
+                <div className="max-h-56 overflow-y-auto rounded-lg border border-border bg-background/70">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-muted/80 text-[11px] text-muted-foreground backdrop-blur-xs">
+                      <tr>
+                        <th className="px-3 py-1.5 font-medium">#</th>
+                        <th className="px-3 py-1.5 font-medium">Name</th>
+                        <th className="px-3 py-1.5 font-medium">WhatsApp Number</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/50">
+                      {(audience.csvContacts ?? [])
+                        .filter((c) => {
+                          const q = csvSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            c.phone.toLowerCase().includes(q) ||
+                            (c.name?.toLowerCase().includes(q) ?? false)
+                          );
+                        })
+                        .map((c, idx) => (
+                          <tr key={`${c.phone}-${idx}`} className="hover:bg-muted/30">
+                            <td className="px-3 py-1.5 text-muted-foreground tabular-nums">{idx + 1}</td>
+                            <td className="px-3 py-1.5 text-foreground">{c.name || '—'}</td>
+                            <td className="px-3 py-1.5 font-mono text-foreground">{c.phone}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
