@@ -903,6 +903,42 @@ export default function BroadcastDetailPage() {
         </div>
       </div>
 
+      {/* One-Click Funnel Retargeting (AiSensy / Interakt / WATI parity) */}
+      {recipients.length > 0 && (() => {
+        const deliveredNotRead = recipients.filter((r) => r.status === 'delivered').length;
+        const readNotReplied = recipients.filter((r) => r.status === 'read' && !r.replied_at).length;
+        const repliedCount = recipients.filter((r) => Boolean(r.replied_at)).length;
+        const clickedCount = broadcast.clicks_count ?? 0;
+        const buckets = [
+          { key: 'delivered_unread', label: 'Delivered · Not Read', count: deliveredNotRead },
+          { key: 'read_unreplied', label: 'Read · Not Replied', count: readNotReplied },
+          { key: 'replied', label: 'Replied', count: repliedCount },
+          { key: 'clicked', label: 'Clicked CTA', count: clickedCount },
+        ];
+        return (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/60 p-3">
+            <span className="mr-1 text-xs font-semibold text-muted-foreground">
+              Retarget Segment:
+            </span>
+            {buckets.map((b) => (
+              <Button
+                key={b.key}
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={b.count === 0}
+                className="h-7 rounded-full text-xs"
+                onClick={() =>
+                  router.push(`/broadcasts/new?retarget=${broadcastId}&segment=${b.key}`)
+                }
+              >
+                {b.label} ({b.count})
+              </Button>
+            ))}
+          </div>
+        );
+      })()}
+
       {/* Failure Diagnostics Breakdown — only when at least 1 recipient failed */}
       {failureBreakdown.length > 0 && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 space-y-3">
