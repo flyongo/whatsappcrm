@@ -122,7 +122,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <MobileShellContext.Provider value={{ setHideMobileNav }}>
-      <div className="flex h-dvh overflow-hidden bg-transparent">
+      <div className="flex h-dvh overflow-hidden bg-background">
         {/* Reports this tab's online/away presence once we know a user is
             signed in. Headless — renders nothing. */}
         <PresenceHeartbeat />
@@ -131,7 +131,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         <BrowserNotificationsListener />
         <Sidebar open={sidebarOpen} onClose={closeSidebar} />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <Header onOpenSidebar={() => setSidebarOpen(true)} />
+          <Header
+            onOpenSidebar={() => setSidebarOpen(true)}
+            hiddenOnMobile={isInboxRoute && hideMobileNav}
+          />
           {/* Thinner horizontal padding on mobile so cards have room to breathe;
               bottom clearance prevents MobileBottomNav from overlapping CTAs. */}
           <main

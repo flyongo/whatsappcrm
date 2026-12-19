@@ -11,7 +11,7 @@ import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
 import { Search, ChevronDown, X } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { format, isToday, isYesterday, type Locale } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { useAuth } from "@/hooks/use-auth";
@@ -288,19 +288,29 @@ export function ConversationList({
     // w-full on mobile so the list occupies the whole viewport when it's
     // the single pane showing; fixed 320px on desktop where it shares the
     // row with the thread + contact sidebar.
-    <div className="flex h-full w-full flex-col border-r border-border bg-card md:w-72 lg:w-80">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden border-r border-border bg-card md:w-72 lg:w-80">
       {/* Search + Filter */}
-      <div className="space-y-2 border-b border-border p-3">
-        <div className="flex items-center gap-1.5">
-          <div className="relative flex-1">
+      <div className="min-w-0 space-y-2 border-b border-border p-3">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div className="relative min-w-0 flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               ref={searchInputRef}
               value={search}
               onChange={handleSearchChange}
-              placeholder={`${t("searchPlaceholder")} (/)`}
-              className="h-10 rounded-full border-border/70 bg-muted/80 pl-9 text-base text-foreground placeholder-muted-foreground focus:border-primary/50 md:h-9 md:text-sm"
+              placeholder={t("searchPlaceholder")}
+              className="h-10 rounded-full border-border/70 bg-muted/80 pl-9 pr-8 text-base text-foreground placeholder-muted-foreground focus:border-primary/50 md:h-9 md:text-sm"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <Button
             type="button"
@@ -609,6 +619,34 @@ function previewText(raw: string | null | undefined, fallback: string): string {
   return raw;
 }
 
+function formatMobilePhone(raw: string): string {
+  const digits = raw.replace(/\D+/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  }
+  if (digits.length === 10) {
+    return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+  }
+  return raw.startsWith("+") ? raw : `+${raw}`;
+}
+
+function formatCompactTimestamp(iso: string | null | undefined, dateLocale: Locale): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  if (isToday(d)) return format(d, "HH:mm");
+  if (isYesterday(d)) return "Yesterday";
+  return format(d, "dd/MM/yy", { locale: dateLocale });
+}
+
+const AVATAR_TONES = [
+  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+];
+
 function ConversationItem({
   conversation,
   isActive,
@@ -618,38 +656,49 @@ function ConversationItem({
   const dateLocale = getDateLocale(useLocale());
   const { maskPhones } = useAuth();
   const contact = conversation.contact;
-  const displayName =
-    contact?.name ||
-    (contact?.phone ? maskPhoneNumber(contact.phone, maskPhones) : "") ||
-    t("unknown");
-  const initials = displayName.charAt(0).toUpperCase();
+  const formattedPhone = contact?.phone
+    ? formatMobilePhone(maskPhoneNumber(contact.phone, maskPhones))
+    : "";
+  const displayName = contact?.name || formattedPhone || t("unknown");
+  const initials = contact?.name
+    ? contact.name.trim().charAt(0).toUpperCase()
+    : "#";
+  const toneIdx =
+    displayName.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0) %
+    AVATAR_TONES.length;
 
   const handleClick = useCallback(() => {
     onSelect(conversation);
   }, [onSelect, conversation]);
 
-  const timeAgo = conversation.last_message_at
-    ? formatDistanceToNow(new Date(conversation.last_message_at), {
-        locale: dateLocale,
-        addSuffix: false,
-      })
-    : "";
+  const timeAgo = formatCompactTimestamp(conversation.last_message_at, dateLocale);
+
+  // Sync unsent message draft from localStorage so "Draft: ..." appears in list
+  const draftText =
+    typeof window !== "undefined"
+      ? window.localStorage.getItem(`wacrm:draft:${conversation.id}`)?.trim() || ""
+      : "";
 
   return (
     <button
       onClick={handleClick}
       className={cn(
-        "flex w-full items-start gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/50",
+        "flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/50 active:bg-muted/80",
         isActive && "border-l-2 border-primary bg-muted/70"
       )}
     >
       {/* Avatar */}
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
+      <div
+        className={cn(
+          "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+          contact?.avatar_url ? "bg-muted" : AVATAR_TONES[toneIdx],
+        )}
+      >
         {contact?.avatar_url ? (
           <img
             src={contact.avatar_url}
             alt={displayName}
-            className="h-10 w-10 rounded-full object-cover"
+            className="h-11 w-11 rounded-full object-cover"
           />
         ) : (
           initials
@@ -659,14 +708,35 @@ function ConversationItem({
       {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-medium text-foreground">
+          <span
+            className={cn(
+              "truncate text-sm text-foreground",
+              conversation.unread_count > 0 ? "font-bold" : "font-medium",
+            )}
+          >
             {displayName}
           </span>
-          <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
+          <span
+            className={cn(
+              "shrink-0 text-[11px]",
+              conversation.unread_count > 0
+                ? "font-semibold text-[#00a884]"
+                : "text-muted-foreground",
+            )}
+          >
+            {timeAgo}
+          </span>
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
-          <p className="truncate text-xs text-muted-foreground">
-            {previewText(conversation.last_message_text, t("noMessagesYet"))}
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {draftText ? (
+              <>
+                <span className="font-semibold text-[#00a884]">Draft: </span>
+                <span className="text-foreground/80">{draftText}</span>
+              </>
+            ) : (
+              previewText(conversation.last_message_text, t("noMessagesYet"))
+            )}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
             {((conversation as Conversation & { last_replied_by?: string }).last_replied_by === "ai" ||

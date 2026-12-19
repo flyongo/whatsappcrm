@@ -147,7 +147,20 @@ export function MessageComposer({
   const t = useTranslations("Inbox.composer");
   const tGate = useTranslations("GatedButton");
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return window.localStorage.getItem(`wacrm:draft:${conversationId}`) ?? "";
+  });
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setText(window.localStorage.getItem(`wacrm:draft:${conversationId}`) ?? "");
+  }, [conversationId]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const key = `wacrm:draft:${conversationId}`;
+    if (text.trim()) window.localStorage.setItem(key, text);
+    else window.localStorage.removeItem(key);
+  }, [conversationId, text]);
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -848,7 +861,10 @@ export function MessageComposer({
               disabled={inputsDisabled || busy}
               title={readOnly ? undefined : "Take Photo (Camera)"}
               aria-label="Take Photo (Camera)"
-              className="hidden h-9 w-9 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-background/60 hover:text-foreground sm:inline-flex"
+              className={cn(
+                "h-9 w-9 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-background/60 hover:text-foreground",
+                text.trim() ? "hidden sm:inline-flex" : "inline-flex",
+              )}
               onClick={() => cameraInputRef.current?.click()}
             >
               <Camera className="h-4 w-4" />

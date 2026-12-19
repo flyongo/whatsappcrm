@@ -220,13 +220,16 @@ export function AiThreadBanner({
     <Banner tone="primary">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
-        <span className="truncate font-medium text-foreground">
+        <span className="truncate font-medium text-foreground sm:hidden">
+          AI Active
+        </span>
+        <span className="hidden truncate font-medium text-foreground sm:inline">
           {t("activeText")}
         </span>
       </div>
-      <div className="flex flex-shrink-0 flex-wrap items-center gap-1.5">
+      <div className="flex flex-shrink-0 items-center gap-1.5">
         <label className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground">
-          <span>Auto</span>
+          <span className="hidden sm:inline">Auto</span>
           <select
             aria-label="Auto reply missed interval"
             className="bg-transparent font-semibold text-foreground outline-none"
@@ -247,9 +250,11 @@ export function AiThreadBanner({
             ))}
           </select>
         </label>
-        <BannerButton onClick={() => void runCatchup(false)} busy={catchingUp} icon={RefreshCw}>
-          {catchingUp ? "Checking…" : "Reply Missed"}
-        </BannerButton>
+        <span className="hidden sm:inline-flex">
+          <BannerButton onClick={() => void runCatchup(false)} busy={catchingUp} icon={RefreshCw}>
+            {catchingUp ? "Checking…" : "Reply Missed"}
+          </BannerButton>
+        </span>
         <BannerButton onClick={() => setTakeoverStep(1)} busy={busy} icon={Hand}>
           {t("takeOver")}
         </BannerButton>

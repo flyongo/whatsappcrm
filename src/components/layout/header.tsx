@@ -55,11 +55,13 @@ interface HeaderProps {
   /** Wired to the shell's drawer state. Used only on mobile — the
    *  hamburger button is hidden on lg+. */
   onOpenSidebar?: () => void;
+  /** Hide on mobile (<md) when a full-screen mobile thread header is active. */
+  hiddenOnMobile?: boolean;
 }
 
 import { useTranslations } from "next-intl";
 
-export function Header({ onOpenSidebar }: HeaderProps) {
+export function Header({ onOpenSidebar, hiddenOnMobile = false }: HeaderProps) {
   const t = useTranslations("Header");
   const tSidebar = useTranslations("Sidebar");
   const pathname = usePathname();
@@ -75,7 +77,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
     "U";
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-card/85 px-4 shadow-2xs backdrop-blur-xl lg:px-6">
+    <header className={`sticky top-0 z-30 h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-card/85 px-4 shadow-2xs backdrop-blur-xl lg:px-6 ${hiddenOnMobile ? "hidden md:flex" : "flex"}`}>
       <div className="flex min-w-0 items-center gap-2">
         {/* Hamburger — mobile/tablet only. 44×44 hit target per Apple HIG. */}
         <button

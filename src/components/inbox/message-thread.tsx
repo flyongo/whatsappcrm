@@ -28,6 +28,7 @@ import {
   PanelRightOpen,
   PanelRightClose,
   Megaphone,
+  MoreVertical,
   Search,
   X,
 } from "lucide-react";
@@ -1044,7 +1045,7 @@ export function MessageThread({
       {/* Header — glassmorphic card surface sits on top of the doodle so the
           name/avatar/dropdowns stay legible on mobile, tablet, and desktop. */}
       <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-card/90 px-3 py-2.5 backdrop-blur-md sm:px-4 sm:py-3">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           {/* Back-to-list button — mobile only (<md). Hidden on md+ where the
               conversation list is always visible next to the thread. */}
           {onBack && (
@@ -1060,16 +1061,17 @@ export function MessageThread({
           <button
             type="button"
             onClick={() => onToggleContactPanel?.()}
-            className="flex min-w-0 items-center gap-2 text-left sm:gap-3 lg:cursor-default"
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:flex-initial sm:gap-3 lg:cursor-default"
             title={onToggleContactPanel ? t("showContact") : undefined}
           >
             <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-semibold text-primary">
               {displayName.charAt(0).toUpperCase()}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
               <p className="truncate text-xs text-muted-foreground">
                 {safeHandle}
+                <span className="sm:hidden"> · {sessionInfo.expired ? "Window expired" : sessionInfo.remaining}</span>
               </p>
             </div>
           </button>
@@ -1099,7 +1101,7 @@ export function MessageThread({
           )}
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <button
             type="button"
             onClick={() => {
@@ -1109,7 +1111,7 @@ export function MessageThread({
             aria-label="Search in chat"
             title="Search in chat"
             className={cn(
-              "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground lg:h-7 lg:w-7",
+              "hidden h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground sm:inline-flex lg:h-7 lg:w-7",
               searchOpen ? "text-primary" : "text-muted-foreground",
             )}
           >
@@ -1122,10 +1124,7 @@ export function MessageThread({
             contactName={displayName}
             canCall={canCall}
           />
-          {/* Contact-panel toggle — works across all devices: toggles the
-              docked right pane on lg+ and opens a slide-over Sheet on
-              mobile/tablet (<lg) so tags, deals, notes, AI summary &
-              whisper notes are always reachable. */}
+          {/* Contact-panel toggle — works across all devices */}
           {onToggleContactPanel && (
             <button
               type="button"
@@ -1136,7 +1135,7 @@ export function MessageThread({
               title={contactPanelOpen ? t("hideContact") : t("showContact")}
               aria-pressed={contactPanelOpen}
               className={cn(
-                "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground lg:h-7 lg:w-7",
+                "hidden h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground sm:inline-flex lg:h-7 lg:w-7",
                 contactPanelOpen ? "text-primary" : "text-muted-foreground",
               )}
             >
@@ -1148,11 +1147,7 @@ export function MessageThread({
             </button>
           )}
 
-          {/* Manual refresh — forces a refetch of the messages + the
-              conversation list (the parent bumps its resyncToken). Useful
-              when realtime missed an event or the agent just wants to be
-              sure nothing's stale. Only rendered when the parent wires
-              up `onRefresh`. */}
+          {/* Manual refresh — desktop */}
           {onRefresh && (
             <button
               type="button"
@@ -1161,7 +1156,7 @@ export function MessageThread({
               aria-label={t("refreshConversation")}
               title={t("refresh")}
               className={cn(
-                "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60 lg:h-7 lg:w-7",
+                "hidden h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60 sm:inline-flex lg:h-7 lg:w-7",
               )}
             >
               <RefreshCw
@@ -1170,10 +1165,53 @@ export function MessageThread({
             </button>
           )}
 
-          {/* Status dropdown */}
+          {/* Mobile ⋮ Overflow Menu (keeps mobile header uncluttered so full name is visible) */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="Chat options"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground sm:hidden"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48 border-border bg-popover">
+              <DropdownMenuItem
+                onClick={() => {
+                  setSearchOpen((v) => !v);
+                  if (searchOpen) setThreadSearch("");
+                }}
+              >
+                <Search className="mr-2 h-4 w-4" />
+                Search in chat
+              </DropdownMenuItem>
+              {onToggleContactPanel && (
+                <DropdownMenuItem onClick={onToggleContactPanel}>
+                  <PanelRightOpen className="mr-2 h-4 w-4" />
+                  {t("showContact")}
+                </DropdownMenuItem>
+              )}
+              {onRefresh && (
+                <DropdownMenuItem onClick={handleRefreshClick}>
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  {t("refresh")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              {STATUS_OPTIONS.map((opt) => (
+                <DropdownMenuItem
+                  key={opt.value}
+                  onClick={() => handleStatusChange(opt.value)}
+                  className={cn("text-sm", opt.color)}
+                >
+                  Mark {t(`status${opt.label}`)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Status dropdown — desktop */}
           <DropdownMenu>
             <DropdownMenuTrigger className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                  "hidden items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted sm:inline-flex",
                   currentStatus?.color ?? "text-muted-foreground"
                 )}>
                 {currentStatus ? t(`status${currentStatus.label}`) : t("status")}
@@ -1199,7 +1237,7 @@ export function MessageThread({
           <DropdownMenu>
             <DropdownMenuTrigger
               className={cn(
-                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                "hidden items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted sm:inline-flex",
                 assignedAgentId ? "text-primary" : "text-muted-foreground"
               )}
             >
