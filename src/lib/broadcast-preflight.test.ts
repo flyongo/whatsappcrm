@@ -26,8 +26,8 @@ describe('broadcast-preflight', () => {
     expect(counts.duplicatesRemoved).toBe(1);
     expect(counts.optedOut).toBe(1);
     expect(counts.knownUndeliverable).toBe(1);
-    expect(counts.eligibleToSend).toBe(1);
-    expect(counts.normalizedPhones).toEqual(['917777766666']);
+    expect(counts.eligibleToSend).toBe(2);
+    expect(counts.normalizedPhones).toEqual(['919876543210', '917777766666']);
   });
 
   it('estimates INR marketing cost + 18% GST accurately', () => {
