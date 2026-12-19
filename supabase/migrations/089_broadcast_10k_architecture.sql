@@ -34,6 +34,10 @@ ALTER TABLE IF EXISTS broadcast_recipients
 CREATE INDEX IF NOT EXISTS idx_broadcast_recipients_chunk_status
   ON broadcast_recipients (broadcast_id, chunk_index, status);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_broadcast_recipients_broadcast_phone_uniq
+  ON broadcast_recipients (broadcast_id, normalized_phone)
+  WHERE normalized_phone IS NOT NULL;
+
 -- 4. Meta Media ID cache (per phone_number_id, sha256_hash, mime_type; expires in 30 days)
 CREATE TABLE IF NOT EXISTS wa_media_cache (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -64,6 +68,9 @@ CREATE TABLE IF NOT EXISTS wa_opt_outs (
 
 CREATE INDEX IF NOT EXISTS idx_wa_opt_outs_lookup
   ON wa_opt_outs (account_id, normalized_phone);
+
+CREATE INDEX IF NOT EXISTS idx_wa_opt_outs_phone
+  ON wa_opt_outs (normalized_phone);
 
 -- 6. Forward-only monotonic status transition helper (prevents out-of-order webhook regression)
 CREATE OR REPLACE FUNCTION wa_status_rank(p_status text)

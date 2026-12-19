@@ -26,6 +26,11 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
+import {
+  computeLatencyPercentiles,
+  recordCleanSendWindow,
+  recordThrottleEvent,
+} from '@/lib/whatsapp/broadcast-scale';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 
@@ -343,7 +348,10 @@ export async function deliverBroadcast(
 }> {
   const startedAt = Date.now();
   const sentContactIds: string[] = [];
+  const latencySamples: number[] = [];
   let freqCapSkips = 0;
+  let undeliverableSkips = 0;
+  let throttleHits = 0;
   let sentCount = 0;
   let failedCount = 0;
   let stoppedEarly = false;
@@ -415,6 +423,10 @@ export async function deliverBroadcast(
             break outer;
           }
           if (isTransientSendError(message) && attempt < MAX_TRANSIENT_RETRIES) {
+            if (message.includes('130429') || message.includes('80007')) {
+              throttleHits++;
+              recordThrottleEvent(plan.phoneNumberId, getConfiguredMaxMps());
+            }
             const backoff = 300 * Math.pow(2, attempt) + Math.floor(Math.random() * 200);
             await new Promise((r) => setTimeout(r, backoff));
             continue;
@@ -426,8 +438,10 @@ export async function deliverBroadcast(
     }
 
     const durationMs = Date.now() - reqStart;
+    latencySamples.push(durationMs);
     if (sentMessageId) {
       sentCount++;
+      recordCleanSendWindow(plan.phoneNumberId, getConfiguredMaxMps());
       await db
         .from('broadcast_recipients')
         .update({
@@ -441,6 +455,7 @@ export async function deliverBroadcast(
     } else {
       failedCount++;
       if (isFrequencyCapError(lastError)) freqCapSkips++;
+      if ((lastError ?? '').includes('131026')) undeliverableSkips++;
       await db
         .from('broadcast_recipients')
         .update({
@@ -449,7 +464,6 @@ export async function deliverBroadcast(
         })
         .eq('id', recipient.recipientRowId);
     }
-    void durationMs;
 
     if (throttleMs > 0) {
       await new Promise((r) => setTimeout(r, throttleMs));
@@ -490,6 +504,23 @@ export async function deliverBroadcast(
   await finalizeBroadcastStatus(db, plan.broadcastId);
   const totalMs = Math.max(1, Date.now() - startedAt);
   const effectiveMps = Number((((sentCount + failedCount) * 1000) / totalMs).toFixed(1));
+  const { p50, p95 } = computeLatencyPercentiles(latencySamples);
+  // Best-effort telemetry persist (no-op if migration 089 has not yet been applied).
+  try {
+    await db
+      .from('broadcasts')
+      .update({
+        effective_mps: effectiveMps,
+        p50_latency_ms: p50,
+        p95_latency_ms: p95,
+        skipped_131049: freqCapSkips,
+        undeliverable_131026: undeliverableSkips,
+        throttled_130429: throttleHits,
+      })
+      .eq('id', plan.broadcastId);
+  } catch {
+    // ignore telemetry write failure on older schemas
+  }
   return { sent: sentCount, failed: failedCount, stoppedEarly, abortedByAuth, totalMs, effectiveMps, deduped };
 }
 
