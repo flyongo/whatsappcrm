@@ -128,7 +128,8 @@ export function CommandPalette() {
           setOpen(true);
         }}
         title="Quick Jump & Actions (Ctrl+K)"
-        className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-muted/50 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        aria-label="Quick Jump & Actions"
+        className="inline-flex h-9 items-center gap-2 rounded-xl border border-border/80 bg-muted/50 px-2.5 text-xs text-muted-foreground transition-all duration-150 hover:border-primary/30 hover:bg-muted hover:text-foreground active:scale-95"
       >
         <Search className="size-3.5" />
         <span className="hidden md:inline">Quick jump…</span>

@@ -522,6 +522,10 @@ html[data-theme="whatsapp"][data-mode="dark"] {
       font-size: max(16px, 1em);
     }
   }
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
   /* Subtle modern scrollbars */
   * {
     scrollbar-width: thin;
