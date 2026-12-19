@@ -203,6 +203,18 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     !!account?.name &&
     account.name !== profile?.full_name;
 
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [account?.logo_url]);
+
+  const brandInitials = (brandName || "CRM")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("") || "C";
+
   // Close the drawer when route changes — users opened it to navigate,
   // so once they pick a destination the drawer should get out of the way.
   useEffect(() => {
@@ -269,33 +281,34 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               <div className="h-7 w-7 animate-pulse rounded bg-muted" />
               {!collapsed && <div className="h-5 w-24 animate-pulse rounded bg-muted" />}
             </div>
-          ) : account?.logo_url ? (
-            <Link href="/dashboard" className="flex min-w-0 items-center gap-2" aria-label={brandName || t("title")}>
+          ) : account?.logo_url && !logoFailed ? (
+            <Link href="/dashboard" className="group flex min-w-0 items-center gap-2.5" aria-label={brandName || t("title")}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={account.logo_url}
                 alt={brandName}
-                className="h-7 w-7 shrink-0 rounded-md border border-border object-cover"
+                onError={() => setLogoFailed(true)}
+                className="h-7 w-7 shrink-0 rounded-lg border border-border/80 object-cover shadow-sm transition-transform duration-200 group-hover:scale-105"
               />
               {!collapsed && (
                 <>
-                  <span className="truncate text-sm font-semibold text-foreground" title={brandName}>
+                  <span className="truncate text-sm font-bold tracking-tight text-foreground" title={brandName}>
                     {brandName}
                   </span>
-                  <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-primary">
+                  <span className="shrink-0 rounded-full bg-gradient-to-r from-primary/20 to-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary ring-1 ring-primary/25">
                     CRM
                   </span>
                 </>
               )}
             </Link>
           ) : account?.name && isFlyongoBrand ? (
-            <Link href="/dashboard" className="flex items-center gap-2" aria-label={t("title")}>
+            <Link href="/dashboard" className="group flex items-center gap-2.5" aria-label={t("title")}>
               {collapsed ? (
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-xs font-bold text-primary">F</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#FF6045] to-[#FF8A65] text-xs font-bold text-white shadow-sm">F</span>
               ) : (
                 <>
                   <FlyongoLogo wordmarkWidth={98} showCompactMark />
-                  <span className="rounded bg-[#FF6045]/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#FF6045]">
+                  <span className="rounded-full bg-[#FF6045]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FF6045] ring-1 ring-[#FF6045]/25">
                     CRM
                   </span>
                 </>
@@ -304,20 +317,20 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           ) : (
             <Link
               href="/settings?tab=whatsapp"
-              className="flex min-w-0 items-center gap-2 group"
-              title="Upload WhatsApp Business profile logo"
-              aria-label={`${brandName} — Upload logo`}
+              className="group flex min-w-0 items-center gap-2.5"
+              title="Update WhatsApp Business profile logo"
+              aria-label={`${brandName} — Workspace`}
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 bg-muted/50 text-[10px] font-semibold text-muted-foreground group-hover:border-primary group-hover:text-primary">
-                +
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/70 text-[11px] font-bold tracking-tight text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-105">
+                {brandInitials}
               </span>
               {!collapsed && (
-                <div className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate text-xs font-semibold text-foreground" title={brandName}>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-sm font-bold tracking-tight text-foreground" title={brandName}>
                     {brandName}
                   </span>
-                  <span className="truncate text-[10px] text-muted-foreground group-hover:text-primary">
-                    Upload logo
+                  <span className="shrink-0 rounded-full bg-gradient-to-r from-primary/20 to-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary ring-1 ring-primary/25">
+                    CRM
                   </span>
                 </div>
               )}
