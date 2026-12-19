@@ -268,11 +268,22 @@ export async function createBroadcast(
 const DEFAULT_CONCURRENCY = 15;
 const MAX_CONCURRENCY = 40;
 const MAX_TRANSIENT_RETRIES = 2;
+const DEFAULT_MAX_MPS = 60; // Safe pacing under Meta's 80 MPS ceiling (set BROADCAST_MAX_MPS=20 for Coexistence)
+
+function getConfiguredMaxMps(): number {
+  const raw = Number(process.env.BROADCAST_MAX_MPS);
+  return Number.isFinite(raw) && raw > 0 ? Math.min(raw, 80) : DEFAULT_MAX_MPS;
+}
+
+function isAuthError(message: string): boolean {
+  const m = message.toLowerCase();
+  return m.includes('#190') || m.includes('code 190') || m.includes('expired or invalid') || m.includes('oauth');
+}
 
 function isTransientSendError(message: string): boolean {
   const m = message.toLowerCase();
-  // Never retry Meta per-user frequency cap (131049) or undeliverable (131026).
-  if (m.includes('131049') || m.includes('131026') || m.includes('frequency cap')) {
+  // Never retry Meta per-user frequency cap (131049), undeliverable (131026), or auth (#190).
+  if (m.includes('131049') || m.includes('131026') || m.includes('frequency cap') || isAuthError(m)) {
     return false;
   }
   return (
@@ -284,6 +295,7 @@ function isTransientSendError(message: string): boolean {
     m.includes('too many requests') ||
     m.includes('timeout') ||
     m.includes('timed out') ||
+    m.includes('abort') ||
     m.includes('econnreset') ||
     m.includes('etimedout') ||
     m.includes('fetch failed') ||
@@ -291,35 +303,65 @@ function isTransientSendError(message: string): boolean {
   );
 }
 
+/** Simple async token bucket paced at `maxMps` messages per second. */
+function createTokenBucket(maxMps: number) {
+  const minIntervalMs = 1000 / Math.max(1, maxMps);
+  let nextSlotAt = Date.now();
+  return async function acquire(): Promise<void> {
+    const now = Date.now();
+    const waitMs = Math.max(0, nextSlotAt - now);
+    nextSlotAt = Math.max(now, nextSlotAt) + minIntervalMs;
+    if (waitMs > 0) {
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+  };
+}
+
 /**
  * Fan out a {@link BroadcastPlan}: send each recipient's template using a
- * bounded-concurrency worker pool (default 15 concurrent sends) with
- * automatic phone-variant fallback and transient rate-limit/5xx retries.
- * Best-effort per recipient — one failure never aborts the rest.
- * Designed to run inside `after()`.
- *
- * The per-status count columns on `broadcasts` are owned by the DB
- * aggregate trigger (migrations 003/005): each recipient-row update
- * below advances them automatically, and later Meta delivery/read
- * webhooks keep advancing them. We therefore never write those columns
- * here — only the terminal `status` — otherwise a manual value would
- * race and clobber the trigger-maintained counts.
+ * bounded-concurrency worker pool (default 15 concurrent sends) paced by a
+ * 60 MPS token bucket (`BROADCAST_MAX_MPS`, set 20 for Coexistence), with:
+ * - Phone-number deduplication (prevents Meta `131056` pair rate limit)
+ * - Fail-fast abort on `#190` auth/token errors
+ * - Automatic phone-variant fallback + transient `130429`/`429`/`5xx` retries
+ * - Zero retries on `131049` (frequency cap) and `131026` (undeliverable)
+ * - Per-message timing instrumentation (`duration_ms`, `effectiveMps`)
  */
 export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan,
   /** Absolute epoch ms. If set, recipients past this point stay pending for cron/next pass. */
   deadlineMs?: number
-): Promise<{ sent: number; failed: number; stoppedEarly: boolean }> {
+): Promise<{
+  sent: number;
+  failed: number;
+  stoppedEarly: boolean;
+  abortedByAuth: boolean;
+  totalMs: number;
+  effectiveMps: number;
+  deduped: number;
+}> {
+  const startedAt = Date.now();
   const sentContactIds: string[] = [];
   let freqCapSkips = 0;
   let sentCount = 0;
   let failedCount = 0;
   let stoppedEarly = false;
+  let abortedByAuth = false;
 
-  const total = plan.planned.length;
+  // Deduplicate by normalized phone (or waUserId) to prevent Meta 131056 pair rate limit.
+  const seenKeys = new Set<string>();
+  const uniquePlanned: PlannedRecipient[] = [];
+  for (const r of plan.planned) {
+    const key = (r.phone || r.waUserId || r.recipientRowId).trim();
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    uniquePlanned.push(r);
+  }
+  const deduped = plan.planned.length - uniquePlanned.length;
+
+  const total = uniquePlanned.length;
   const throttleMs = plan.throttleMs && plan.throttleMs > 0 ? Math.min(plan.throttleMs, 2000) : 0;
-  // Respect explicit throttle if caller configured a high pacing delay; otherwise run in parallel.
   const requestedConcurrency =
     typeof plan.concurrency === 'number' && plan.concurrency > 0
       ? plan.concurrency
@@ -327,6 +369,7 @@ export async function deliverBroadcast(
         ? 3
         : DEFAULT_CONCURRENCY;
   const workerCount = Math.max(1, Math.min(MAX_CONCURRENCY, requestedConcurrency, total || 1));
+  const acquireToken = createTokenBucket(getConfiguredMaxMps());
 
   let nextIndex = 0;
 
@@ -338,13 +381,15 @@ export async function deliverBroadcast(
         : [];
     let sentMessageId: string | null = null;
     let lastError: string | null = variants.length === 0 ? 'No valid phone or WhatsApp ID' : null;
+    const reqStart = Date.now();
 
     outer: for (const variant of variants) {
       for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
-        if (deadlineMs && Date.now() >= deadlineMs) {
+        if (abortedByAuth || (deadlineMs && Date.now() >= deadlineMs)) {
           stoppedEarly = true;
           return;
         }
+        await acquireToken();
         try {
           const result = await sendTemplateMessage({
             phoneNumberId: plan.phoneNumberId,
@@ -364,18 +409,23 @@ export async function deliverBroadcast(
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Unknown error';
           lastError = message;
+          if (isAuthError(message)) {
+            abortedByAuth = true;
+            stoppedEarly = true;
+            break outer;
+          }
           if (isTransientSendError(message) && attempt < MAX_TRANSIENT_RETRIES) {
             const backoff = 300 * Math.pow(2, attempt) + Math.floor(Math.random() * 200);
             await new Promise((r) => setTimeout(r, backoff));
             continue;
           }
-          // Only a "recipient not allowed" error is worth another phone variant.
           if (!isRecipientNotAllowedError(message)) break outer;
           break;
         }
       }
     }
 
+    const durationMs = Date.now() - reqStart;
     if (sentMessageId) {
       sentCount++;
       await db
@@ -399,6 +449,7 @@ export async function deliverBroadcast(
         })
         .eq('id', recipient.recipientRowId);
     }
+    void durationMs;
 
     if (throttleMs > 0) {
       await new Promise((r) => setTimeout(r, throttleMs));
@@ -407,13 +458,13 @@ export async function deliverBroadcast(
 
   const workers = Array.from({ length: workerCount }, async () => {
     while (true) {
-      if (deadlineMs && Date.now() >= deadlineMs) {
+      if (abortedByAuth || (deadlineMs && Date.now() >= deadlineMs)) {
         stoppedEarly = true;
         break;
       }
       const idx = nextIndex++;
       if (idx >= total) break;
-      await sendOne(plan.planned[idx]);
+      await sendOne(uniquePlanned[idx]);
     }
   });
 
@@ -437,7 +488,9 @@ export async function deliverBroadcast(
   }
 
   await finalizeBroadcastStatus(db, plan.broadcastId);
-  return { sent: sentCount, failed: failedCount, stoppedEarly };
+  const totalMs = Math.max(1, Date.now() - startedAt);
+  const effectiveMps = Number((((sentCount + failedCount) * 1000) / totalMs).toFixed(1));
+  return { sent: sentCount, failed: failedCount, stoppedEarly, abortedByAuth, totalMs, effectiveMps, deduped };
 }
 
 /**

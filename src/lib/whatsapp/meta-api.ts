@@ -13,8 +13,15 @@ import { isBusinessScopedUserId } from './wa-identity'
 import { getT } from '@/lib/i18n/translate'
 import { diagnosticFetch, diagnosticMode } from '@/lib/travel-catalogs/diagnostic-transport'
 
+const META_REQUEST_TIMEOUT_MS = Number(process.env.META_API_TIMEOUT_MS) || 10_000
+
 function metaFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  return diagnosticFetch(fetch)(input, init)
+  const timeoutSignal = AbortSignal.timeout(META_REQUEST_TIMEOUT_MS)
+  const signal =
+    init?.signal && typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([init.signal, timeoutSignal])
+      : (init?.signal ?? timeoutSignal)
+  return diagnosticFetch(fetch)(input, { ...init, signal })
 }
 
 const ti = getT('Validation.interactive')
