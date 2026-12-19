@@ -58,11 +58,44 @@ export async function POST(request: Request) {
 
   const admin = supabaseAdmin();
   try {
+    // Respect Pause / Cancel / Auto-Park status before claiming the next chunk.
+    const { data: broadcastState } = await admin
+      .from('broadcasts')
+      .select('status')
+      .eq('id', broadcastId)
+      .eq('account_id', accountId)
+      .maybeSingle();
+
+    const currentStatus = String(broadcastState?.status ?? '').toLowerCase();
+    if (currentStatus === 'paused' || currentStatus === 'cancelled' || currentStatus === 'parked') {
+      return NextResponse.json({
+        broadcast_id: broadcastId,
+        chunk_index: body?.chunk_index ?? null,
+        skipped: true,
+        reason: `Campaign is ${currentStatus}`,
+      });
+    }
+
     const { data: config } = await admin
       .from('whatsapp_config')
       .select('messaging_limit_tier, quality_rating, throughput_level, is_coexistence')
       .eq('account_id', accountId)
       .maybeSingle();
+
+    const qualityRating = String(config?.quality_rating ?? '').toUpperCase();
+    if (qualityRating === 'RED') {
+      await admin
+        .from('broadcasts')
+        .update({ status: 'paused', updated_at: new Date().toISOString() })
+        .eq('id', broadcastId)
+        .eq('account_id', accountId);
+      return NextResponse.json({
+        broadcast_id: broadcastId,
+        chunk_index: body?.chunk_index ?? null,
+        parked: true,
+        park_reason: 'Meta quality_rating dropped to RED',
+      });
+    }
 
     const targetMps = computeSafeTargetMps({
       messagingLimitTier: (config?.messaging_limit_tier as string | undefined) ?? 'TIER_2K',
@@ -103,12 +136,32 @@ export async function POST(request: Request) {
 
     const result = await deliverBroadcast(admin, filteredPlan, Date.now() + 240_000);
 
+    // Auto-Park safety guard: pause remaining chunks on #190 auth failure
+    // or >15% hard failure rate after at least 25 sends.
+    const processed = result.sent + result.failed;
+    const hardFailRate = processed > 0 ? result.failed / processed : 0;
+    let parkReason: string | null = null;
+    if (result.abortedByAuth) {
+      parkReason = 'Auth/token error (#190) — rotate System User Token in Settings';
+    } else if (processed >= 25 && hardFailRate > 0.15) {
+      parkReason = `Hard failure rate ${(hardFailRate * 100).toFixed(1)}% exceeded 15% safety threshold`;
+    }
+    if (parkReason) {
+      await admin
+        .from('broadcasts')
+        .update({ status: 'paused', updated_at: new Date().toISOString() })
+        .eq('id', broadcastId)
+        .eq('account_id', accountId);
+    }
+
     return NextResponse.json({
       broadcast_id: broadcastId,
       chunk_index: body?.chunk_index ?? null,
       target_mps: targetMps,
       daily_limit: Number.isFinite(dailyLimit) ? dailyLimit : null,
       opted_out_skipped: plan.planned.length - filteredPlan.planned.length,
+      parked: Boolean(parkReason),
+      park_reason: parkReason,
       remaining,
       unsendable,
       ...result,
