@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { fetchAllPages } from '@/lib/supabase/paged-query';
 import { Broadcast, BroadcastRecipient, RecipientStatus } from '@/types';
@@ -340,6 +340,75 @@ export default function BroadcastDetailPage() {
     [recipients, statusFilter],
   );
 
+  // ── Realtime auto-refresh ──────────────────────────────────────────────────
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isActiveStatus = (s: string | undefined) =>
+    s === 'sending' || s === 'scheduled' || s === 'pending';
+
+  // Lightweight stat-only refresh (no full recipient reload)
+  const refreshBroadcastRow = useCallback(async () => {
+    const supabase = createClient();
+    const { data: bc } = await supabase
+      .from('broadcasts')
+      .select('*')
+      .eq('id', broadcastId)
+      .single();
+    if (bc) {
+      setBroadcast(bc);
+      setLastRefreshed(new Date());
+      if (isActiveStatus(bc.status))
+        setDeliveryInFlight(await isBroadcastDeliveryInFlight(supabase, broadcastId));
+    }
+  }, [broadcastId]);
+
+  // Full refresh — polling & manual button both call this
+  const refreshAll = useCallback(async () => {
+    await fetchData();
+    setLastRefreshed(new Date());
+  }, [fetchData]);
+
+  // Start/stop polling based on status
+  const syncPolling = useCallback((s: string | undefined) => {
+    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+    if (!isActiveStatus(s)) return;
+    pollTimerRef.current = setInterval(() => { void refreshAll(); }, 10_000);
+  }, [refreshAll]);
+
+  // Supabase Realtime subscription
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`broadcast-detail-${broadcastId}`)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'broadcasts',
+        filter: `id=eq.${broadcastId}`,
+      }, (payload) => {
+        const updated = payload.new as Broadcast;
+        setBroadcast(updated);
+        setLastRefreshed(new Date());
+        if (!isActiveStatus(updated.status)) {
+          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+        }
+        void refreshAll();
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'broadcast_recipients',
+        filter: `broadcast_id=eq.${broadcastId}`,
+      }, () => { void refreshBroadcastRow(); })
+      .subscribe((status) => setRealtimeConnected(status === 'SUBSCRIBED'));
+
+    return () => { void supabase.removeChannel(channel); };
+  }, [broadcastId, refreshAll, refreshBroadcastRow]);
+
+  // Keep polling in sync with status
+  useEffect(() => {
+    syncPolling(broadcast?.status);
+    return () => { if (pollTimerRef.current) clearInterval(pollTimerRef.current); };
+  }, [broadcast?.status, syncPolling]);
+  // ──────────────────────────────────────────────────────────────────────────
+
   function handleExport() {
     if (!broadcast) return;
     const header = [
@@ -529,6 +598,39 @@ export default function BroadcastDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Live / Offline indicator + manual refresh */}
+          <div className="flex items-center gap-1.5">
+            {isActiveStatus(broadcast.status) ? (
+              <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${realtimeConnected ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${realtimeConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'}`} />
+                {realtimeConnected ? 'Live' : 'Connecting…'}
+              </span>
+            ) : realtimeConnected ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <Wifi className="h-3 w-3" />
+                Connected
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <WifiOff className="h-3 w-3" />
+                Offline
+              </span>
+            )}
+            {lastRefreshed && (
+              <span className="text-[10px] text-muted-foreground hidden sm:inline">
+                Updated {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            )}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void refreshAll()}
+            className="border-border text-foreground h-7 px-2"
+            title="Refresh now"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </Button>
           {broadcast.status !== 'draft' && (
             <DropdownMenu>
               <DropdownMenuTrigger
