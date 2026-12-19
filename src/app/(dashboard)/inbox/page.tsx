@@ -509,10 +509,17 @@ function InboxPageInner() {
       // sees `ref !== deepLinkConvId`, fires a second time, and
       // clobbers the messages MessageThread just fetched.
       autoSelectedForDeepLinkRef.current = conv.id;
-      // Reflect the selection in the URL so a refresh lands the user
-      // back in the same thread, and so copy-paste links work. Use
-      // replace() to avoid polluting browser history with every click.
-      router.replace(`/inbox?c=${conv.id}`, { scroll: false });
+      // On mobile (<768px), push a history entry so the hardware Back button /
+      // edge-swipe gesture returns to the chat list instead of closing the PWA.
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
+        window.history.pushState(
+          { mobileInboxThread: conv.id },
+          "",
+          `/inbox?c=${conv.id}`,
+        );
+      } else {
+        router.replace(`/inbox?c=${conv.id}`, { scroll: false });
+      }
     },
     [activeConversation?.id, router]
   );
@@ -524,11 +531,49 @@ function InboxPageInner() {
     setActiveConversation(null);
     setActiveContact(null);
     setMessages([]);
-    // Clearing the ref lets the deep-link auto-selector fire again if
-    // the user later visits /inbox?c=<same-id> — desirable UX.
     autoSelectedForDeepLinkRef.current = null;
     router.replace("/inbox", { scroll: false });
   }, [router]);
+
+  // Intercept browser/PWA back gesture when a mobile thread is open.
+  useEffect(() => {
+    if (!activeConversation) return;
+    const onPopState = () => {
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
+        setActiveConversation(null);
+        setActiveContact(null);
+        setMessages([]);
+        autoSelectedForDeepLinkRef.current = null;
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [activeConversation]);
+
+  // Left-edge swipe-right gesture on mobile thread to go back smoothly.
+  const edgeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const handleThreadTouchStart = useCallback((e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    if (touch && touch.clientX <= 36) {
+      edgeSwipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+    } else {
+      edgeSwipeStartRef.current = null;
+    }
+  }, []);
+  const handleThreadTouchEnd = useCallback(
+    (e: React.TouchEvent) => {
+      const start = edgeSwipeStartRef.current;
+      edgeSwipeStartRef.current = null;
+      const touch = e.changedTouches[0];
+      if (!start || !touch) return;
+      const dx = touch.clientX - start.x;
+      const dy = Math.abs(touch.clientY - start.y);
+      if (dx >= 65 && dy < 50 && typeof window !== "undefined" && window.innerWidth < 768) {
+        handleCloseConversation();
+      }
+    },
+    [handleCloseConversation],
+  );
 
 
   const handleMessagesLoaded = useCallback(
@@ -639,6 +684,8 @@ function InboxPageInner() {
             its share and pushes the contact-sidebar panel off-screen
             on the right. Issue #165. */}
         <div
+          onTouchStart={handleThreadTouchStart}
+          onTouchEnd={handleThreadTouchEnd}
           className={cn(
             "flex h-full min-w-0 flex-1 md:flex",
             hasActiveConv ? "flex" : "hidden md:flex",

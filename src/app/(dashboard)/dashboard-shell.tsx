@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { RefreshCw, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -39,6 +40,66 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [hideMobileNav, setHideMobileNav] = useState(false);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
+
+  // Mobile-only Deep Refresh prompt when a newer Vercel deployment goes live.
+  const initialBuildRef = useRef<string | null>(null);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [refreshingApp, setRefreshingApp] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const isMobileOrPwa =
+      window.matchMedia("(max-width: 767px)").matches ||
+      window.matchMedia("(display-mode: standalone)").matches;
+    if (!isMobileOrPwa) return;
+
+    let cancelled = false;
+    const checkVersion = async () => {
+      try {
+        const res = await fetch("/api/version", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { buildId?: string };
+        const buildId = data.buildId;
+        if (!buildId || buildId === "local" || cancelled) return;
+        if (!initialBuildRef.current) {
+          initialBuildRef.current = buildId;
+        } else if (initialBuildRef.current !== buildId) {
+          setUpdateAvailable(true);
+        }
+      } catch {
+        // ignore transient offline errors
+      }
+    };
+
+    void checkVersion();
+    const interval = window.setInterval(checkVersion, 60_000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") void checkVersion();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+
+  const handleMobileDeepRefresh = useCallback(async () => {
+    setRefreshingApp(true);
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      }
+    } catch {
+      // fallback to hard reload
+    }
+    window.location.reload();
+  }, []);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -91,6 +152,38 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             onOpenMenu={() => setSidebarOpen(true)}
             hidden={hideMobileNav}
           />
+          {updateAvailable && (
+            <div
+              role="status"
+              className="fixed inset-x-3 bottom-16 z-50 flex items-center justify-between gap-2 rounded-2xl border border-primary/35 bg-popover/95 px-3.5 py-2.5 text-xs shadow-2xl ring-1 ring-border/80 backdrop-blur-xl animate-in fade-in-0 slide-in-from-bottom-3 md:hidden"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-foreground">New app update ready</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  Tap Deep Refresh to load the latest version
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={refreshingApp}
+                  onClick={() => void handleMobileDeepRefresh()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-sm active:scale-95 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshingApp ? "animate-spin" : ""}`} />
+                  {refreshingApp ? "Updating…" : "Deep Refresh"}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Dismiss update"
+                  onClick={() => setUpdateAvailable(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </MobileShellContext.Provider>
