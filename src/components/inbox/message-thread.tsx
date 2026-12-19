@@ -1042,16 +1042,36 @@ export function MessageThread({
   // pattern under the user's eye.
   if (!conversation || !contact) {
     return (
-      <div className={cn("flex flex-1 flex-col items-center justify-center", DOODLE_BG_CLASSES)}>
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-          <MessageSquare className="h-8 w-8 text-muted-foreground" />
+      <div className={cn("flex flex-1 flex-col items-center justify-center p-6", DOODLE_BG_CLASSES)}>
+        <div className="w-full max-w-md rounded-2xl border border-border/80 bg-card/90 p-6 text-center shadow-lg backdrop-blur-md">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <MessageSquare className="h-7 w-7" />
+          </div>
+          <h3 className="mt-4 text-base font-semibold text-foreground">
+            {t("selectConversation")}
+          </h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("selectConversationHint")}
+          </p>
+          <div className="mt-5 grid grid-cols-2 gap-2 text-left text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/40 px-2.5 py-1.5">
+              <span>Next / Prev chat</span>
+              <kbd className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">J / K</kbd>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/40 px-2.5 py-1.5">
+              <span>Search chats</span>
+              <kbd className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">/</kbd>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/40 px-2.5 py-1.5">
+              <span>Scroll list</span>
+              <kbd className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">Up / Down</kbd>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/40 px-2.5 py-1.5">
+              <span>Quick jump</span>
+              <kbd className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">Ctrl+K</kbd>
+            </div>
+          </div>
         </div>
-        <h3 className="mt-4 text-sm font-medium text-muted-foreground">
-          {t("selectConversation")}
-        </h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t("selectConversationHint")}
-        </p>
       </div>
     );
   }

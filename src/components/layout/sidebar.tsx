@@ -280,12 +280,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
         <div className={cn(
-          "flex h-16 shrink-0 items-center border-b border-border/80 bg-sidebar/80",
+          "flex h-14 shrink-0 items-center border-b border-border/80 bg-sidebar/80",
           collapsed ? "justify-center px-2" : "justify-between gap-2 px-3",
         )}>
           {profileLoading ? (
             <div className="flex items-center gap-2.5">
-              <div className="h-11 w-11 animate-pulse rounded-xl bg-muted" />
+              <div className="h-9 w-9 animate-pulse rounded-xl bg-muted" />
               {!collapsed && (
                 <div className="space-y-1.5">
                   <div className="h-3 w-24 animate-pulse rounded bg-muted" />
@@ -300,7 +300,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 src={liveLogoSrc}
                 alt={brandName}
                 onError={() => setLogoFailed(true)}
-                className="h-11 w-11 shrink-0 rounded-xl bg-background object-cover ring-1 ring-border/80 shadow-sm transition-transform duration-200 group-hover:scale-105"
+                className="h-9 w-9 shrink-0 rounded-xl bg-background object-cover ring-1 ring-border/80 shadow-sm transition-transform duration-200 group-hover:scale-105"
               />
               {!collapsed && (
                 <span
@@ -326,7 +326,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               title="Sync WhatsApp Business profile logo from Meta"
               aria-label={`${brandName} — Workspace`}
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/70 text-xs font-bold tracking-tight text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-105">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/70 text-xs font-bold tracking-tight text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-105">
                 {brandInitials}
               </span>
               {!collapsed && (

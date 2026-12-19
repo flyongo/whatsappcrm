@@ -10,7 +10,7 @@ import {
 import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X } from "lucide-react";
+import { Search, ChevronDown, X, User, ArrowUp, ArrowDown } from "lucide-react";
 import { format, isToday, isYesterday, type Locale } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
@@ -112,6 +112,8 @@ export function ConversationList({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  const listScrollRef = useRef<HTMLDivElement>(null);
 
   const handleBulkStatus = async (status: "open" | "closed") => {
     if (selectedConvIds.length === 0) return;
@@ -555,7 +557,7 @@ export function ConversationList({
           every conversation instead of shrinking to the remaining
           space — the list then overflows and gets clipped by the
           parent's overflow-hidden with no scrollbar (issue #229). */}
-      <ScrollArea className="min-h-0 flex-1">
+      <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -595,7 +597,32 @@ export function ConversationList({
             ))}
           </div>
         )}
-      </ScrollArea>
+      </div>
+      {filtered.length > 8 && (
+        <div className="flex shrink-0 items-center justify-between border-t border-border/70 bg-card/90 px-3 py-1.5 text-[11px] text-muted-foreground">
+          <span>{filtered.length} chats</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => listScrollRef.current?.scrollBy({ top: -400, behavior: "smooth" })}
+              title="Page Up"
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-muted/50 px-2 hover:bg-muted hover:text-foreground"
+            >
+              <ArrowUp className="h-3 w-3" />
+              Up
+            </button>
+            <button
+              type="button"
+              onClick={() => listScrollRef.current?.scrollBy({ top: 400, behavior: "smooth" })}
+              title="Page Down"
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-muted/50 px-2 hover:bg-muted hover:text-foreground"
+            >
+              <ArrowDown className="h-3 w-3" />
+              Down
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -700,8 +727,10 @@ function ConversationItem({
             alt={displayName}
             className="h-11 w-11 rounded-full object-cover"
           />
-        ) : (
+        ) : contact?.name ? (
           initials
+        ) : (
+          <User className="h-5 w-5 opacity-80" />
         )}
       </div>
 
@@ -750,13 +779,11 @@ function ConversationItem({
                 {conversation.unread_count > 99 ? "99+" : conversation.unread_count}
               </span>
             )}
-            <span
-              className={cn(
-                "h-2 w-2 rounded-full",
-                STATUS_COLORS[conversation.status]
-              )}
-              title={conversation.status}
-            />
+            {conversation.status === "closed" && (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
+                Closed
+              </span>
+            )}
           </div>
         </div>
       </div>

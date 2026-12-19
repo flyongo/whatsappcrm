@@ -270,6 +270,22 @@ export function MessageComposer({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "b" || e.key.toLowerCase() === "i")) {
+        const el = textareaRef.current;
+        if (!el) return;
+        e.preventDefault();
+        const wrap = e.key.toLowerCase() === "b" ? "*" : "_";
+        const start = el.selectionStart ?? text.length;
+        const end = el.selectionEnd ?? text.length;
+        const selected = text.slice(start, end) || "text";
+        const next = text.slice(0, start) + wrap + selected + wrap + text.slice(end);
+        setText(next);
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(start + 1, start + 1 + selected.length);
+        });
+        return;
+      }
       if (e.key === "Enter" && !e.shiftKey && enterSends) {
         if (e.nativeEvent.isComposing || e.keyCode === 229) {
           return;
@@ -278,7 +294,7 @@ export function MessageComposer({
         handleSend();
       }
     },
-    [handleSend, enterSends]
+    [handleSend, enterSends, text]
   );
 
   const handleChange = useCallback(
@@ -807,6 +823,15 @@ export function MessageComposer({
               value={text}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
+              onPaste={(e) => {
+                const items = Array.from(e.clipboardData?.items ?? []);
+                const imageItem = items.find((it) => it.type.startsWith("image/"));
+                const file = imageItem?.getAsFile();
+                if (file) {
+                  e.preventDefault();
+                  void stageUpload("image", file);
+                }
+              }}
               placeholder={
                 readOnly
                   ? t("readOnlyPlaceholder")

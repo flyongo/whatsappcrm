@@ -641,8 +641,48 @@ function InboxPageInner() {
     return () => setHideMobileNav(false);
   }, [hasActiveConv, setHideMobileNav]);
 
+  // Update browser tab title & PWA App Badge with live unread count
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const totalUnread = conversations.reduce((sum, c) => sum + (c.unread_count || 0), 0);
+    document.title = totalUnread > 0 ? `(${totalUnread}) Inbox — FLYONGO CRM` : "Inbox — FLYONGO CRM";
+    const nav = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (totalUnread > 0) nav.setAppBadge?.(totalUnread).catch(() => {});
+    else nav.clearAppBadge?.().catch(() => {});
+  }, [conversations]);
+
+  // Desktop keyboard navigation: J / K or Alt+Down / Alt+Up to switch chats
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT" ||
+        target?.isContentEditable;
+      if (inInput) return;
+      if ((e.key === "j" || e.key === "k") && conversations.length > 0) {
+        e.preventDefault();
+        const idx = activeConversation
+          ? conversations.findIndex((c) => c.id === activeConversation.id)
+          : -1;
+        const nextIdx =
+          e.key === "j"
+            ? Math.min(conversations.length - 1, idx + 1)
+            : Math.max(0, idx <= 0 ? 0 : idx - 1);
+        const nextConv = conversations[nextIdx];
+        if (nextConv) handleSelectConversation(nextConv);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [conversations, activeConversation, handleSelectConversation]);
+
   return (
-    <div className="-m-4 flex h-[calc(100%+2rem)] flex-col overflow-hidden sm:-m-6 sm:h-[calc(100%+3rem)]">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* WhatsApp connection banner — in the flex column, not absolute,
           so it pushes the panels down instead of overlapping them. */}
       {whatsappConnected === false && (
@@ -713,7 +753,7 @@ function InboxPageInner() {
             rendered inside a slide-over Sheet on mobile/tablet (<lg) so
             tags, deals, notes, AI summary & whisper notes are 100%
             accessible on every device. */}
-        {contactPanelOpen && panelFits && (
+        {hasActiveConv && contactPanelOpen && panelFits && (
           <div className="hidden lg:block">
             <ContactSidebar contact={activeContact} conversationId={activeConversation?.id ?? null} />
           </div>
