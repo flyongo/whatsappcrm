@@ -71,6 +71,9 @@ export function MobileBottomNav({
               )}
             </div>
             <span className="max-w-[60px] truncate">{item.label}</span>
+            {active && (
+              <span className="absolute top-0.5 h-0.5 w-6 rounded-full bg-primary" aria-hidden="true" />
+            )}
           </Link>
         );
       })}
@@ -79,7 +82,7 @@ export function MobileBottomNav({
         type="button"
         onClick={onOpenMenu}
         aria-label={t("primaryNav")}
-        className="flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+        className="flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-95"
       >
         <Menu className="h-5 w-5" />
         <span>All</span>
