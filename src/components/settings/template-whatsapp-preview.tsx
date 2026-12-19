@@ -1,5 +1,7 @@
 'use client';
 
+import { LinkifyText } from '@/lib/inbox/linkify-text';
+import { useState } from 'react';
 import {
   Copy,
   ExternalLink,
@@ -56,6 +58,8 @@ export function TemplateWhatsappPreview({
   const displayBiz = whatsappBusinessName || account?.name || 'Business Account';
   const renderedBody = substituteVars(bodyText || 'Your message body will appear here…', bodySamples);
   const effectiveButtons = buttons ?? [];
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const photo = ['/api/whatsapp/profile/photo', logoUrl][photoIndex];
   const effectiveCarousel = carouselCards ?? [];
 
   return (
@@ -68,10 +72,11 @@ export function TemplateWhatsappPreview({
       {/* WhatsApp-style top bar */}
       <div className="flex items-center justify-between border-b border-black/10 bg-[#075e54] px-3.5 py-2.5 text-white dark:border-white/10 dark:bg-[#202c33]">
         <div className="flex items-center gap-2.5 min-w-0">
-          {logoUrl ? (
+          {photo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={logoUrl}
+              src={photo}
+              onError={() => setPhotoIndex(index => index + 1)}
               alt={displayBiz}
               className="size-8 shrink-0 rounded-full border border-white/20 object-cover"
             />
@@ -144,7 +149,7 @@ export function TemplateWhatsappPreview({
 
           {/* Body */}
           <div className="whitespace-pre-wrap break-words px-3 py-2 text-[13px] leading-relaxed text-[#111b21] dark:text-slate-100">
-            {renderedBody}
+            <LinkifyText text={renderedBody} isAgent={false} />
           </div>
 
           {/* Footer + timestamp */}
@@ -202,7 +207,7 @@ export function TemplateWhatsappPreview({
                   </div>
                 )}
                 <p className="line-clamp-3 p-2 text-[11px] text-[#111b21] dark:text-slate-200">
-                  {card.body_text || `Card ${idx + 1} copy`}
+                  <LinkifyText text={card.body_text || `Card ${idx + 1} copy`} isAgent={false} />
                 </p>
               </div>
             ))}

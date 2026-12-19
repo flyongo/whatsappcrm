@@ -546,6 +546,7 @@ export interface Broadcast {
   delivery_lease_until?: string | null;
   send_settings?: {
     throttle_ms?: number;
+    target_mps?: number;
     skip_recent_hours?: number;
     skip_opted_out?: boolean;
   } | null;

@@ -83,7 +83,7 @@ export function CommandPalette() {
 
       { id: 'act-new-broadcast', label: 'Create New Broadcast Campaign', group: 'Quick Actions', keywords: 'send bulk message template', icon: Plus, href: '/broadcasts/new' },
       { id: 'act-ai-campaign', label: 'Launch AI Campaign Agent', group: 'Quick Actions', keywords: 'ab test smart broadcast', icon: Sparkles, href: '/broadcasts/campaign-agent' },
-      { id: 'act-templates', label: 'Open Template Studio & Drafts', group: 'Quick Actions', keywords: 'whatsapp template draft preview', icon: FileSpreadsheet, href: '/settings?tab=templates' },
+      { id: 'act-templates', label: 'WA Templates', group: 'Quick Actions', keywords: 'whatsapp template draft preview', icon: FileSpreadsheet, href: '/templates' },
       { id: 'act-wa-config', label: 'WhatsApp API & Token Settings', group: 'Quick Actions', keywords: 'meta token 190 waba phone', icon: Settings, href: '/settings?tab=whatsapp' },
       {
         id: 'act-theme',

@@ -56,6 +56,7 @@ interface BroadcastPayload {
   /** Throttling & frequency cap controls persisted on `broadcasts.send_settings`. */
   sendSettings?: {
     throttle_ms?: number;
+    target_mps?: number;
     skip_recent_hours?: number;
     skip_opted_out?: boolean;
   };
@@ -377,6 +378,9 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
       // ── Step 2: Create broadcast row ──────────────────────────────
       setProgress(10);
+      if (payload.scheduledAt && !(Date.parse(payload.scheduledAt) > Date.now())) {
+        throw new Error('Choose a future delivery time.');
+      }
       const isScheduled = Boolean(payload.scheduledAt);
       const headerType = payload.template.header_type;
       const isMediaHeader =
@@ -399,7 +403,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           template_variables: payload.variables,
           media_header_url: resolvedMediaHeaderUrl,
           send_settings: payload.sendSettings ?? {
-            throttle_ms: 150,
+            throttle_ms: 0,
+            target_mps: 65,
             skip_opted_out: payload.audience.skipOptedOut !== false,
             skip_recent_hours: payload.audience.skipRecentHours ?? 0,
           },

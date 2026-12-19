@@ -39,7 +39,7 @@ interface BroadcastSummaryOption {
 interface Step2Props {
   audience: AudienceConfig;
   onUpdate: (audience: AudienceConfig) => void;
-  onNext: () => void;
+  onNext: (count: number) => void;
   onBack: () => void;
 }
 
@@ -811,8 +811,8 @@ export function Step2SelectAudience({
           {t('back')}
         </Button>
         <Button
-          onClick={onNext}
-          disabled={!isValid}
+          onClick={() => estimatedCount !== null && onNext(estimatedCount)}
+          disabled={!isValid || loadingCount || !estimatedCount}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}

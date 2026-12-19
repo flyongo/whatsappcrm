@@ -1,5 +1,7 @@
 'use client';
 
+import { TemplateWhatsappPreview } from '@/components/settings/template-whatsapp-preview';
+
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Contact, CustomField, MessageTemplate } from '@/types';
@@ -420,13 +422,17 @@ export function Step3Personalize({
             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
           )}
         </div>
-        <div className="rounded-lg bg-muted p-4 sm:p-6">
-          <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-primary/15 px-4 py-3 shadow-sm">
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
-              {previewText}
-            </p>
-          </div>
-        </div>
+        <TemplateWhatsappPreview
+          name={template.name}
+          headerType={template.header_type}
+          headerText={template.header_content}
+          headerMediaUrl={headerMediaError ? null : headerMediaUrl.trim()}
+          bodyText={previewText}
+          footerText={template.footer_text}
+          buttons={template.buttons}
+          templateFormat={template.template_format}
+          carouselCards={template.carousel_cards}
+        />
       </div>
 
       {unmappedKeys.length > 0 && (

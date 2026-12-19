@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { countAudience, type AudienceConfig } from '@/lib/broadcast-audience';
-import { createClient } from '@/lib/supabase/client';
+import { type AudienceConfig } from '@/lib/broadcast-audience';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,10 +22,13 @@ interface Step4Props {
   onNameChange: (name: string) => void;
   template: MessageTemplate;
   audience: AudienceConfig;
+  estimatedReach: number;
+  isScheduled: boolean;
+  onScheduleChange: (later: boolean) => void;
   scheduledAt?: string;
   onScheduledAtChange?: (isoLocal: string) => void;
-  throttleMs?: number;
-  onThrottleMsChange?: (ms: number) => void;
+  targetMps?: number;
+  onTargetMpsChange?: (ms: number) => void;
   onSend: () => void;
   onSaveDraft?: () => void;
   onBack: () => void;
@@ -39,10 +41,13 @@ export function Step4ScheduleSend({
   onNameChange,
   template,
   audience,
+  estimatedReach,
+  isScheduled,
+  onScheduleChange,
   scheduledAt = '',
   onScheduledAtChange,
-  throttleMs = 150,
-  onThrottleMsChange,
+  targetMps = 65,
+  onTargetMpsChange,
   onSend,
   onSaveDraft,
   onBack,
@@ -52,26 +57,14 @@ export function Step4ScheduleSend({
   const t = useTranslations('Broadcasts.wizard');
   const [showConfirm, setShowConfirm] = useState(false);
   const [reviewed, setReviewed] = useState(false);
-  const [estimatedReach, setEstimatedReach] = useState<number>(0);
-  const [loadingReach, setLoadingReach] = useState(true);
-
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    async function calculateReach() {
-      setLoadingReach(true);
-      try {
-        setEstimatedReach((await countAudience(createClient(), audience)) ?? 0);
-      } catch {
-        setEstimatedReach(0);
-      } finally {
-        setLoadingReach(false);
-      }
-    }
-
-    calculateReach();
-  }, [audience]);
-
-  const isScheduled = Boolean(scheduledAt.trim());
-  const canReview = !!name.trim() && !loadingReach && !isProcessing;
+    if (!isScheduled) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [isScheduled]);
+  const validTime = !isScheduled || Date.parse(scheduledAt) > now;
+  const canReview = !!name.trim() && estimatedReach > 0 && validTime && !isProcessing;
   const audienceLabel =
     audience.type === 'all'
       ? t('scheduleSend.audienceAll')
@@ -118,14 +111,8 @@ export function Step4ScheduleSend({
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.estimatedReach')}</p>
             <div className="flex items-center gap-1.5">
-              {loadingReach ? (
-                <Loader2 className="h-3 w-3 animate-spin text-primary" />
-              ) : (
-                <>
-                  <Users className="h-3.5 w-3.5 text-primary" />
-                  <p className="font-medium text-foreground">{estimatedReach.toLocaleString()}</p>
-                </>
-              )}
+              <Users className="h-3.5 w-3.5 text-primary" />
+              <p className="font-medium text-foreground">{estimatedReach.toLocaleString()}</p>
             </div>
           </div>
           <div>
@@ -139,19 +126,27 @@ export function Step4ScheduleSend({
       <div className="rounded-xl border border-border bg-card/50 p-4 space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
+            <fieldset className="mb-3 flex flex-wrap gap-4 text-sm">
+              <legend className="sr-only">Delivery time</legend>
+              <label><input type="radio" name="delivery" checked={!isScheduled} onChange={() => onScheduleChange(false)} /> Send Now</label>
+              <label><input type="radio" name="delivery" checked={isScheduled} onChange={() => onScheduleChange(true)} /> Schedule Later</label>
+            </fieldset>
+            {isScheduled && <>
             <label htmlFor="broadcast-time" className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
               <CalendarClock className="h-3.5 w-3.5 text-primary" />
               {t('scheduleSend.scheduleTimeLabel')}
             </label>
             <Input
               id="broadcast-time" type="datetime-local"
-              value={scheduledAt}
+              value={scheduledAt} required aria-invalid={!validTime}
               onChange={(e) => onScheduledAtChange?.(e.target.value)}
               className="border-border bg-muted text-foreground"
             />
             <p className="mt-1 text-[11px] text-muted-foreground">
-              {t('scheduleSend.scheduleTimeHint')}
+              Local time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
             </p>
+            {!validTime && <p role="alert" className="text-xs text-destructive">Choose a future delivery time.</p>}
+            </>}
           </div>
           <div>
             <label htmlFor="broadcast-pace" className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
@@ -159,17 +154,16 @@ export function Step4ScheduleSend({
               {t('scheduleSend.throttleLabel')}
             </label>
             <select
-              id="broadcast-pace" value={String(throttleMs)}
-              onChange={(e) => onThrottleMsChange?.(Number(e.target.value) || 150)}
+              id="broadcast-pace" value={String(targetMps)}
+              onChange={(e) => onTargetMpsChange?.(Number(e.target.value) || 65)}
               className="w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground"
             >
-              <option value="150">{t('scheduleSend.throttleFast')}</option>
-              <option value="500">{t('scheduleSend.throttleBalanced')}</option>
-              <option value="1500">{t('scheduleSend.throttleSafe')}</option>
-              <option value="2000">{t('scheduleSend.throttleUltraSafe')}</option>
+              <option value="65">Standard (65 MPS)</option>
+              <option value="40">Balanced (40 MPS)</option>
+              <option value="16">Coexistence (16 MPS)</option>
             </select>
             <p className="mt-1 text-[11px] text-muted-foreground">
-              {t('scheduleSend.throttleHint')}
+              Target messages per second. Server limits may reduce this rate.
             </p>
           </div>
         </div>
@@ -210,7 +204,7 @@ export function Step4ScheduleSend({
             <Button
               variant="outline"
               onClick={onSaveDraft}
-              disabled={!name.trim() || isProcessing}
+              disabled={!canReview}
               className="border-border text-muted-foreground hover:bg-muted disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
@@ -250,7 +244,7 @@ export function Step4ScheduleSend({
               {[
                 [t('scheduleSend.broadcastName'), name],
                 [t('scheduleSend.audience'), audienceLabel],
-                [t('scheduleSend.throttleLabel'), throttleMs + ' ms'],
+                [t('scheduleSend.throttleLabel'), targetMps + ' MPS'],
                 [t('scheduleSend.title'), isScheduled
                   ? new Date(scheduledAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })
                   : t('scheduleSend.sendNow')],
@@ -277,6 +271,11 @@ export function Step4ScheduleSend({
               <Button
                 disabled={!reviewed || !canReview}
                 onClick={() => {
+                  if (isScheduled && !(Date.parse(scheduledAt) > Date.now())) {
+                    setNow(Date.now());
+                    setShowConfirm(false);
+                    return;
+                  }
                   if (!reviewed || !canReview) return;
                   setReviewed(false);
                   setShowConfirm(false);

@@ -16,6 +16,7 @@
 // wizard still owns that; this makes an abandoned one recoverable.
 // ============================================================
 
+import { isEligibleForRetry } from '@/lib/broadcast-retry';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { BroadcastError, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
@@ -114,6 +115,10 @@ export interface ResumePlan {
 }
 
 interface RecipientRow {
+  status: string;
+  error_message: string | null;
+  meta_error_code?: string | null;
+  failed_at?: string | null;
   id: string;
   contact_id: string | null;
   template_params: unknown;
@@ -167,6 +172,7 @@ export async function planBroadcastResume(
   }
 
   const sendSettings = (broadcast.send_settings ?? {}) as {
+    target_mps?: number | string;
     throttle_ms?: number;
     skip_opted_out?: boolean;
   };
@@ -178,6 +184,9 @@ export async function planBroadcastResume(
   const optedOutIds: string[] = [];
   let inScopeCount: number | null = null;
   let scanned = 0;
+  const now = Date.now();
+  let includeCode = scope !== 'pending';
+  let includeTime = includeCode;
 
   for (
     let page = 0;
@@ -185,13 +194,9 @@ export async function planBroadcastResume(
     page++
   ) {
     const from = page * RESUME_MAX_PER_REQUEST;
-    const {
-      data: rawRows,
-      count,
-      error: recError,
-    } = await db
+    const load = () => db
       .from('broadcast_recipients')
-      .select('id, contact_id, template_params, recipient_vars, contact:contacts(phone, wa_user_id, opted_out)', { count: 'exact' })
+      .select(`status, error_message, ${includeCode ? 'meta_error_code,' : ''} ${includeTime ? 'failed_at,' : ''} id, contact_id, template_params, recipient_vars, contact:contacts(phone, wa_user_id, opted_out)`, { count: 'exact' })
       .eq('broadcast_id', broadcastId)
       .in('status', statuses)
       // Oldest first, so repeated capped passes chew through the backlog
@@ -200,16 +205,31 @@ export async function planBroadcastResume(
       .order('id', { ascending: true })
       .range(from, from + RESUME_MAX_PER_REQUEST - 1);
 
+    // During rolling upgrades keep every available safety field. Missing
+    // timestamps must never be inferred from recipient creation time.
+    let result = await load();
+    while (result.error && ['42703', 'PGRST204'].includes(result.error.code)) {
+      if (includeTime && result.error.message.includes('failed_at')) includeTime = false;
+      else if (includeCode && result.error.message.includes('meta_error_code')) includeCode = false;
+      else break;
+      result = await load();
+    }
+    const { data: rawRows, count, error: recError } = result;
     if (recError) {
       console.error('[broadcast-resume] recipient load failed:', recError.message);
       throw new BroadcastError('internal', 'Failed to load recipients', 500);
     }
 
-    const rows = (rawRows ?? []) as RecipientRow[];
+    const rows = (rawRows ?? []) as unknown as RecipientRow[];
     if (page === 0) inScopeCount = count ?? null;
     scanned += rows.length;
 
     for (const row of rows) {
+      if ((scope === 'failed' || row.status === 'failed') && !isEligibleForRetry({
+        metaErrorCode: row.meta_error_code,
+        errorMessage: row.error_message,
+        failedAt: row.failed_at,
+      }, now)) continue;
       const c = joinedContact(row);
       if (skipOptedOut && c?.opted_out) {
         optedOutIds.push(row.id);
@@ -304,6 +324,8 @@ export async function planBroadcastResume(
     accessToken: decrypt(config.access_token),
     templateRow: resolvedTemplate.row,
     throttleMs: typeof sendSettings.throttle_ms === 'number' ? sendSettings.throttle_ms : 0,
+    targetMps: Number(sendSettings.target_mps) || undefined,
+    isCoexistence: Boolean(config.is_coexistence),
     concurrency: 15,
     useMmLite,
     ttlSeconds: typeof broadcast.ttl_seconds === 'number' ? broadcast.ttl_seconds : undefined,

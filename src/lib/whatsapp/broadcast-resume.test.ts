@@ -519,3 +519,24 @@ describe('planBroadcastResume', () => {
     expect(plan.templateRow?.language).toBe('en');
   });
 });
+
+it.each(['failed', 'all'] as const)('filters failures before the cap for %s', async (scope) => {
+  const failed = { ...recipient('blocked', '+15551234567'), status: 'failed' };
+  const { plan, remaining } = await planBroadcastResume(planDb({
+    broadcast: { ...BROADCAST, send_settings: { target_mps: '12' } },
+    config: { ...CONFIG, is_coexistence: true },
+    recipients: [
+      ...Array.from({ length: RESUME_MAX_PER_REQUEST }, (_, i) => ({
+        ...failed, id: String(i), meta_error_code: '131026',
+      })),
+      { ...failed, error_message: '[130472] experiment' },
+      { ...failed, error_message: '[131049] unknown time' },
+      { ...failed, meta_error_code: '131049', failed_at: new Date().toISOString() },
+      { ...failed, id: 'old', meta_error_code: '131049', failed_at: '2020-01-01T00:00:00Z' },
+      ...(scope === 'all' ? [{ ...failed, id: 'pending', status: 'pending', meta_error_code: '131026' }] : []),
+    ],
+  }), 'acct-1', 'bc-1', scope);
+  expect(plan.planned.map(r => r.recipientRowId)).toEqual(scope === 'all' ? ['old', 'pending'] : ['old']);
+  expect(plan).toMatchObject({ targetMps: 12, isCoexistence: true });
+  expect(remaining).toBe(0);
+});

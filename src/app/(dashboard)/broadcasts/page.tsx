@@ -281,7 +281,7 @@ export default function BroadcastsPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/settings?tab=templates">
+          <Link href="/templates">
             <Button variant="outline" size="sm" className="h-8 text-xs">
               Manage Templates
             </Button>
@@ -440,7 +440,7 @@ export default function BroadcastsPage() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-foreground">{broadcast.name}</p>
+                      <Link href={`/broadcasts/${broadcast.id}`} onClick={(event) => event.stopPropagation()} className="block truncate rounded font-semibold text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-primary">{broadcast.name}</Link>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">{broadcast.template_name}</p>
                     </div>
                     <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${status.classes}`}>
@@ -464,7 +464,7 @@ export default function BroadcastsPage() {
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                     <span className="tabular-nums">
-                      {broadcast.sent_count.toLocaleString()} sent
+                      {broadcast.sent_count.toLocaleString()} API accepted
                       {broadcast.failed_count > 0 && (
                         <span className="ml-2 font-medium text-destructive">{broadcast.failed_count.toLocaleString()} failed</span>
                       )}
@@ -513,6 +513,7 @@ export default function BroadcastsPage() {
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground lg:hidden">
                         <span className="sm:hidden">{t('table.recipients')}: {broadcast.total_recipients}</span>
                         <span>{t('table.delivery')}: {broadcast.delivered_count}</span>
+                        <span>{broadcast.sent_count.toLocaleString()} API accepted</span>
                         <span>{t('table.read')}: {broadcast.read_count}</span>
                       </div>
                     </TableCell>

@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   Crown,
   FileSpreadsheet,
+  FileText,
   GitBranch,
   Layers,
   LayoutDashboard,
@@ -135,6 +136,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "Marketing & Meta",
     items: [
       { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
+      { href: "/templates", labelKey: "templates", icon: FileText },
       { href: "/ads", labelKey: "adsManager", icon: Megaphone },
       { href: "/channels", labelKey: "channels", icon: Layers },
       { href: "/analytics", labelKey: "analytics", icon: BarChart3 },

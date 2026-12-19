@@ -81,7 +81,8 @@ function NewBroadcastInner() {
   const [name, setName] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [nameEdited, setNameEdited] = useState(false);
-  const [timeEdited, setTimeEdited] = useState(false);
+  const [estimatedReach, setEstimatedReach] = useState(0);
+  const [scheduleLater, setScheduleLater] = useState(false);
 
   function enterSchedule() {
     if (!template) return;
@@ -90,11 +91,10 @@ function NewBroadcastInner() {
     const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     if (!nameEdited) setName(`${template.name} ${date} ${time}`);
-    if (!timeEdited) setScheduledAt(`${date}T${time}`);
     setCurrentStep(3);
   }
 
-  const [throttleMs, setThrottleMs] = useState(150);
+  const [targetMps, setTargetMps] = useState(65);
   const [triggerMode, setTriggerMode] = useState<'one_time' | 'ongoing'>('one_time');
   const [triggerEventKey, setTriggerEventKey] = useState('');
   const [postReplyAction, setPostReplyAction] = useState<'none' | 'opt_out' | 'send_products' | 'send_interaktive_list' | 'send_custom_reply' | 'trigger_workflow'>('none');
@@ -118,7 +118,8 @@ function NewBroadcastInner() {
         headerMediaUrl,
         scheduledAt: scheduledIso,
         sendSettings: {
-          throttle_ms: throttleMs,
+          throttle_ms: 0,
+          target_mps: targetMps,
           skip_opted_out: audience.skipOptedOut !== false,
           skip_recent_hours: audience.skipRecentHours ?? 0,
         },
@@ -185,7 +186,8 @@ function NewBroadcastInner() {
       template_variables: variables,
       media_header_url: headerMediaUrl.trim() || template.header_media_url || null,
       send_settings: {
-        throttle_ms: throttleMs,
+        throttle_ms: 0,
+        target_mps: targetMps,
         skip_opted_out: audience.skipOptedOut !== false,
         skip_recent_hours: audience.skipRecentHours ?? 0,
       },
@@ -278,7 +280,10 @@ function NewBroadcastInner() {
             <Step2SelectAudience
               audience={audience}
               onUpdate={setAudience}
-              onNext={() => setCurrentStep(2)}
+              onNext={(count) => {
+                setEstimatedReach(count);
+                setCurrentStep(2);
+              }}
               onBack={() => setCurrentStep(0)}
             />
           )}
@@ -410,12 +415,15 @@ function NewBroadcastInner() {
                 template={template}
                 audience={audience}
                 scheduledAt={scheduledAt}
-                onScheduledAtChange={(value) => {
-                  setTimeEdited(true);
-                  setScheduledAt(value);
+                estimatedReach={estimatedReach}
+                isScheduled={scheduleLater}
+                onScheduleChange={(later) => {
+                  setScheduleLater(later);
+                  if (!later) setScheduledAt('');
                 }}
-                throttleMs={throttleMs}
-                onThrottleMsChange={setThrottleMs}
+                onScheduledAtChange={setScheduledAt}
+                targetMps={targetMps}
+                onTargetMpsChange={setTargetMps}
                 onSend={handleSend}
                 onSaveDraft={handleSaveDraft}
                 onBack={() => setCurrentStep(2)}

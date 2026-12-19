@@ -1,5 +1,6 @@
 'use client';
 
+import { LinkifyText } from '@/lib/inbox/linkify-text';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -157,7 +158,7 @@ export function Step1ChooseTemplate({
         <div className="flex flex-wrap items-center gap-2">
           {draftCount > 0 && (
             <Link
-              href="/settings?tab=templates"
+              href="/templates"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/20"
             >
               <Sparkles className="size-3.5" />
@@ -176,7 +177,7 @@ export function Step1ChooseTemplate({
             {syncing ? 'Syncing…' : 'Sync Meta'}
           </Button>
           <Link
-            href="/settings?tab=templates"
+            href="/templates"
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             <Plus className="size-3.5" />
@@ -232,7 +233,7 @@ export function Step1ChooseTemplate({
             <p className="mt-0.5 text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
           </div>
           <Link
-            href="/settings?tab=templates"
+            href="/templates"
             className="mt-1 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="size-3.5" />
@@ -281,7 +282,7 @@ export function Step1ChooseTemplate({
                     </div>
 
                     <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
-                      {template.body_text}
+                      <LinkifyText text={template.body_text} isAgent={false} />
                     </p>
 
                     <div className="mt-auto flex flex-wrap items-center gap-2 pt-1 text-[10px] text-muted-foreground">

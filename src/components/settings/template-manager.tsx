@@ -1,5 +1,6 @@
 'use client';
 
+import { LinkifyText } from '@/lib/inbox/linkify-text';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -1102,6 +1103,9 @@ export function TemplateManager() {
               return true;
             })
             .map((template) => {
+            const error = [template.rejection_reason, template.submission_error]
+              .map(value => value?.trim()).find(value => value && value.toUpperCase() !== 'NONE');
+            const header = template.header_type?.toUpperCase();
             const statusKey = template.status || 'DRAFT';
             const status = templateStatusConfig[statusKey];
             return (
@@ -1118,6 +1122,7 @@ export function TemplateManager() {
                       <Badge className={`text-xs border ${status.classes}`}>
                         {status.label}
                       </Badge>
+                      {header && header !== 'NONE' && <Badge variant="outline">{header}</Badge>}
                       {template.language && (
                         <span className="text-xs text-muted-foreground uppercase">
                           {template.language}
@@ -1149,18 +1154,18 @@ export function TemplateManager() {
                       )}
                     </div>
                     <p className="text-sm text-muted-foreground line-clamp-2">
-                      {template.body_text}
+                      <LinkifyText text={template.body_text} isAgent={false} />
                     </p>
                     {template.footer_text && (
                       <p className="text-xs text-muted-foreground italic">
                         {template.footer_text}
                       </p>
                     )}
-                    {(template.rejection_reason || template.submission_error) && (
+                    {error && (
                       <div className="flex items-start gap-1.5 text-xs text-red-400 bg-red-950/20 border border-red-900/40 rounded px-2 py-1.5">
                         <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
                         <span>
-                          {template.rejection_reason || template.submission_error}
+                          {error}
                         </span>
                       </div>
                     )}

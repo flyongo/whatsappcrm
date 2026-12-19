@@ -2,9 +2,27 @@ import { describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   createBroadcast,
+  resolveDeliveryMps,
   finalizeBroadcastStatus,
   BroadcastError,
 } from './broadcast-core';
+
+describe('campaign pacing', () => {
+  it('honors preset, server and coexistence ceilings', () => {
+    try {
+      vi.stubEnv('BROADCAST_MAX_MPS', '80');
+      expect(resolveDeliveryMps(65)).toBe(65);
+      expect(resolveDeliveryMps(40)).toBe(40);
+      expect(resolveDeliveryMps(65, true)).toBe(16);
+      expect(resolveDeliveryMps(16)).toBe(16);
+      vi.stubEnv('BROADCAST_MAX_MPS', '10');
+      expect(resolveDeliveryMps(65, true)).toBe(10);
+      expect(resolveDeliveryMps()).toBe(10);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
 
 // Contact resolution and token decryption are exercised elsewhere — stub
 // them so these tests focus on the persistence boundary.

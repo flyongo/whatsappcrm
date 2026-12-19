@@ -243,8 +243,15 @@ export default function BroadcastDetailPage() {
   const tStatus = useTranslations('Broadcasts.status');
   const broadcastId = params.id as string;
 
-  const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
-  const [recipients, setRecipients] = useState<BroadcastRecipient[]>([]);
+  const [broadcast, setBroadcast] = useState<(Broadcast & {
+    effective_mps?: number | null;
+    p50_latency_ms?: number | null;
+    p95_latency_ms?: number | null;
+    throttled_130429?: number | null;
+    quota_deferred_count?: number | null;
+    estimated_eta_sec?: number | null;
+  }) | null>(null);
+  const [recipients, setRecipients] = useState<(BroadcastRecipient & { failed_at?: string | null; meta_error_code?: string | null })[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<RecipientStatus | 'all'>(
@@ -528,16 +535,21 @@ export default function BroadcastDetailPage() {
 
   const pendingCount = recipients.filter((r) => r.status === 'pending').length;
   const failedRecipients = recipients.filter((r) => r.status === 'failed');
-  const retryableCount = failedRecipients.length;
-  const eligibleRetryCount = failedRecipients.filter((r) =>
-    isEligibleForRetry({
-      errorMessage: r.error_message,
-      failedAt: r.sent_at ?? broadcast.created_at,
-    })
-  ).length;
-  const failureBreakdownSummary = buildFailureBreakdown(
-    failedRecipients.map((r) => ({ errorMessage: r.error_message }))
-  );
+  const failures = failedRecipients.map((r) => ({
+    errorMessage: r.error_message,
+    metaErrorCode: r.meta_error_code,
+    failedAt: r.failed_at,
+  }));
+  const eligibleRetryCount = failures.filter((r) => isEligibleForRetry(r)).length;
+  const failureBreakdownSummary = buildFailureBreakdown(failures);
+  const telemetry = [
+    ['Throughput', broadcast.effective_mps, ' msg/s'],
+    ['Latency p50', broadcast.p50_latency_ms, ' ms'],
+    ['Latency p95', broadcast.p95_latency_ms, ' ms'],
+    ['Rate limit hits', broadcast.throttled_130429, ''],
+    ['Quota deferred', broadcast.quota_deferred_count, ''],
+    ['ETA', broadcast.estimated_eta_sec, ' s'],
+  ] as const;
   const failureBreakdown = (() => {
     const failed = failedRecipients;
     if (failed.length === 0) return [];
@@ -745,7 +757,7 @@ export default function BroadcastDetailPage() {
 
       {/* Resume / retry (issue #472). Only rendered when there is
           actually something outstanding. */}
-      {!deliveryInFlight && (pendingCount > 0 || retryableCount > 0) && (
+      {!deliveryInFlight && (pendingCount > 0 || eligibleRetryCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
@@ -754,7 +766,7 @@ export default function BroadcastDetailPage() {
             <p className="mt-0.5 text-muted-foreground">
               {isStalled
                 ? t('resumeStalledHint', { count: pendingCount })
-                : t('resumeHint', { count: retryableCount })}
+                : t('resumeHint', { count: eligibleRetryCount })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -772,7 +784,7 @@ export default function BroadcastDetailPage() {
                 {t('resumePending', { count: pendingCount })}
               </Button>
             )}
-            {retryableCount > 0 && (
+            {eligibleRetryCount > 0 && (
               <Button
                 variant="outline"
                 size="sm"
@@ -785,7 +797,7 @@ export default function BroadcastDetailPage() {
                 ) : (
                   <RotateCcw className="h-3.5 w-3.5" />
                 )}
-                {t('retryFailed', { count: retryableCount })}
+                {t('retryFailed', { count: eligibleRetryCount })}
               </Button>
             )}
           </div>
@@ -793,6 +805,21 @@ export default function BroadcastDetailPage() {
       )}
 
       {broadcast.status === 'draft' && <BroadcastApprovalPanel broadcastId={broadcast.id} />}
+
+      <section className="rounded-xl border bg-card p-4 text-sm">
+        <p><strong>{recipients.filter((r) => r.status === 'sent').length.toLocaleString()} awaiting delivery</strong></p>
+        <p className="text-muted-foreground">Sent means the API accepted the message. Delivery remains unconfirmed until Meta sends a delivery or read webhook.</p>
+        {telemetry.some(([, value]) => value != null) && (
+          <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 border-t pt-3">
+            {telemetry.map(([label, value, unit]) => value != null && (
+              <div key={label}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="font-semibold tabular-nums">{value.toLocaleString()}{unit}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
 
       {/* Stats — 6 clickable cards: Total / Sent / Delivered / Read / Replied / Failed */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
@@ -959,7 +986,7 @@ export default function BroadcastDetailPage() {
                 size="sm"
                 variant="default"
                 className="h-7 text-xs"
-                disabled={resumingScope !== null || eligibleRetryCount === 0}
+                disabled={deliveryInFlight || resumingScope !== null || eligibleRetryCount === 0}
                 onClick={() => void handleResume('failed')}
               >
                 {resumingScope === 'failed' ? (
@@ -967,7 +994,7 @@ export default function BroadcastDetailPage() {
                 ) : (
                   <Repeat className="mr-1 h-3 w-3" />
                 )}
-                Retry Eligible ({eligibleRetryCount})
+                {t('retryFailed', { count: eligibleRetryCount })}
               </Button>
               <Button
                 type="button"
@@ -1148,7 +1175,7 @@ export default function BroadcastDetailPage() {
                             <p className="whitespace-pre-wrap">{recipient.error_message}</p>
                             {/\b131049\b/.test(recipient.error_message) && (
                               <p className="text-[11px] text-muted-foreground">
-                                Meta Frequency Cap: wait 12–24h before retrying this recipient so your WhatsApp quality rating stays Healthy.
+                                Meta Frequency Cap: retry only after 24 hours from a recorded failure.
                               </p>
                             )}
                           </div>

@@ -85,6 +85,8 @@ export interface BroadcastPlan {
   rejected: number;
   /** Optional pacing delay between sends (ms) to respect Meta throughput tiers. */
   throttleMs?: number;
+  targetMps?: number;
+  isCoexistence?: boolean;
   /** Concurrent Meta API sends per worker pool (default 15, max 40). */
   concurrency?: number;
   /** Route Marketing sends via Meta v26 Marketing Messages (MM Lite) API. */
@@ -262,6 +264,7 @@ export async function createBroadcast(
     templateName,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,
+    isCoexistence: Boolean(config.is_coexistence),
     accessToken,
     templateRow,
     planned,
@@ -306,6 +309,12 @@ function isTransientSendError(message: string): boolean {
     m.includes('fetch failed') ||
     /\b50[0-4]\b/.test(m)
   );
+}
+
+export function resolveDeliveryMps(target?: number, coexistence = false): number {
+  const ceiling = getConfiguredMaxMps();
+  const requested = target && Number.isInteger(target) && target > 0 ? Math.min(target, 65) : ceiling;
+  return Math.min(requested, ceiling, coexistence ? 16 : 80);
 }
 
 /** Simple async token bucket paced at `maxMps` messages per second. */
@@ -377,7 +386,8 @@ export async function deliverBroadcast(
         ? 3
         : DEFAULT_CONCURRENCY;
   const workerCount = Math.max(1, Math.min(MAX_CONCURRENCY, requestedConcurrency, total || 1));
-  const acquireToken = createTokenBucket(getConfiguredMaxMps());
+  const targetMps = resolveDeliveryMps(plan.targetMps, plan.isCoexistence);
+  const acquireToken = createTokenBucket(targetMps);
 
   let nextIndex = 0;
 
@@ -398,6 +408,10 @@ export async function deliverBroadcast(
           return;
         }
         await acquireToken();
+        if (abortedByAuth || (deadlineMs && Date.now() >= deadlineMs)) {
+          stoppedEarly = true;
+          return;
+        }
         try {
           const result = await sendTemplateMessage({
             phoneNumberId: plan.phoneNumberId,
@@ -425,7 +439,7 @@ export async function deliverBroadcast(
           if (isTransientSendError(message) && attempt < MAX_TRANSIENT_RETRIES) {
             if (message.includes('130429') || message.includes('80007')) {
               throttleHits++;
-              recordThrottleEvent(plan.phoneNumberId, getConfiguredMaxMps());
+              recordThrottleEvent(plan.phoneNumberId, targetMps);
             }
             const backoff = 300 * Math.pow(2, attempt) + Math.floor(Math.random() * 200);
             await new Promise((r) => setTimeout(r, backoff));
@@ -441,7 +455,7 @@ export async function deliverBroadcast(
     latencySamples.push(durationMs);
     if (sentMessageId) {
       sentCount++;
-      recordCleanSendWindow(plan.phoneNumberId, getConfiguredMaxMps());
+      recordCleanSendWindow(plan.phoneNumberId, targetMps);
       await db
         .from('broadcast_recipients')
         .update({
@@ -510,6 +524,7 @@ export async function deliverBroadcast(
     await db
       .from('broadcasts')
       .update({
+        target_mps: targetMps,
         effective_mps: effectiveMps,
         p50_latency_ms: p50,
         p95_latency_ms: p95,
