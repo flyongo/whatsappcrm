@@ -273,13 +273,18 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
         <div className={cn(
-          "flex h-14 shrink-0 items-center border-b border-border",
-          collapsed ? "justify-center px-2" : "justify-between gap-2 px-4",
+          "flex h-16 shrink-0 items-center border-b border-border/80 bg-sidebar/80",
+          collapsed ? "justify-center px-2" : "justify-between gap-2 px-3.5",
         )}>
           {profileLoading ? (
-            <div className="flex items-center gap-2">
-              <div className="h-7 w-7 animate-pulse rounded bg-muted" />
-              {!collapsed && <div className="h-5 w-24 animate-pulse rounded bg-muted" />}
+            <div className="flex items-center gap-2.5">
+              <div className="h-10 w-10 animate-pulse rounded-xl bg-muted" />
+              {!collapsed && (
+                <div className="space-y-1.5">
+                  <div className="h-3.5 w-28 animate-pulse rounded bg-muted" />
+                  <div className="h-2.5 w-14 animate-pulse rounded bg-muted" />
+                </div>
+              )}
             </div>
           ) : account?.logo_url && !logoFailed ? (
             <Link href="/dashboard" className="group flex min-w-0 items-center gap-2.5" aria-label={brandName || t("title")}>
@@ -288,48 +293,48 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 src={account.logo_url}
                 alt={brandName}
                 onError={() => setLogoFailed(true)}
-                className="h-7 w-7 shrink-0 rounded-lg border border-border/80 object-cover shadow-sm transition-transform duration-200 group-hover:scale-105"
+                className="h-10 w-10 shrink-0 rounded-xl bg-background object-cover ring-1 ring-border/80 shadow-sm transition-transform duration-200 group-hover:scale-105"
               />
               {!collapsed && (
-                <>
-                  <span className="truncate text-sm font-bold tracking-tight text-foreground" title={brandName}>
+                <div className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate text-[13px] font-bold tracking-tight text-foreground" title={brandName}>
                     {brandName}
                   </span>
-                  <span className="shrink-0 rounded-full bg-gradient-to-r from-primary/20 to-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary ring-1 ring-primary/25">
+                  <span className="mt-0.5 inline-flex w-fit items-center rounded-full bg-gradient-to-r from-primary/20 to-primary/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary ring-1 ring-primary/25">
                     CRM
                   </span>
-                </>
+                </div>
               )}
             </Link>
           ) : account?.name && isFlyongoBrand ? (
             <Link href="/dashboard" className="group flex items-center gap-2.5" aria-label={t("title")}>
               {collapsed ? (
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#FF6045] to-[#FF8A65] text-xs font-bold text-white shadow-sm">F</span>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6045] to-[#FF8A65] text-sm font-bold text-white shadow-sm">F</span>
               ) : (
-                <>
-                  <FlyongoLogo wordmarkWidth={98} showCompactMark />
-                  <span className="rounded-full bg-[#FF6045]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FF6045] ring-1 ring-[#FF6045]/25">
+                <div className="flex min-w-0 flex-col leading-tight">
+                  <FlyongoLogo wordmarkWidth={96} showCompactMark />
+                  <span className="mt-0.5 inline-flex w-fit items-center rounded-full bg-[#FF6045]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FF6045] ring-1 ring-[#FF6045]/25">
                     CRM
                   </span>
-                </>
+                </div>
               )}
             </Link>
           ) : (
             <Link
               href="/settings?tab=whatsapp"
               className="group flex min-w-0 items-center gap-2.5"
-              title="Update WhatsApp Business profile logo"
+              title="Sync WhatsApp Business profile logo from Meta"
               aria-label={`${brandName} — Workspace`}
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/70 text-[11px] font-bold tracking-tight text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-105">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/70 text-xs font-bold tracking-tight text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-105">
                 {brandInitials}
               </span>
               {!collapsed && (
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-sm font-bold tracking-tight text-foreground" title={brandName}>
+                <div className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate text-[13px] font-bold tracking-tight text-foreground" title={brandName}>
                     {brandName}
                   </span>
-                  <span className="shrink-0 rounded-full bg-gradient-to-r from-primary/20 to-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary ring-1 ring-primary/25">
+                  <span className="mt-0.5 inline-flex w-fit items-center rounded-full bg-gradient-to-r from-primary/20 to-primary/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary ring-1 ring-primary/25">
                     CRM
                   </span>
                 </div>
