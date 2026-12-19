@@ -294,31 +294,25 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               <img
                 src={account.logo_url}
                 alt={brandName}
+                referrerPolicy="no-referrer"
                 onError={() => setLogoFailed(true)}
                 className="h-10 w-10 shrink-0 rounded-xl bg-background object-cover ring-1 ring-border/80 shadow-sm transition-transform duration-200 group-hover:scale-105"
               />
               {!collapsed && (
-                <div className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate text-[13px] font-bold tracking-tight text-foreground" title={brandName}>
-                    {brandName}
-                  </span>
-                  <span className="mt-0.5 inline-flex w-fit items-center rounded-full bg-gradient-to-r from-primary/20 to-primary/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary ring-1 ring-primary/25">
-                    CRM
-                  </span>
-                </div>
+                <span
+                  className="line-clamp-2 min-w-0 text-[12.5px] font-semibold leading-snug tracking-tight text-foreground"
+                  title={brandName}
+                >
+                  {brandName}
+                </span>
               )}
             </Link>
           ) : account?.name && isFlyongoBrand ? (
-            <Link href="/dashboard" className="group flex items-center gap-2.5" aria-label={t("title")}>
+            <Link href="/dashboard" className="group flex min-w-0 items-center gap-2.5" aria-label={t("title")}>
               {collapsed ? (
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6045] to-[#FF8A65] text-sm font-bold text-white shadow-sm">F</span>
               ) : (
-                <div className="flex min-w-0 flex-col leading-tight">
-                  <FlyongoLogo wordmarkWidth={96} showCompactMark />
-                  <span className="mt-0.5 inline-flex w-fit items-center rounded-full bg-[#FF6045]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FF6045] ring-1 ring-[#FF6045]/25">
-                    CRM
-                  </span>
-                </div>
+                <FlyongoLogo wordmarkWidth={112} showCompactMark />
               )}
             </Link>
           ) : (
@@ -332,14 +326,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 {brandInitials}
               </span>
               {!collapsed && (
-                <div className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate text-[13px] font-bold tracking-tight text-foreground" title={brandName}>
-                    {brandName}
-                  </span>
-                  <span className="mt-0.5 inline-flex w-fit items-center rounded-full bg-gradient-to-r from-primary/20 to-primary/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary ring-1 ring-primary/25">
-                    CRM
-                  </span>
-                </div>
+                <span
+                  className="line-clamp-2 min-w-0 text-[12.5px] font-semibold leading-snug tracking-tight text-foreground"
+                  title={brandName}
+                >
+                  {brandName}
+                </span>
               )}
             </Link>
           )}
