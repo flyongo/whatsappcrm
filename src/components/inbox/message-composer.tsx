@@ -848,7 +848,7 @@ export function MessageComposer({
               disabled={inputsDisabled || busy}
               title={readOnly ? undefined : "Take Photo (Camera)"}
               aria-label="Take Photo (Camera)"
-              className="h-9 w-9 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-background/60 hover:text-foreground"
+              className="hidden h-9 w-9 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-background/60 hover:text-foreground sm:inline-flex"
               onClick={() => cameraInputRef.current?.click()}
             >
               <Camera className="h-4 w-4" />

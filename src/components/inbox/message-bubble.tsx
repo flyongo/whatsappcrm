@@ -184,6 +184,22 @@ function MessageContent({
   // parent wired up no viewer, which is what makes them non-clickable.
   const openMedia = onOpenMedia ? () => onOpenMedia(message.id) : undefined;
 
+  if (
+    (message.content_text ?? "").startsWith("[Unsupported message type:") ||
+    message.error_code === 131051
+  ) {
+    return (
+      <div className="flex flex-col gap-0.5 rounded-xl border border-border/50 bg-background/50 px-3 py-2 text-xs">
+        <span className="font-medium text-foreground/90">
+          Synced WhatsApp item
+        </span>
+        <span className="text-[11px] text-muted-foreground">
+          Polls, view-once media, or app-only items aren&apos;t exposed by Meta Cloud API.
+        </span>
+      </div>
+    );
+  }
+
   switch (message.content_type) {
     case "text":
       return (

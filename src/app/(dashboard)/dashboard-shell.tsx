@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -30,6 +30,8 @@ export function useMobileShell() {
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const isInboxRoute = pathname?.startsWith("/inbox") ?? false;
   const t = useTranslations("DashboardShell");
 
   // Sidebar drawer state — only used on mobile/tablet (<lg). On lg+ the sidebar is
@@ -73,9 +75,11 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
               bottom clearance prevents MobileBottomNav from overlapping CTAs. */}
           <main
             className={
-              hideMobileNav
-                ? "flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 sm:p-6"
-                : "flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 pb-20 sm:p-6 md:pb-6"
+              isInboxRoute
+                ? "flex-1 overflow-hidden p-0"
+                : hideMobileNav
+                  ? "flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 sm:p-6"
+                  : "flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 pb-20 sm:p-6 md:pb-6"
             }
           >
             {/* Above every page: writes are being rejected and here's why.
