@@ -36,7 +36,7 @@ export async function GET() {
         .eq('id', accountId)
         .maybeSingle()
 
-      if (acc && !acc.logo_url) {
+      if (acc && acc.logo_url !== pictureUrl) {
         await supabase
           .from('accounts')
           .update({ logo_url: pictureUrl })

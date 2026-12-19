@@ -205,10 +205,15 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     !!account?.name &&
     account.name !== profile?.full_name;
 
+  const liveLogoSrc =
+    account?.whatsapp_number || account?.logo_url
+      ? "/api/whatsapp/profile/photo"
+      : null;
+
   const [logoFailed, setLogoFailed] = useState(false);
   useEffect(() => {
     setLogoFailed(false);
-  }, [account?.logo_url]);
+  }, [account?.logo_url, account?.whatsapp_number]);
 
   const brandInitials = (brandName || "CRM")
     .split(/\s+/)
@@ -276,31 +281,30 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             close button is hidden since the sidebar is always-visible. */}
         <div className={cn(
           "flex h-16 shrink-0 items-center border-b border-border/80 bg-sidebar/80",
-          collapsed ? "justify-center px-2" : "justify-between gap-2 px-3.5",
+          collapsed ? "justify-center px-2" : "justify-between gap-2 px-3",
         )}>
           {profileLoading ? (
             <div className="flex items-center gap-2.5">
-              <div className="h-10 w-10 animate-pulse rounded-xl bg-muted" />
+              <div className="h-11 w-11 animate-pulse rounded-xl bg-muted" />
               {!collapsed && (
                 <div className="space-y-1.5">
-                  <div className="h-3.5 w-28 animate-pulse rounded bg-muted" />
-                  <div className="h-2.5 w-14 animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-24 animate-pulse rounded bg-muted" />
+                  <div className="h-2.5 w-16 animate-pulse rounded bg-muted" />
                 </div>
               )}
             </div>
-          ) : account?.logo_url && !logoFailed ? (
+          ) : liveLogoSrc && !logoFailed ? (
             <Link href="/dashboard" className="group flex min-w-0 items-center gap-2.5" aria-label={brandName || t("title")}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={account.logo_url}
+                src={liveLogoSrc}
                 alt={brandName}
-                referrerPolicy="no-referrer"
                 onError={() => setLogoFailed(true)}
-                className="h-10 w-10 shrink-0 rounded-xl bg-background object-cover ring-1 ring-border/80 shadow-sm transition-transform duration-200 group-hover:scale-105"
+                className="h-11 w-11 shrink-0 rounded-xl bg-background object-cover ring-1 ring-border/80 shadow-sm transition-transform duration-200 group-hover:scale-105"
               />
               {!collapsed && (
                 <span
-                  className="line-clamp-2 min-w-0 text-[12.5px] font-semibold leading-snug tracking-tight text-foreground"
+                  className="line-clamp-2 min-w-0 text-[11.5px] font-semibold leading-tight tracking-tight text-foreground/90"
                   title={brandName}
                 >
                   {brandName}
@@ -310,7 +314,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           ) : account?.name && isFlyongoBrand ? (
             <Link href="/dashboard" className="group flex min-w-0 items-center gap-2.5" aria-label={t("title")}>
               {collapsed ? (
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6045] to-[#FF8A65] text-sm font-bold text-white shadow-sm">F</span>
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6045] to-[#FF8A65] text-sm font-bold text-white shadow-sm">F</span>
               ) : (
                 <FlyongoLogo wordmarkWidth={112} showCompactMark />
               )}
@@ -322,12 +326,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               title="Sync WhatsApp Business profile logo from Meta"
               aria-label={`${brandName} — Workspace`}
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/70 text-xs font-bold tracking-tight text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-105">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/70 text-xs font-bold tracking-tight text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-105">
                 {brandInitials}
               </span>
               {!collapsed && (
                 <span
-                  className="line-clamp-2 min-w-0 text-[12.5px] font-semibold leading-snug tracking-tight text-foreground"
+                  className="line-clamp-2 min-w-0 text-[11.5px] font-semibold leading-tight tracking-tight text-foreground/90"
                   title={brandName}
                 >
                   {brandName}

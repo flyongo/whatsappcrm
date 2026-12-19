@@ -11,6 +11,56 @@ import {
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/jpg'])
 const MAX_PROFILE_IMAGE_BYTES = 5 * 1024 * 1024
 
+/**
+ * Proxy the live WhatsApp Business Profile picture directly from Meta Cloud API
+ * so the browser never hits expired or hotlink-blocked `pps.whatsapp.net` URLs.
+ */
+export async function GET() {
+  try {
+    const { supabase, accountId } = await requireRole('viewer')
+    const { data: cfg } = await supabase
+      .from('whatsapp_config')
+      .select('phone_number_id, access_token')
+      .eq('account_id', accountId)
+      .maybeSingle()
+
+    if (!cfg?.phone_number_id || !cfg?.access_token) {
+      return new NextResponse(null, { status: 404 })
+    }
+
+    const profile = await getWhatsAppBusinessProfile({
+      phoneNumberId: cfg.phone_number_id,
+      accessToken: decrypt(cfg.access_token),
+    }).catch(() => null)
+
+    const pictureUrl =
+      profile && typeof (profile as { profile_picture_url?: unknown }).profile_picture_url === 'string'
+        ? (profile as { profile_picture_url: string }).profile_picture_url
+        : null
+
+    if (!pictureUrl) {
+      return new NextResponse(null, { status: 404 })
+    }
+
+    const imgRes = await fetch(pictureUrl, { signal: AbortSignal.timeout(8_000) }).catch(() => null)
+    if (!imgRes || !imgRes.ok) {
+      return new NextResponse(null, { status: 404 })
+    }
+
+    const contentType = imgRes.headers.get('content-type') || 'image/jpeg'
+    const buf = await imgRes.arrayBuffer()
+    return new NextResponse(buf, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Cache-Control': 'private, max-age=1800, stale-while-revalidate=3600',
+      },
+    })
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const { supabase, accountId } = await requireRole('admin')
