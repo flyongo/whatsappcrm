@@ -48,6 +48,7 @@ import {
   applyBroadcastRecipientStatus,
   flagBroadcastReply,
 } from '@/lib/whatsapp/broadcast-recipient-webhook'
+import { shouldAdvanceStatus } from '@/lib/whatsapp/broadcast-scale'
 import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
@@ -784,15 +785,22 @@ async function handleStatusUpdate(
   // endpoint can't delay the broadcast_recipients update.
 
   // 2) Mirror onto broadcast_recipients via whatsapp_message_id
-  //    (added in migration 003). The aggregate trigger on
-  //    broadcast_recipients re-derives the parent broadcast's
-  //    sent/delivered/read/failed counts automatically.
-  await applyBroadcastRecipientStatus(supabaseAdmin(), {
-    whatsappMessageId: status.id,
-    status: status.status,
-    occurredAt: new Date(parseInt(status.timestamp) * 1000).toISOString(),
-    failure,
-  })
+  //    (added in migration 003). Guard with shouldAdvanceStatus() so
+  //    out-of-order late webhooks never regress delivered/read back to sent.
+  const { data: existingRec } = await supabaseAdmin()
+    .from('broadcast_recipients')
+    .select('status')
+    .eq('whatsapp_message_id', status.id)
+    .maybeSingle()
+
+  if (!existingRec || shouldAdvanceStatus(existingRec.status as string | null, status.status)) {
+    await applyBroadcastRecipientStatus(supabaseAdmin(), {
+      whatsappMessageId: status.id,
+      status: status.status,
+      occurredAt: new Date(parseInt(status.timestamp) * 1000).toISOString(),
+      failure,
+    })
+  }
 
   // 3) Webhook fan-out for messages we store (inbox / API sends).
   //    Runs last so a slow subscriber can't delay the mirrors above.
@@ -1682,6 +1690,24 @@ async function processMessage(
       keyword: inboundText.trim(),
       source: 'inbound',
     })
+
+    // Sync into wa_opt_outs suppression table (best-effort if migration 089 applied)
+    const rawOptOutPhone = (contactRecord.phone || identity.phone || '').replace(/\D+/g, '')
+    if (rawOptOutPhone) {
+      await supabaseAdmin()
+        .from('wa_opt_outs')
+        .upsert(
+          {
+            account_id: accountId,
+            normalized_phone: rawOptOutPhone,
+            reason: inboundText.trim().toUpperCase(),
+            source_message_id: msg.id,
+          },
+          { onConflict: 'account_id,normalized_phone' },
+        )
+        .then(() => {})
+        .catch(() => {})
+    }
 
     if (optinSettings.opt_out_reply_enabled && optinSettings.opt_out_reply_text) {
       await engineSendText({
