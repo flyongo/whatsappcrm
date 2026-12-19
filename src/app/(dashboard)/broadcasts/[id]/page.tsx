@@ -7,6 +7,7 @@ import { RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { fetchAllPages } from '@/lib/supabase/paged-query';
 import { Broadcast, BroadcastRecipient, RecipientStatus } from '@/types';
+import { buildFailureBreakdown, isEligibleForRetry } from '@/lib/broadcast-retry';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -526,9 +527,19 @@ export default function BroadcastDetailPage() {
   const status = getBroadcastStatus(broadcast.status);
 
   const pendingCount = recipients.filter((r) => r.status === 'pending').length;
-  const retryableCount = recipients.filter((r) => r.status === 'failed').length;
+  const failedRecipients = recipients.filter((r) => r.status === 'failed');
+  const retryableCount = failedRecipients.length;
+  const eligibleRetryCount = failedRecipients.filter((r) =>
+    isEligibleForRetry({
+      errorMessage: r.error_message,
+      failedAt: r.sent_at ?? broadcast.updated_at ?? broadcast.created_at,
+    })
+  ).length;
+  const failureBreakdownSummary = buildFailureBreakdown(
+    failedRecipients.map((r) => ({ errorMessage: r.error_message }))
+  );
   const failureBreakdown = (() => {
-    const failed = recipients.filter((r) => r.status === 'failed');
+    const failed = failedRecipients;
     if (failed.length === 0) return [];
     const groups = new Map<
       string,
@@ -899,7 +910,11 @@ export default function BroadcastDetailPage() {
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 text-red-500" />
               <h3 className="text-sm font-semibold text-foreground">
-                Failure Breakdown ({retryableCount} failed)
+                Failure Breakdown ({failureBreakdownSummary.total} failed
+                {failureBreakdownSummary.otherUnmapped > 0
+                  ? ` · ${failureBreakdownSummary.otherUnmapped} unmapped`
+                  : ''}
+                )
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -908,7 +923,7 @@ export default function BroadcastDetailPage() {
                 size="sm"
                 variant="default"
                 className="h-7 text-xs"
-                disabled={resumingScope !== null}
+                disabled={resumingScope !== null || eligibleRetryCount === 0}
                 onClick={() => void handleResume('failed')}
               >
                 {resumingScope === 'failed' ? (
@@ -916,7 +931,7 @@ export default function BroadcastDetailPage() {
                 ) : (
                   <Repeat className="mr-1 h-3 w-3" />
                 )}
-                Retry Failed ({retryableCount})
+                Retry Eligible ({eligibleRetryCount})
               </Button>
               <Button
                 type="button"
