@@ -102,7 +102,7 @@ export async function POST(
     const admin = supabaseAdmin();
     after(async () => {
       try {
-        await deliverBroadcast(admin, plan);
+        await deliverBroadcast(admin, plan, Date.now() + 240_000);
       } catch (err) {
         console.error(
           '[broadcast-resume] delivery threw:',

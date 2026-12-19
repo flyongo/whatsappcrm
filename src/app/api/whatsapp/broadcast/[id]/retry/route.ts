@@ -66,7 +66,7 @@ export async function POST(
 
     after(async () => {
       try {
-        await deliverBroadcast(supabase, resumePlan.plan)
+        await deliverBroadcast(supabase, resumePlan.plan, Date.now() + 240_000)
       } catch (err) {
         console.error('[broadcast-retry] deliverBroadcast failed:', err)
       } finally {

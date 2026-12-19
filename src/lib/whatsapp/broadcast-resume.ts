@@ -303,7 +303,8 @@ export async function planBroadcastResume(
     phoneNumberId: config.phone_number_id,
     accessToken: decrypt(config.access_token),
     templateRow: resolvedTemplate.row,
-    throttleMs: typeof sendSettings.throttle_ms === 'number' ? sendSettings.throttle_ms : 150,
+    throttleMs: typeof sendSettings.throttle_ms === 'number' ? sendSettings.throttle_ms : 0,
+    concurrency: 15,
     useMmLite,
     ttlSeconds: typeof broadcast.ttl_seconds === 'number' ? broadcast.ttl_seconds : undefined,
     planned: slice.map((row) => {

@@ -80,6 +80,8 @@ export interface BroadcastPlan {
   rejected: number;
   /** Optional pacing delay between sends (ms) to respect Meta throughput tiers. */
   throttleMs?: number;
+  /** Concurrent Meta API sends per worker pool (default 15, max 40). */
+  concurrency?: number;
   /** Route Marketing sends via Meta v26 Marketing Messages (MM Lite) API. */
   useMmLite?: boolean;
   /** Optional Marketing Message TTL in seconds. */
@@ -263,9 +265,36 @@ export async function createBroadcast(
   };
 }
 
+const DEFAULT_CONCURRENCY = 15;
+const MAX_CONCURRENCY = 40;
+const MAX_TRANSIENT_RETRIES = 2;
+
+function isTransientSendError(message: string): boolean {
+  const m = message.toLowerCase();
+  // Never retry Meta per-user frequency cap (131049) or undeliverable (131026).
+  if (m.includes('131049') || m.includes('131026') || m.includes('frequency cap')) {
+    return false;
+  }
+  return (
+    m.includes('130429') ||
+    m.includes('80007') ||
+    m.includes('429') ||
+    m.includes('rate limit') ||
+    m.includes('throughput') ||
+    m.includes('too many requests') ||
+    m.includes('timeout') ||
+    m.includes('timed out') ||
+    m.includes('econnreset') ||
+    m.includes('etimedout') ||
+    m.includes('fetch failed') ||
+    /\b50[0-4]\b/.test(m)
+  );
+}
+
 /**
- * Fan out a {@link BroadcastPlan}: send each recipient's template
- * (phone-variant retry) and stamp its `broadcast_recipients` row.
+ * Fan out a {@link BroadcastPlan}: send each recipient's template using a
+ * bounded-concurrency worker pool (default 15 concurrent sends) with
+ * automatic phone-variant fallback and transient rate-limit/5xx retries.
  * Best-effort per recipient — one failure never aborts the rest.
  * Designed to run inside `after()`.
  *
@@ -279,15 +308,29 @@ export async function createBroadcast(
 export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan,
-  /** Absolute epoch ms. If set, recipients past this point stay pending for cron. */
+  /** Absolute epoch ms. If set, recipients past this point stay pending for cron/next pass. */
   deadlineMs?: number
-): Promise<void> {
+): Promise<{ sent: number; failed: number; stoppedEarly: boolean }> {
   const sentContactIds: string[] = [];
   let freqCapSkips = 0;
+  let sentCount = 0;
+  let failedCount = 0;
+  let stoppedEarly = false;
 
-  for (let i = 0; i < plan.planned.length; i++) {
-    if (deadlineMs && Date.now() >= deadlineMs) break; // remaining stay 'pending'; cron will resume
-    const recipient = plan.planned[i];
+  const total = plan.planned.length;
+  const throttleMs = plan.throttleMs && plan.throttleMs > 0 ? Math.min(plan.throttleMs, 2000) : 0;
+  // Respect explicit throttle if caller configured a high pacing delay; otherwise run in parallel.
+  const requestedConcurrency =
+    typeof plan.concurrency === 'number' && plan.concurrency > 0
+      ? plan.concurrency
+      : throttleMs >= 200
+        ? 3
+        : DEFAULT_CONCURRENCY;
+  const workerCount = Math.max(1, Math.min(MAX_CONCURRENCY, requestedConcurrency, total || 1));
+
+  let nextIndex = 0;
+
+  async function sendOne(recipient: PlannedRecipient): Promise<void> {
     const variants = recipient.phone
       ? phoneVariants(recipient.phone)
       : recipient.waUserId
@@ -296,32 +339,45 @@ export async function deliverBroadcast(
     let sentMessageId: string | null = null;
     let lastError: string | null = variants.length === 0 ? 'No valid phone or WhatsApp ID' : null;
 
-    for (const variant of variants) {
-      try {
-        const result = await sendTemplateMessage({
-          phoneNumberId: plan.phoneNumberId,
-          accessToken: plan.accessToken,
-          to: variant,
-          templateName: plan.templateName,
-          language: plan.templateLanguage,
-          template: plan.templateRow ?? undefined,
-          params: recipient.params,
-          messageParams: recipient.messageParams,
-          useMmLite: plan.useMmLite,
-          ttlSeconds: plan.ttlSeconds,
-        });
-        sentMessageId = result.messageId;
-        lastError = null;
-        break;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-        lastError = message;
-        // Only a "recipient not allowed" error is worth another variant.
-        if (!isRecipientNotAllowedError(message)) break;
+    outer: for (const variant of variants) {
+      for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
+        if (deadlineMs && Date.now() >= deadlineMs) {
+          stoppedEarly = true;
+          return;
+        }
+        try {
+          const result = await sendTemplateMessage({
+            phoneNumberId: plan.phoneNumberId,
+            accessToken: plan.accessToken,
+            to: variant,
+            templateName: plan.templateName,
+            language: plan.templateLanguage,
+            template: plan.templateRow ?? undefined,
+            params: recipient.params,
+            messageParams: recipient.messageParams,
+            useMmLite: plan.useMmLite,
+            ttlSeconds: plan.ttlSeconds,
+          });
+          sentMessageId = result.messageId;
+          lastError = null;
+          break outer;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Unknown error';
+          lastError = message;
+          if (isTransientSendError(message) && attempt < MAX_TRANSIENT_RETRIES) {
+            const backoff = 300 * Math.pow(2, attempt) + Math.floor(Math.random() * 200);
+            await new Promise((r) => setTimeout(r, backoff));
+            continue;
+          }
+          // Only a "recipient not allowed" error is worth another phone variant.
+          if (!isRecipientNotAllowedError(message)) break outer;
+          break;
+        }
       }
     }
 
     if (sentMessageId) {
+      sentCount++;
       await db
         .from('broadcast_recipients')
         .update({
@@ -333,6 +389,7 @@ export async function deliverBroadcast(
         .eq('id', recipient.recipientRowId);
       if (recipient.contactId) sentContactIds.push(recipient.contactId);
     } else {
+      failedCount++;
       if (isFrequencyCapError(lastError)) freqCapSkips++;
       await db
         .from('broadcast_recipients')
@@ -343,10 +400,24 @@ export async function deliverBroadcast(
         .eq('id', recipient.recipientRowId);
     }
 
-    if (plan.throttleMs && plan.throttleMs > 0 && i + 1 < plan.planned.length) {
-      await new Promise((r) => setTimeout(r, Math.min(plan.throttleMs!, 2000)));
+    if (throttleMs > 0) {
+      await new Promise((r) => setTimeout(r, throttleMs));
     }
   }
+
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (true) {
+      if (deadlineMs && Date.now() >= deadlineMs) {
+        stoppedEarly = true;
+        break;
+      }
+      const idx = nextIndex++;
+      if (idx >= total) break;
+      await sendOne(plan.planned[idx]);
+    }
+  });
+
+  await Promise.all(workers);
 
   if (freqCapSkips > 0) {
     await db
@@ -366,6 +437,7 @@ export async function deliverBroadcast(
   }
 
   await finalizeBroadcastStatus(db, plan.broadcastId);
+  return { sent: sentCount, failed: failedCount, stoppedEarly };
 }
 
 /**
