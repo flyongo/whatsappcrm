@@ -14,6 +14,7 @@ import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { estimateBroadcastCostInr, formatEta } from '@/lib/broadcast-preflight';
 
 const steps = [
   { label: 'template', key: 'template' },
@@ -37,8 +38,11 @@ function NewBroadcastInner() {
   const { accountId } = useAuth();
   const { createAndSendBroadcast, isProcessing, progress } = useBroadcastSending();
 
-  const retargetBroadcastParam = searchParams.get('retarget_broadcast');
+  const retargetBroadcastParam =
+    searchParams.get('retarget_broadcast') || searchParams.get('retarget');
   const retargetSegmentParam = searchParams.get('segment') as RetargetSegment | null;
+  const [inrRate, setInrRate] = useState(0.8631);
+  const [showRetargetBanner, setShowRetargetBanner] = useState(Boolean(retargetBroadcastParam));
 
   const [currentStep, setCurrentStep] = useState(0);
   const stepPanel = useRef<HTMLDivElement>(null);
@@ -278,6 +282,22 @@ function NewBroadcastInner() {
               onBack={() => setCurrentStep(0)}
             />
           )}
+          {showRetargetBanner && retargetBroadcastParam && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs">
+              <span>
+                Retargeting segment <strong>{retargetSegmentParam || 'delivered_not_replied'}</strong> from broadcast{' '}
+                <code className="rounded bg-muted px-1 py-0.5">{retargetBroadcastParam.slice(0, 8)}</code>
+                {' '}— opt-outs &amp; permanent failures auto-excluded.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowRetargetBanner(false)}
+                className="shrink-0 font-semibold text-primary hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {currentStep === 2 && template && (
             <Step3Personalize
               template={template}
@@ -340,6 +360,26 @@ function NewBroadcastInner() {
                       onChange={(e) => setUtmCampaign(e.target.value)}
                     />
                   </div>
+                  <div>
+                    <label htmlFor="campaign-inr-rate" className="mb-1 block text-xs text-muted-foreground">INR Base Rate (excl. 18% GST)</label>
+                    <input
+                      id="campaign-inr-rate"
+                      type="number"
+                      step="0.0001"
+                      min="0"
+                      className="h-11 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
+                      value={inrRate}
+                      onChange={(e) => setInrRate(Number(e.target.value) || 0)}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-xs">
+                  <span>
+                    Est. Rate: <strong>₹{estimateBroadcastCostInr(1, inrRate).totalInr.toFixed(4)}</strong> / msg (incl. 18% GST)
+                  </span>
+                  <span className="text-muted-foreground">
+                    300 msgs {formatEta(Math.ceil(300 / 65))} · 2K msgs {formatEta(Math.ceil(2000 / 65))} @ 65 MPS
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-4 pt-1 text-xs">
                   <label className="flex items-center gap-1.5">
