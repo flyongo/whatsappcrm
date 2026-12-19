@@ -1701,7 +1701,7 @@ async function processMessage(
             account_id: accountId,
             normalized_phone: rawOptOutPhone,
             reason: inboundText.trim().toUpperCase(),
-            source_message_id: msg.id,
+            source_message_id: null,
           },
           { onConflict: 'account_id,normalized_phone' },
         )
