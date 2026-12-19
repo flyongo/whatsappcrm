@@ -1,6 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  COUNTRY_CODE_OPTIONS,
+  safeSetStorage,
+} from '@/components/contacts/sync-hub/country-codes';
+import { LeadFiltersBar } from '@/components/contacts/sync-hub/lead-filters-bar';
+import { LeadSyncExtensionCard } from '@/components/contacts/sync-hub/lead-sync-extension-card';
 import { toast } from 'sonner';
 import {
   Check,
@@ -180,6 +186,15 @@ export function UltraAddContactModal({
     }>
   >([]);
   const [syncChecking, setSyncChecking] = useState(false);
+  const [leadQueueReady, setLeadQueueReady] = useState<boolean | null>(null);
+  const [leadStatusMessage, setLeadStatusMessage] = useState('');
+  const leadSearchAbortRef = useRef<AbortController | null>(null);
+  const keywordId = useId();
+  const cityId = useId();
+  const websiteUrlId = useId();
+  const saveListId = useId();
+  const autoTagId = useId();
+  const countryCodeId = useId();
   const [filterRequirePhone, setFilterRequirePhone] = useState(false);
   const [filterRequireEmail, setFilterRequireEmail] = useState(false);
   const [filterRequireWebsite, setFilterRequireWebsite] = useState(false);
@@ -581,9 +596,11 @@ export function UltraAddContactModal({
       const json = (await res.json()) as {
         syncToken?: string;
         batches?: typeof syncedBatches;
+        queueReady?: boolean;
       };
       if (json.syncToken) setSyncToken(json.syncToken);
       if (Array.isArray(json.batches)) setSyncedBatches(json.batches);
+      if (typeof json.queueReady === 'boolean') setLeadQueueReady(json.queueReady);
     } catch {
       // ignore non-fatal
     } finally {
@@ -592,10 +609,26 @@ export function UltraAddContactModal({
   }, []);
 
   useEffect(() => {
-    if (open && tab === 'leads') {
-      void fetchLeadSyncStatus();
-    }
+    if (!open || tab !== 'leads') return;
+    void fetchLeadSyncStatus();
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchLeadSyncStatus();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
   }, [open, tab, fetchLeadSyncStatus]);
+
+  useEffect(() => {
+    return () => {
+      leadSearchAbortRef.current?.abort();
+    };
+  }, []);
 
   const applyLeadFilters = <
     T extends {
@@ -648,15 +681,21 @@ export function UltraAddContactModal({
   };
 
   const handleLeadSearch = async () => {
-    if (leadSource === 'google_places' && placesApiKey.trim() && typeof window !== 'undefined') {
-      window.localStorage.setItem('flyongo_places_api_key', placesApiKey.trim());
+    leadSearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    leadSearchAbortRef.current = controller;
+
+    if (leadSource === 'google_places' && placesApiKey.trim()) {
+      safeSetStorage('flyongo_places_api_key', placesApiKey.trim());
     }
     setLeadSearching(true);
     setLeadError(null);
+    setLeadStatusMessage('Searching for leads…');
     try {
       const effectiveKeyword = [leadKeyword.trim(), leadSeniority.trim()].filter(Boolean).join(' ');
       const res = await fetch('/api/contacts/lead-discovery', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           source: leadSource,
@@ -680,11 +719,12 @@ export function UltraAddContactModal({
       }>;
       const leads = applyLeadFilters(rawLeads);
       if (leads.length === 0) {
-        toast.error(
+        const emptyMsg =
           rawLeads.length > 0
             ? `Found ${rawLeads.length} leads, but 0 matched your active filters.`
-            : 'No business phone numbers found for that query. Try a broader keyword or city.',
-        );
+            : 'No business phone numbers found for that query. Try a broader keyword or city.';
+        setLeadStatusMessage(emptyMsg);
+        toast.error(emptyMsg);
         return;
       }
       const tagLabel = [leadKeyword.trim(), leadCity.trim()].filter(Boolean).join('-') || leadSource;
@@ -704,10 +744,14 @@ export function UltraAddContactModal({
         setTargetListId('__new__');
         setNewListName(`${leadKeyword.trim()} ${leadCity.trim()}`.trim());
       }
-      toast.success(`Found ${leads.length} business leads matching your filters`);
+      const foundMsg = `Found ${leads.length} business leads matching your filters.`;
+      setLeadStatusMessage(foundMsg);
+      toast.success(foundMsg);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       const msg = err instanceof Error ? err.message : 'Lead search failed';
       setLeadError(msg);
+      setLeadStatusMessage(msg);
       toast.error(msg);
     } finally {
       setLeadSearching(false);
@@ -1071,7 +1115,7 @@ export function UltraAddContactModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="sm:max-w-4xl max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
@@ -1762,87 +1806,63 @@ export function UltraAddContactModal({
         {tab === 'leads' && (
           <div className="space-y-3 animate-in fade-in-50 duration-150">
             <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-semibold text-foreground">
-                    B2B Business Lead Discovery
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Search businesses by keyword &amp; city via OpenStreetMap (Free,
-                    Zero Key), Google Maps Places API, or extract numbers from any
-                    website/directory.
-                  </p>
-                </div>
+              <div className="space-y-0.5">
+                <p className="text-sm font-semibold text-foreground">
+                  B2B Business Lead Discovery
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Find verified businesses across OpenStreetMap, LinkedIn &amp; B2B directories, Google Maps Places API, or extract numbers from any public website.
+                </p>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={leadSource === 'smart_free' ? 'default' : 'outline'}
-                  className="h-8 text-xs"
-                  onClick={() => setLeadSource('smart_free')}
-                >
-                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                  Smart Free (OSM + Web)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={leadSource === 'openstreetmap' ? 'default' : 'outline'}
-                  className="h-8 text-xs"
-                  onClick={() => setLeadSource('openstreetmap')}
-                >
-                  <Globe className="mr-1.5 h-3.5 w-3.5" />
-                  OpenStreetMap (Free)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={leadSource === 'linkedin_b2b' ? 'default' : 'outline'}
-                  className="h-8 text-xs"
-                  onClick={() => setLeadSource('linkedin_b2b')}
-                >
-                  <Users className="mr-1.5 h-3.5 w-3.5" />
-                  LinkedIn &amp; B2B (Free)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={leadSource === 'google_places' ? 'default' : 'outline'}
-                  className="h-8 text-xs"
-                  onClick={() => setLeadSource('google_places')}
-                >
-                  <MapPin className="mr-1.5 h-3.5 w-3.5" />
-                  Google Maps (60/search)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={leadSource === 'web_search' ? 'default' : 'outline'}
-                  className="h-8 text-xs"
-                  onClick={() => setLeadSource('web_search')}
-                >
-                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                  AI Web &amp; Directory Search
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={leadSource === 'website_extract' ? 'default' : 'outline'}
-                  className="h-8 text-xs"
-                  onClick={() => setLeadSource('website_extract')}
-                >
-                  <Globe className="mr-1.5 h-3.5 w-3.5" />
-                  Website &amp; Page Extractor
-                </Button>
+              {/* Balanced 2x3 source selector grid */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Lead discovery source">
+                {([
+                  { id: 'smart_free', label: 'Smart Free', badge: 'OSM + Web', icon: Sparkles },
+                  { id: 'openstreetmap', label: 'OpenStreetMap', badge: 'Free', icon: Globe },
+                  { id: 'linkedin_b2b', label: 'LinkedIn & B2B', badge: 'Free', icon: Users },
+                  { id: 'google_places', label: 'Google Maps', badge: 'API Key', icon: MapPin },
+                  { id: 'web_search', label: 'AI Web Search', badge: 'Directories', icon: Sparkles },
+                  { id: 'website_extract', label: 'Website Extractor', badge: 'URL', icon: Globe },
+                ] as const).map((item) => {
+                  const Icon = item.icon;
+                  const active = leadSource === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => {
+                        setLeadSource(item.id);
+                        setLeadError(null);
+                      }}
+                      className={`flex h-10 items-center justify-between gap-2 rounded-lg border px-2.5 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        active
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border bg-background text-foreground hover:border-primary/40 hover:bg-muted/40'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      <span className={`hidden shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium sm:inline ${
+                        active ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'
+                      }`}>
+                        {item.badge}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               {leadSource !== 'website_extract' ? (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[10px] font-medium text-muted-foreground mr-1">
-                      Presets:
+                <div className="space-y-3">
+                  {/* Presets with active highlight */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-medium text-muted-foreground mr-0.5">
+                      Presets
                     </span>
                     {[
                       'Travel Agency',
@@ -1851,23 +1871,40 @@ export function UltraAddContactModal({
                       'Visa Consultant',
                       'Clinic',
                       'Real Estate',
-                    ].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setLeadKeyword(preset)}
-                        className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[10px] text-foreground hover:bg-primary/10 hover:border-primary/40"
-                      >
-                        {preset}
-                      </button>
-                    ))}
+                    ].map((preset) => {
+                      const active = leadKeyword.trim().toLowerCase() === preset.toLowerCase();
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setLeadKeyword(preset)}
+                          className={`h-7 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                            active
+                              ? 'border-primary bg-primary/15 text-primary'
+                              : 'border-border bg-muted/40 text-foreground hover:border-primary/40 hover:bg-primary/10'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
+
+                  {/* Unified search form so Enter submits and CTA sits beside inputs */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleLeadSearch();
+                    }}
+                    className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                  >
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                      <label htmlFor={keywordId} className="mb-1 block text-xs font-medium text-muted-foreground">
                         Business Keyword
                       </label>
                       <Input
+                        id={keywordId}
                         value={leadKeyword}
                         onChange={(e) => setLeadKeyword(e.target.value)}
                         placeholder="e.g. Travel Agency, Hotel, Clinic"
@@ -1875,158 +1912,66 @@ export function UltraAddContactModal({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
-                        City / Location
+                      <label htmlFor={cityId} className="mb-1 block text-xs font-medium text-muted-foreground">
+                        City / Location{leadSource === 'openstreetmap' ? ' *' : ''}
                       </label>
                       <Input
+                        id={cityId}
                         value={leadCity}
                         onChange={(e) => setLeadCity(e.target.value)}
                         placeholder="e.g. New Delhi, Mumbai, Dubai"
                         className="h-9 text-base md:text-xs"
                       />
                     </div>
-                  </div>
-
-                    {/* Pro Lead Filters */}
-                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/20 p-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mr-1">
-                        Filters:
-                      </span>
-                      <select
-                        value={leadSeniority}
-                        onChange={(e) => setLeadSeniority(e.target.value)}
-                        className="h-7 rounded-md border border-border bg-background px-2 text-[11px] text-foreground"
-                      >
-                        <option value="">Any Role / Seniority</option>
-                        <option value="Founder CEO">Founder / CEO</option>
-                        <option value="Director">Director / VP</option>
-                        <option value="Manager">Manager</option>
-                        <option value="Sales">Sales / BD</option>
-                        <option value="Consultant">Consultant / Agent</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => setFilterRequirePhone((v) => !v)}
-                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                          filterRequirePhone
-                            ? 'border-primary bg-primary/15 text-primary'
-                            : 'border-border bg-background text-muted-foreground'
-                        }`}
-                      >
-                        {filterRequirePhone ? '✓ ' : ''}Has Phone
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFilterRequireEmail((v) => !v)}
-                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                          filterRequireEmail
-                            ? 'border-primary bg-primary/15 text-primary'
-                            : 'border-border bg-background text-muted-foreground'
-                        }`}
-                      >
-                        {filterRequireEmail ? '✓ ' : ''}Has Email
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFilterRequireWebsite((v) => !v)}
-                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                          filterRequireWebsite
-                            ? 'border-primary bg-primary/15 text-primary'
-                            : 'border-border bg-background text-muted-foreground'
-                        }`}
-                      >
-                        {filterRequireWebsite ? '✓ ' : ''}Has Website
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFilterMinRating((v) => (v === '4.0' ? 'any' : '4.0'))
-                        }
-                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                          filterMinRating === '4.0'
-                            ? 'border-primary bg-primary/15 text-primary'
-                            : 'border-border bg-background text-muted-foreground'
-                        }`}
-                      >
-                        {filterMinRating === '4.0' ? '✓ ' : ''}4.0+ ★
-                      </button>
-                    </div>
-
-                    {/* Connected LinkedIn & Google Maps Live Sync Hub */}
-                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-semibold text-foreground">
-                            Connected LinkedIn &amp; Google Maps Live Sync (Like WhatsApp QR)
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            Pair <code>scripts/flyongo-lead-extension</code> once with your Sync Token, then log into LinkedIn or Google Maps in Chrome and click <strong>Push Directly to CRM</strong>.
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          {syncToken && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-7 text-[11px]"
-                              onClick={() => {
-                                navigator.clipboard.writeText(syncToken);
-                                toast.success('Lead Sync Token copied! Paste it in the Chrome Extension.');
-                              }}
-                            >
-                              <Copy className="mr-1 h-3 w-3" /> Copy Sync Token
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            className="h-7 text-[11px]"
-                            disabled={syncChecking}
-                            onClick={() => void fetchLeadSyncStatus()}
-                          >
-                            {syncChecking ? (
-                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                            ) : (
-                              <RefreshCw className="mr-1 h-3 w-3" />
-                            )}
-                            Check Synced ({syncedBatches.length})
-                          </Button>
-                        </div>
-                      </div>
-
-                      {syncedBatches.length > 0 && (
-                        <div className="space-y-1.5 pt-1">
-                          {syncedBatches.map((batch) => (
-                            <div
-                              key={batch.id}
-                              className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-background px-2.5 py-1.5 text-xs"
-                            >
-                              <span className="truncate font-medium text-foreground">
-                                {batch.query_label || batch.source} · {batch.leads.length} leads
-                              </span>
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="h-7 text-[11px]"
-                                onClick={() => void handleLoadSyncedBatch(batch)}
-                              >
-                                Load into CRM →
-                              </Button>
-                            </div>
-                          ))}
-                        </div>
+                    <Button
+                      type="submit"
+                      className="h-9 whitespace-nowrap"
+                      disabled={leadSearching}
+                    >
+                      {leadSearching ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Search className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                       )}
-                    </div>
+                      {leadSearching ? 'Searching…' : 'Find Leads'}
+                    </Button>
+                  </form>
+
+                  {leadSource === 'smart_free' && !leadCity.trim() && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Tip: Add a city to include OpenStreetMap &amp; local directory results.
+                    </p>
+                  )}
+
+                  {/* Shared Lead Filters (single instance, context-aware) */}
+                  <LeadFiltersBar
+                    showSeniority={leadSource === 'linkedin_b2b' || leadSource === 'smart_free'}
+                    leadSeniority={leadSeniority}
+                    onLeadSeniorityChange={setLeadSeniority}
+                    requirePhone={filterRequirePhone}
+                    onRequirePhoneChange={setFilterRequirePhone}
+                    requireEmail={filterRequireEmail}
+                    onRequireEmailChange={setFilterRequireEmail}
+                    requireWebsite={filterRequireWebsite}
+                    onRequireWebsiteChange={setFilterRequireWebsite}
+                    minRating={filterMinRating}
+                    onMinRatingChange={setFilterMinRating}
+                    onReset={() => {
+                      setLeadSeniority('');
+                      setFilterRequirePhone(false);
+                      setFilterRequireEmail(false);
+                      setFilterRequireWebsite(false);
+                      setFilterMinRating('any');
+                    }}
+                  />
 
                   {leadSource === 'linkedin_b2b' && (
                     <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
                       <p className="text-xs font-semibold text-foreground">
-                        Zero-API LinkedIn &amp; B2B Decision Maker Launcher
+                        Zero-API LinkedIn &amp; B2B Launcher
                       </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Click &quot;Find Leads&quot; below for automatic zero-key B2B enrichment, or open LinkedIn/Directories directly in your browser (uses your own session — zero API keys!), copy results (`Ctrl+A`, `Ctrl+C`), and click <strong>Paste Copied Results</strong>.
+                      <p className="text-xs text-muted-foreground">
+                        Search automatically above, or open LinkedIn/Maps in your browser, copy results, and click <strong>Paste Copied Results</strong>.
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         <a
@@ -2034,8 +1979,8 @@ export function UltraAddContactModal({
                           target="_blank"
                           rel="noreferrer"
                         >
-                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
-                            <ExternalLink className="mr-1 h-3 w-3" /> LinkedIn People
+                          <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
+                            <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" /> LinkedIn People
                           </Button>
                         </a>
                         <a
@@ -2043,8 +1988,8 @@ export function UltraAddContactModal({
                           target="_blank"
                           rel="noreferrer"
                         >
-                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
-                            <ExternalLink className="mr-1 h-3 w-3" /> LinkedIn Companies
+                          <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
+                            <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" /> LinkedIn Companies
                           </Button>
                         </a>
                         <a
@@ -2052,15 +1997,15 @@ export function UltraAddContactModal({
                           target="_blank"
                           rel="noreferrer"
                         >
-                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
-                            <ExternalLink className="mr-1 h-3 w-3" /> Google Maps (Free)
+                          <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
+                            <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" /> Google Maps (Free)
                           </Button>
                         </a>
                         <Button
                           type="button"
                           size="sm"
                           variant="secondary"
-                          className="h-7 text-[11px]"
+                          className="h-8 text-xs"
                           onClick={async () => {
                             try {
                               const clip = await navigator.clipboard.readText();
@@ -2086,12 +2031,12 @@ export function UltraAddContactModal({
                   {leadSource === 'google_places' && (
                     <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="text-[11px] font-medium text-muted-foreground">
+                        <label className="text-xs font-medium text-muted-foreground">
                           Google Places API Key
                         </label>
                         <button
                           type="button"
-                          className="text-[11px] text-primary underline"
+                          className="text-xs text-primary underline"
                           onClick={() => setShowPlacesGuide((v) => !v)}
                         >
                           {showPlacesGuide ? 'Hide Setup Guide' : 'How to get API Key'}
@@ -2101,11 +2046,11 @@ export function UltraAddContactModal({
                         type="password"
                         value={placesApiKey}
                         onChange={(e) => setPlacesApiKey(e.target.value)}
-                        placeholder="AIzaSy... (saved in browser)"
+                        placeholder="AIzaSy... (optional if configured on server)"
                         className="h-9 text-base md:text-xs font-mono"
                       />
                       {showPlacesGuide && (
-                        <ol className="list-decimal list-inside space-y-1 text-[11px] text-muted-foreground pt-1">
+                        <ol className="list-decimal list-inside space-y-1 text-xs text-muted-foreground pt-1">
                           <li>
                             Enable <strong>Places API (New)</strong> (<code>places.googleapis.com</code>) in{' '}
                             <a
@@ -2115,8 +2060,8 @@ export function UltraAddContactModal({
                               className="text-primary underline"
                             >
                               Google Cloud Console
-                            </a>{' '}
-                            and ensure Billing is linked ($200/mo free credit).
+                            </a>
+                            .
                           </li>
                           <li>
                             Create an <strong>API Key</strong> under{' '}
@@ -2128,8 +2073,7 @@ export function UltraAddContactModal({
                             >
                               Credentials
                             </a>{' '}
-                            (set Application restriction to <em>None</em> or IP-unrestricted
-                            for Vercel server calls) and paste it above.
+                            or set <code>GOOGLE_PLACES_API_KEY</code> on the server.
                           </li>
                         </ol>
                       )}
@@ -2137,259 +2081,73 @@ export function UltraAddContactModal({
                   )}
 
                   {leadError && (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs">
+                    <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs">
                       <p className="font-medium text-amber-800 dark:text-amber-300">
                         {leadError}
                       </p>
                       <div className="flex flex-wrap gap-2">
-                          {/* Pro Lead Filters */}
-                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/20 p-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mr-1">
-                        Filters:
-                      </span>
-                      <select
-                        value={leadSeniority}
-                        onChange={(e) => setLeadSeniority(e.target.value)}
-                        className="h-7 rounded-md border border-border bg-background px-2 text-[11px] text-foreground"
-                      >
-                        <option value="">Any Role / Seniority</option>
-                        <option value="Founder CEO">Founder / CEO</option>
-                        <option value="Director">Director / VP</option>
-                        <option value="Manager">Manager</option>
-                        <option value="Sales">Sales / BD</option>
-                        <option value="Consultant">Consultant / Agent</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => setFilterRequirePhone((v) => !v)}
-                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                          filterRequirePhone
-                            ? 'border-primary bg-primary/15 text-primary'
-                            : 'border-border bg-background text-muted-foreground'
-                        }`}
-                      >
-                        {filterRequirePhone ? '✓ ' : ''}Has Phone
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFilterRequireEmail((v) => !v)}
-                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                          filterRequireEmail
-                            ? 'border-primary bg-primary/15 text-primary'
-                            : 'border-border bg-background text-muted-foreground'
-                        }`}
-                      >
-                        {filterRequireEmail ? '✓ ' : ''}Has Email
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFilterRequireWebsite((v) => !v)}
-                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                          filterRequireWebsite
-                            ? 'border-primary bg-primary/15 text-primary'
-                            : 'border-border bg-background text-muted-foreground'
-                        }`}
-                      >
-                        {filterRequireWebsite ? '✓ ' : ''}Has Website
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFilterMinRating((v) => (v === '4.0' ? 'any' : '4.0'))
-                        }
-                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                          filterMinRating === '4.0'
-                            ? 'border-primary bg-primary/15 text-primary'
-                            : 'border-border bg-background text-muted-foreground'
-                        }`}
-                      >
-                        {filterMinRating === '4.0' ? '✓ ' : ''}4.0+ ★
-                      </button>
-                    </div>
-
-                    {/* Connected LinkedIn & Google Maps Live Sync Hub */}
-                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-semibold text-foreground">
-                            Connected LinkedIn &amp; Google Maps Live Sync (Like WhatsApp QR)
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            Pair <code>scripts/flyongo-lead-extension</code> once with your Sync Token, then log into LinkedIn or Google Maps in Chrome and click <strong>Push Directly to CRM</strong>.
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          {syncToken && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-7 text-[11px]"
-                              onClick={() => {
-                                navigator.clipboard.writeText(syncToken);
-                                toast.success('Lead Sync Token copied! Paste it in the Chrome Extension.');
-                              }}
-                            >
-                              <Copy className="mr-1 h-3 w-3" /> Copy Sync Token
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            className="h-7 text-[11px]"
-                            disabled={syncChecking}
-                            onClick={() => void fetchLeadSyncStatus()}
-                          >
-                            {syncChecking ? (
-                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                            ) : (
-                              <RefreshCw className="mr-1 h-3 w-3" />
-                            )}
-                            Check Synced ({syncedBatches.length})
-                          </Button>
-                        </div>
-                      </div>
-
-                      {syncedBatches.length > 0 && (
-                        <div className="space-y-1.5 pt-1">
-                          {syncedBatches.map((batch) => (
-                            <div
-                              key={batch.id}
-                              className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-background px-2.5 py-1.5 text-xs"
-                            >
-                              <span className="truncate font-medium text-foreground">
-                                {batch.query_label || batch.source} · {batch.leads.length} leads
-                              </span>
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="h-7 text-[11px]"
-                                onClick={() => void handleLoadSyncedBatch(batch)}
-                              >
-                                Load into CRM →
-                              </Button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                  {leadSource === 'linkedin_b2b' && (
-                    <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
-                      <p className="text-xs font-semibold text-foreground">
-                        Zero-API LinkedIn &amp; B2B Decision Maker Launcher
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Click &quot;Find Leads&quot; below for automatic zero-key B2B enrichment, or open LinkedIn/Directories directly in your browser (uses your own session — zero API keys!), copy results (`Ctrl+A`, `Ctrl+C`), and click <strong>Paste Copied Results</strong>.
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        <a
-                          href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' '))}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
-                            <ExternalLink className="mr-1 h-3 w-3" /> LinkedIn People
-                          </Button>
-                        </a>
-                        <a
-                          href={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' '))}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
-                            <ExternalLink className="mr-1 h-3 w-3" /> LinkedIn Companies
-                          </Button>
-                        </a>
-                        <a
-                          href={`https://www.google.com/maps/search/${encodeURIComponent([leadKeyword || 'Travel Agency', leadCity].filter(Boolean).join(' in '))}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
-                            <ExternalLink className="mr-1 h-3 w-3" /> Google Maps (Free)
-                          </Button>
-                        </a>
                         <Button
                           type="button"
                           size="sm"
-                          variant="secondary"
-                          className="h-7 text-[11px]"
-                          onClick={async () => {
-                            try {
-                              const clip = await navigator.clipboard.readText();
-                              if (!clip.trim()) {
-                                toast.error('Clipboard is empty. Copy leads from LinkedIn or Maps first.');
-                                return;
-                              }
-                              setRawText(clip);
-                              setTab('group');
-                              toast.success('Imported copied leads into Smart Parser!');
-                            } catch {
-                              setTab('group');
-                              toast.info('Switched to Group / Bulk tab — press Ctrl+V to paste.');
-                            }
-                          }}
+                          variant="outline"
+                          className="h-8 text-xs"
+                          onClick={() => void handleLeadSearch()}
                         >
-                          Paste Copied Results →
+                          Retry
                         </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {leadSource === 'google_places' && (
+                        {leadSource === 'google_places' && (
                           <a
                             href="https://console.cloud.google.com/apis/library/places.googleapis.com"
                             target="_blank"
                             rel="noreferrer"
                           >
-                            <Button type="button" size="sm" variant="outline" className="h-7 text-[11px]">
-                              <ExternalLink className="mr-1 h-3 w-3" />
-                              Enable Places API (New)
+                            <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
+                              <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" />
+                              Enable Places API
                             </Button>
                           </a>
                         )}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          className="h-7 text-[11px]"
-                          onClick={() => {
-                            setLeadSource('smart_free');
-                            setLeadError(null);
-                          }}
-                        >
-                          Switch to Smart Free (OSM + Web)
-                        </Button>
+                        {leadSource !== 'smart_free' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-8 text-xs"
+                            onClick={() => {
+                              setLeadSource('smart_free');
+                              setLeadError(null);
+                            }}
+                          >
+                            Switch to Smart Free
+                          </Button>
+                        )}
                       </div>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={leadSearching}
-                      onClick={() => void handleLeadSearch()}
-                    >
-                      {leadSearching ? (
-                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Search className="mr-1.5 h-3.5 w-3.5" />
-                      )}
-                      Find Leads with Phone Numbers
-                    </Button>
-                  </div>
+                  {/* Shared Chrome Extension Live Sync Card (single instance) */}
+                  <LeadSyncExtensionCard
+                    syncToken={syncToken || null}
+                    syncChecking={syncChecking}
+                    queueReady={leadQueueReady}
+                    syncedBatches={syncedBatches}
+                    onCheckSynced={() => void fetchLeadSyncStatus()}
+                    onLoadBatch={(batch) => void handleLoadSyncedBatch(batch as (typeof syncedBatches)[number])}
+                  />
+
+                  <p className="sr-only" role="status" aria-live="polite">
+                    {leadStatusMessage}
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-muted-foreground">
+                    <label htmlFor={websiteUrlId} className="block text-xs font-medium text-muted-foreground">
                       Extract Phone &amp; WhatsApp Numbers from Public Website URL
                     </label>
                     <div className="flex flex-wrap gap-2">
                       <Input
+                        id={websiteUrlId}
                         value={websiteUrl}
                         onChange={(e) => setWebsiteUrl(e.target.value)}
                         placeholder="https://example-travel-agency.com/contact"
@@ -2586,10 +2344,11 @@ export function UltraAddContactModal({
         {/* Shared Target List, Auto-Tag & Default Country Code */}
         <div className="grid gap-3 sm:grid-cols-3 border-t border-border pt-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={saveListId} className="mb-1 block text-xs font-medium text-muted-foreground">
               Save to Contact List
             </label>
             <select
+              id={saveListId}
               value={targetListId}
               onChange={(e) => setTargetListId(e.target.value)}
               className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-base md:text-xs text-foreground"
@@ -2612,10 +2371,11 @@ export function UltraAddContactModal({
             )}
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={autoTagId} className="mb-1 block text-xs font-medium text-muted-foreground">
               Auto-Tag (optional)
             </label>
             <Input
+              id={autoTagId}
               value={defaultTag}
               onChange={(e) => setDefaultTag(e.target.value)}
               placeholder="e.g. WA-Group-Dubai"
@@ -2623,31 +2383,32 @@ export function UltraAddContactModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={countryCodeId} className="mb-1 block text-xs font-medium text-muted-foreground">
               Default Country Code
             </label>
             <select
+              id={countryCodeId}
               value={defaultCountryCode}
               onChange={(e) => {
                 setDefaultCountryCode(e.target.value);
-                if (typeof window !== 'undefined') {
-                  window.localStorage.setItem('flyongo_default_cc', e.target.value);
-                }
+                safeSetStorage('flyongo_default_cc', e.target.value);
               }}
               className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-base md:text-xs text-foreground"
             >
-              <option value="91">+91 (India)</option>
-              <option value="971">+971 (UAE)</option>
-              <option value="1">+1 (US / Canada)</option>
-              <option value="44">+44 (UK)</option>
-              <option value="65">+65 (Singapore)</option>
-              <option value="61">+61 (Australia)</option>
-              <option value="">None (E.164 only)</option>
+              {COUNTRY_CODE_OPTIONS.map((opt) => (
+                <option key={opt.code || 'none'} value={opt.code}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs">
+        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+          bridgeStatus === 'connected'
+            ? 'border-primary/25 bg-primary/5'
+            : 'border-amber-500/35 bg-amber-500/10'
+        }`}>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
@@ -2658,11 +2419,17 @@ export function UltraAddContactModal({
               Only import numbers registered on WhatsApp (auto-skip non-WhatsApp)
             </span>
           </label>
-          <span className="text-[11px] text-muted-foreground">
-            {bridgeStatus === 'connected'
-              ? 'WA Verifier Active'
-              : 'Link WhatsApp QR to auto-filter'}
-          </span>
+          {bridgeStatus === 'connected' ? (
+            <span className="text-[11px] font-medium text-primary">WA Verifier Active</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setTab('wa_qr')}
+              className="text-[11px] font-medium text-amber-800 underline hover:opacity-80 dark:text-amber-300"
+            >
+              QR disconnected — link WhatsApp to auto-filter
+            </button>
+          )}
         </div>
 
         {waVerifySummary && (
@@ -2798,22 +2565,29 @@ export function UltraAddContactModal({
           </div>
         )}
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </Button>
-          <Button
-            type="button"
-            disabled={importing || !parsed || parsed.rows.length === 0}
-            onClick={() => void handleImport()}
-          >
-            {importing && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-            Import {parsed?.rows.length ? `${parsed.rows.length} ` : ''}Contacts
-          </Button>
+        <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-muted-foreground sm:mr-auto">
+            {parsed && parsed.rows.length > 0
+              ? `${parsed.rows.length} contact${parsed.rows.length === 1 ? '' : 's'} ready to import`
+              : 'Find or extract leads first to enable import.'}
+          </p>
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              disabled={importing || !parsed || parsed.rows.length === 0}
+              onClick={() => void handleImport()}
+            >
+              {importing && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />}
+              Import {parsed?.rows.length ? `${parsed.rows.length} ` : ''}Contacts
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -49,6 +49,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Enter a business keyword to search' }, { status: 400 })
       }
 
+      const providerErrors: Record<string, string> = {}
       const [webRes, osmRes, b2bRes] = await Promise.all([
         discoverFromWebAndDirectories({
           supabase,
@@ -56,30 +57,56 @@ export async function POST(request: Request) {
           keyword,
           city,
           defaultCC,
-        }).catch(() => ({ leads: [] as DiscoveredLead[], searchedSnippets: 0, provider: 'none' })),
+        }).catch((err: unknown) => {
+          providerErrors.web = err instanceof Error ? err.message : 'Web search failed'
+          return { leads: [] as DiscoveredLead[], searchedSnippets: 0, provider: 'none' }
+        }),
         city
-          ? discoverFromOpenStreetMap({ keyword, city, defaultCC }).catch(() => ({
-              leads: [] as DiscoveredLead[],
-            }))
+          ? discoverFromOpenStreetMap({ keyword, city, defaultCC }).catch((err: unknown) => {
+              providerErrors.osm = err instanceof Error ? err.message : 'OpenStreetMap failed'
+              return { leads: [] as DiscoveredLead[] }
+            })
           : Promise.resolve({ leads: [] as DiscoveredLead[] }),
-        discoverLinkedInAndB2B({ keyword, city, defaultCC }).catch(() => ({
-          leads: [] as DiscoveredLead[],
-          companySuggestions: 0,
-        })),
+        discoverLinkedInAndB2B({ keyword, city, defaultCC }).catch((err: unknown) => {
+          providerErrors.b2b = err instanceof Error ? err.message : 'B2B search failed'
+          return { leads: [] as DiscoveredLead[], companySuggestions: 0 }
+        }),
       ])
 
-      const leads: DiscoveredLead[] = []
-      const seen = new Set<string>()
+      const merged = new Map<string, DiscoveredLead>()
       for (const item of [...osmRes.leads, ...b2bRes.leads, ...webRes.leads]) {
-        if (seen.has(item.phone)) continue
-        seen.add(item.phone)
-        leads.push(item)
+        const key =
+          item.phone ||
+          item.linkedinUrl?.toLowerCase() ||
+          item.website?.toLowerCase() ||
+          `${item.name.toLowerCase()}|${city.toLowerCase()}`
+        const existing = merged.get(key)
+        if (!existing) {
+          merged.set(key, { ...item })
+        } else {
+          // Merge complementary fields so richer secondary hits are not discarded.
+          merged.set(key, {
+            ...existing,
+            email: existing.email || item.email,
+            website: existing.website || item.website,
+            linkedinUrl: existing.linkedinUrl || item.linkedinUrl,
+            address: existing.address || item.address,
+            rating: existing.rating ?? item.rating,
+            mapsUrl: existing.mapsUrl || item.mapsUrl,
+          })
+        }
       }
+      const leads = Array.from(merged.values())
 
       return NextResponse.json({
         leads,
         searchedSnippets: webRes.searchedSnippets,
         provider: webRes.provider,
+        providers: {
+          osm: { count: osmRes.leads.length, skipped: !city, error: providerErrors.osm },
+          web: { count: webRes.leads.length, error: providerErrors.web },
+          b2b: { count: b2bRes.leads.length, error: providerErrors.b2b },
+        },
       })
     }
 
@@ -105,6 +132,7 @@ export async function POST(request: Request) {
       for (let page = 0; page < 3; page++) {
         const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
           method: 'POST',
+          signal: AbortSignal.timeout(10000),
           headers: {
             'Content-Type': 'application/json',
             'X-Goog-Api-Key': apiKey,
@@ -137,6 +165,7 @@ export async function POST(request: Request) {
             // Auto-fallback to Google Places API (Legacy) if the user enabled places-backend.googleapis.com instead of places.googleapis.com
             const legacySearchRes = await fetch(
               `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(query)}&key=${encodeURIComponent(apiKey)}`,
+              { signal: AbortSignal.timeout(10000) },
             )
             const legacySearch = (await legacySearchRes.json().catch(() => ({}))) as {
               status?: string
