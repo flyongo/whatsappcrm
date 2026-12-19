@@ -937,6 +937,7 @@ export interface WorkspaceChatSettings {
   manage_read_receipts: boolean;
   show_typing_indicators: boolean;
   number_masking_for_agents: boolean;
+  scam_alert_enabled?: boolean;
   welcome_message_enabled: boolean;
   welcome_message_text: string;
   off_hours_message_enabled: boolean;

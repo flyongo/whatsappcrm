@@ -7,6 +7,7 @@ import {
   EyeOff,
   Loader2,
   MessageSquareHeart,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Timer,
@@ -285,6 +286,40 @@ export function InboxSettings() {
                     setChatSettings((prev) => ({ ...prev, number_masking_for_agents: val }))
                   }
                 />
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                        <ShieldAlert className="size-4 text-emerald-500" />
+                        Scam Alert
+                      </span>
+                      <Badge className="border-emerald-500/30 bg-emerald-500/15 text-[10px] text-emerald-600 dark:text-emerald-300">
+                        DEFAULT ON
+                      </Badge>
+                      <a
+                        href="https://faq.whatsapp.com/812297148601315?locale=en_US"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                      >
+                        Learn more
+                      </a>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Get warnings if new messages from someone you don&rsquo;t know may be a scam. Runs locally without changing end-to-end encryption, and senders cannot see you are using Scam Alert.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={chatSettings.scam_alert_enabled !== false}
+                    disabled={!canEditSettings}
+                    onCheckedChange={(val) =>
+                      setChatSettings((prev) => ({ ...prev, scam_alert_enabled: val }))
+                    }
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border p-3.5">

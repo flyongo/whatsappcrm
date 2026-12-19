@@ -32,6 +32,7 @@ export const DEFAULT_CHAT_SETTINGS: WorkspaceChatSettings = {
   manage_read_receipts: true,
   show_typing_indicators: true,
   number_masking_for_agents: false,
+  scam_alert_enabled: true,
   welcome_message_enabled: false,
   welcome_message_text:
     'Namaste! Welcome to FLYONGO. How can we help with your trip today?',
@@ -153,6 +154,10 @@ export function normalizeChatSettings(raw: unknown): WorkspaceChatSettings {
       typeof src.show_typing_indicators === 'boolean'
         ? src.show_typing_indicators
         : DEFAULT_CHAT_SETTINGS.show_typing_indicators,
+    scam_alert_enabled:
+      typeof src.scam_alert_enabled === 'boolean'
+        ? src.scam_alert_enabled
+        : true,
     number_masking_for_agents:
       typeof src.number_masking_for_agents === 'boolean'
         ? src.number_masking_for_agents

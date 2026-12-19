@@ -30,6 +30,7 @@ import {
   Megaphone,
   MoreVertical,
   Search,
+  ShieldAlert,
   X,
 } from "lucide-react";
 import { canSendMessages } from "@/lib/auth/roles";
@@ -268,6 +269,47 @@ export function MessageThread({
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
+  const [scamTrusted, setScamTrusted] = useState(false);
+  const [scamAlertEnabled, setScamAlertEnabled] = useState(true);
+
+  useEffect(() => {
+    setScamTrusted(
+      typeof window !== "undefined" &&
+        window.localStorage.getItem(`wacrm:scam_trusted:${contact?.id}`) === "1",
+    );
+  }, [contact?.id]);
+
+  useEffect(() => {
+    if (!accountId) return;
+    let alive = true;
+    fetch("/api/account/workspace-settings", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!alive || !d?.chat_settings) return;
+        if (typeof d.chat_settings.scam_alert_enabled === "boolean") {
+          setScamAlertEnabled(d.chat_settings.scam_alert_enabled);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [accountId]);
+
+  const scamWarningReason = useMemo(() => {
+    if (!scamAlertEnabled || scamTrusted || !contact || contact.name?.trim()) return null;
+    const inbound = messages.filter((m) => m.sender_type === "customer");
+    const suspicious = inbound.find((m) => {
+      const txt = m.content_text ?? "";
+      return (
+        /(bit\.ly|tinyurl\.com|t\.me|ngrok|anydesk|teamviewer|otp|kyc\s*update|account\s*suspend|lottery|prize\s*won|claim\s*reward|urgent\s*transfer|upi\s*pin)/i.test(
+          txt,
+        ) || /https?:\/\/\d{1,3}(?:\.\d{1,3}){3}/i.test(txt)
+      );
+    });
+    if (!suspicious) return null;
+    return "This message from an unsaved number contains suspicious link or urgency patterns.";
+  }, [scamAlertEnabled, scamTrusted, contact, messages]);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const handleThreadScroll = useCallback(() => {
@@ -1299,6 +1341,42 @@ export function MessageThread({
           </DropdownMenu>
         </div>
       </div>
+
+      {scamWarningReason && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs sm:px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-500" />
+            <div className="min-w-0">
+              <span className="font-semibold text-foreground">Scam Alert: </span>
+              <span className="text-muted-foreground">{scamWarningReason}</span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined" && contact?.id) {
+                  window.localStorage.setItem(`wacrm:scam_trusted:${contact.id}`, "1");
+                }
+                setScamTrusted(true);
+              }}
+              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+            >
+              Trust chat
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleStatusChange("closed");
+                setScamTrusted(true);
+              }}
+              className="rounded-md bg-destructive px-2.5 py-1 text-[11px] font-medium text-destructive-foreground hover:bg-destructive/90"
+            >
+              Close &amp; Ignore
+            </button>
+          </div>
+        </div>
+      )}
 
       {searchOpen && (
         <div className="flex items-center gap-2 border-b border-border/70 bg-card/85 px-3 py-2 backdrop-blur-md sm:px-4">
