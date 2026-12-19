@@ -22,6 +22,8 @@ import {
   LogOut,
   Megaphone,
   MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Phone,
   Plane,
   Store,
@@ -579,12 +581,19 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             onClick={toggleCollapsed}
             aria-label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
             className={cn(
-              "flex h-9 w-full items-center justify-center rounded-lg px-2 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex",
-              collapsed && "lg:rotate-180",
+              "hidden h-9 w-full items-center rounded-lg border border-border/70 bg-background/70 px-2.5 text-xs font-medium text-muted-foreground shadow-xs transition-all duration-200 hover:border-border hover:bg-muted hover:text-foreground lg:flex",
+              collapsed ? "justify-center" : "justify-between",
             )}
             title={collapsed ? t("expandSidebar") : t("collapseSidebar")}
           >
-            <ChevronLeft className="h-4 w-4 shrink-0 transition-transform duration-200" />
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4 shrink-0" />
+            ) : (
+              <>
+                <span>Collapse</span>
+                <PanelLeftClose className="h-4 w-4 shrink-0" />
+              </>
+            )}
           </button>
         </div>
       </aside>
