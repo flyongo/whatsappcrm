@@ -26,6 +26,7 @@ import { PwaInstallButton } from "@/components/notifications/pwa-install-button"
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
   "/inbox": "inbox",
+  "/catalogue": "catalogue",
   "/notifications": "notifications",
   "/contacts": "contacts",
   "/pipelines": "pipelines",
