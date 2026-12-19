@@ -75,12 +75,22 @@ function NewBroadcastInner() {
   >({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [name, setName] = useState('');
-  const [scheduledAt, setScheduledAt] = useState(() => {
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [nameEdited, setNameEdited] = useState(false);
+  const [timeEdited, setTimeEdited] = useState(false);
+
+  function enterSchedule() {
+    if (!template) return;
     const now = new Date();
-    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-    return now.toISOString().slice(0, 16);
-  });
-  const [throttleMs, setThrottleMs] = useState(1500);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    if (!nameEdited) setName(`${template.name} ${date} ${time}`);
+    if (!timeEdited) setScheduledAt(`${date}T${time}`);
+    setCurrentStep(3);
+  }
+
+  const [throttleMs, setThrottleMs] = useState(150);
   const [triggerMode, setTriggerMode] = useState<'one_time' | 'ongoing'>('one_time');
   const [triggerEventKey, setTriggerEventKey] = useState('');
   const [postReplyAction, setPostReplyAction] = useState<'none' | 'opt_out' | 'send_products' | 'send_interaktive_list' | 'send_custom_reply' | 'trigger_workflow'>('none');
@@ -275,7 +285,7 @@ function NewBroadcastInner() {
               onUpdate={setVariables}
               headerMediaUrl={headerMediaUrl}
               onHeaderMediaUrlChange={setHeaderMediaUrl}
-              onNext={() => setCurrentStep(3)}
+              onNext={enterSchedule}
               onBack={() => setCurrentStep(1)}
             />
           )}
@@ -353,11 +363,17 @@ function NewBroadcastInner() {
 
               <Step4ScheduleSend
                 name={name}
-                onNameChange={setName}
+                onNameChange={(value) => {
+                  setNameEdited(true);
+                  setName(value);
+                }}
                 template={template}
                 audience={audience}
                 scheduledAt={scheduledAt}
-                onScheduledAtChange={setScheduledAt}
+                onScheduledAtChange={(value) => {
+                  setTimeEdited(true);
+                  setScheduledAt(value);
+                }}
                 throttleMs={throttleMs}
                 onThrottleMsChange={setThrottleMs}
                 onSend={handleSend}

@@ -166,6 +166,7 @@ export function Step4ScheduleSend({
               <option value="150">{t('scheduleSend.throttleFast')}</option>
               <option value="500">{t('scheduleSend.throttleBalanced')}</option>
               <option value="1500">{t('scheduleSend.throttleSafe')}</option>
+              <option value="2000">{t('scheduleSend.throttleUltraSafe')}</option>
             </select>
             <p className="mt-1 text-[11px] text-muted-foreground">
               {t('scheduleSend.throttleHint')}

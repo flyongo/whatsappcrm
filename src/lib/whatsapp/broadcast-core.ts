@@ -278,12 +278,15 @@ export async function createBroadcast(
  */
 export async function deliverBroadcast(
   db: SupabaseClient,
-  plan: BroadcastPlan
+  plan: BroadcastPlan,
+  /** Absolute epoch ms. If set, recipients past this point stay pending for cron. */
+  deadlineMs?: number
 ): Promise<void> {
   const sentContactIds: string[] = [];
   let freqCapSkips = 0;
 
   for (let i = 0; i < plan.planned.length; i++) {
+    if (deadlineMs && Date.now() >= deadlineMs) break; // remaining stay 'pending'; cron will resume
     const recipient = plan.planned[i];
     const variants = recipient.phone
       ? phoneVariants(recipient.phone)
@@ -341,7 +344,7 @@ export async function deliverBroadcast(
     }
 
     if (plan.throttleMs && plan.throttleMs > 0 && i + 1 < plan.planned.length) {
-      await new Promise((r) => setTimeout(r, Math.min(plan.throttleMs!, 5000)));
+      await new Promise((r) => setTimeout(r, Math.min(plan.throttleMs!, 2000)));
     }
   }
 

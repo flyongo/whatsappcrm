@@ -90,7 +90,7 @@ export function Step2SelectAudience({
     {
       type: 'csv',
       label: 'Upload Bulk Contact',
-      description: 'Upload Excel, CSV, or Text files with phone numbers.',
+      description: t('selectAudience.csvDesc'),
       icon: Upload,
     },
     {
@@ -104,7 +104,7 @@ export function Step2SelectAudience({
   const [contactLists, setContactLists] = useState<Array<{ id: string; name: string; member_count?: number; created_at?: string }>>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [pastBroadcasts, setPastBroadcasts] = useState<BroadcastSummaryOption[]>([]);
-  const [loadingTags, setLoadingTags] = useState(false);
+  const [loadingTags, setLoadingTags] = useState(true);
   const [loadingFields, setLoadingFields] = useState(false);
   const [estimatedCount, setEstimatedCount] = useState<number | null>(null);
   const [loadingCount, setLoadingCount] = useState(false);
@@ -120,36 +120,58 @@ export function Step2SelectAudience({
   // picking another audience type wipes `csvContacts`.
   const csvFileName = csvCount > 0 ? pickedCsvName : null;
 
-  // Tags are used both by the primary "Filter by Tags" audience type
-  // AND by the exclude-list below — so always load once on mount.
+  const [attempt, setAttempt] = useState(0);
+  const [tagError, setTagError] = useState(false);
+  const [listError, setListError] = useState(false);
+  const [loadingLists, setLoadingLists] = useState(true);
   useEffect(() => {
-    async function fetchTags() {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const supabase = createClient();
+    async function loadTags() {
       setLoadingTags(true);
+      setTagError(false);
       try {
-        const supabase = createClient();
-        const [{ data: tagRows }, { data: bcRows }] = await Promise.all([
-          supabase.from('tags').select('*').order('name'),
-          supabase
-            .from('broadcasts')
-            .select('id, name, sent_count')
-            .in('status', ['sent', 'sending', 'failed'])
-            .order('created_at', { ascending: false })
-            .limit(30),
-        ]);
-        setTags(tagRows ?? []);
-        setPastBroadcasts((bcRows as BroadcastSummaryOption[] | null) ?? []);
+        const rows: Tag[] = [];
+        const size = 500;
+        while (!signal.aborted) {
+          const { data, error } = await supabase.from('tags').select('*')
+            .order('name').order('id').range(rows.length, rows.length + size - 1).abortSignal(signal);
+          if (error) throw error;
+          rows.push(...data);
+          if (data.length < size) break;
+        }
+        if (!signal.aborted) setTags(rows);
+      } catch {
+        if (!signal.aborted) setTagError(true);
       } finally {
-        setLoadingTags(false);
+        if (!signal.aborted) setLoadingTags(false);
       }
-      fetch('/api/contacts/lists')
-        .then((r) => r.json())
-        .then((d) => {
-          if (Array.isArray(d.lists)) setContactLists(d.lists);
-        })
-        .catch(() => undefined);
     }
-    fetchTags();
-  }, []);
+    async function loadLists() {
+      setLoadingLists(true);
+      setListError(false);
+      try {
+        const response = await fetch('/api/contacts/lists', { signal });
+        if (!response.ok) throw new Error('List request failed');
+        const { lists } = await response.json();
+        if (!Array.isArray(lists)) throw new Error('Invalid lists');
+        if (!signal.aborted) setContactLists(lists);
+      } catch {
+        if (!signal.aborted) setListError(true);
+      } finally {
+        if (!signal.aborted) setLoadingLists(false);
+      }
+    }
+    void loadTags();
+    void loadLists();
+    void supabase.from('broadcasts').select('id, name, sent_count')
+      .in('status', ['sent', 'sending', 'failed']).order('created_at', { ascending: false })
+      .limit(30).abortSignal(signal).then(({ data }) => {
+        if (!signal.aborted) setPastBroadcasts((data as BroadcastSummaryOption[] | null) ?? []);
+      });
+    return () => controller.abort();
+  }, [attempt]);
 
   // Lazy-load custom fields only when that audience type is active.
   useEffect(() => {
@@ -176,26 +198,14 @@ export function Step2SelectAudience({
     setLoadingCount(true);
     let count: number | null;
     try {
-      count = await countAudience(createClient(), {
-        type: audience.type,
-        tagIds: audience.tagIds,
-        customField: audience.customField,
-        csvContacts: audience.csvContacts,
-        excludeTagIds: audience.excludeTagIds,
-      });
+      count = await countAudience(createClient(), audience);
     } catch {
       count = null;
     }
     if (seq !== estimateSeq.current) return;
     setEstimatedCount(count);
     setLoadingCount(false);
-  }, [
-    audience.type,
-    audience.tagIds,
-    audience.customField,
-    audience.csvContacts,
-    audience.excludeTagIds,
-  ]);
+  }, [audience]);
 
   useEffect(() => {
     fetchEstimatedCount();
@@ -235,9 +245,8 @@ export function Step2SelectAudience({
 
   function toggleTag(tagId: string) {
     const current = audience.tagIds ?? [];
-    const updated = current.includes(tagId)
-      ? current.filter((id) => id !== tagId)
-      : [...current, tagId];
+    // Radio-style: single selection within tags mode
+    const updated = current.includes(tagId) ? [] : [tagId];
     onUpdate({ ...audience, tagIds: updated });
   }
 
@@ -270,6 +279,25 @@ export function Step2SelectAudience({
       audience.csvContacts.length > 0) ||
     (audience.type === 'retarget' && Boolean(audience.retarget?.broadcastId));
 
+  const [tagQuery, setTagQuery] = useState('');
+  const [listQuery, setListQuery] = useState('');
+  const matches = (query: string) => ({ name }: { name: string }) =>
+    query.toLowerCase().trim().split(/\s+/).every(term => name.toLowerCase().includes(term));
+  const tagMatches = tags.filter(matches(tagQuery));
+  const listMatches = contactLists.filter(matches(listQuery));
+  const selectedTag = tags.find(tag => audience.tagIds?.includes(tag.id));
+  const selectedList = contactLists.find(list => audience.listIds?.includes(list.id));
+  const retryButton = <button type="button" className="underline" onClick={() => setAttempt(n => n + 1)}>Retry</button>;
+  const tagStatus = loadingTags ? <p role="status">Loading tags...</p> : (
+    <p role="alert">Could not load tags. {retryButton}</p>
+  );
+  const todaysLists = useMemo(() => {
+    const today = new Date().toDateString();
+    return contactLists.filter(
+      (list) => list.created_at && new Date(list.created_at).toDateString() === today
+    );
+  }, [contactLists]);
+
   return (
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere] sm:space-y-6">
       <div>
@@ -294,6 +322,7 @@ export function Step2SelectAudience({
                   // Wipe shape fields from other types to avoid stale
                   // config leaking across selections.
                   tagIds: option.type === 'tags' ? audience.tagIds : undefined,
+                  listIds: option.type === 'list' ? audience.listIds : undefined,
                   customField:
                     option.type === 'custom_field'
                       ? audience.customField
@@ -338,22 +367,30 @@ export function Step2SelectAudience({
       {audience.type === 'tags' && (
         <div className="rounded-xl border border-border bg-card/50 p-4">
           <p className="mb-3 text-sm font-medium text-foreground">{t('selectAudience.selectTags')}</p>
-          {loadingTags ? (
-            <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          ) : tags.length === 0 ? (
+          {loadingTags || tagError ? tagStatus
+          : tags.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               {t('selectAudience.noTagsFound')}
             </p>
           ) : (
-            <div className="flex flex-wrap gap-2">
-              {tags.map((tag) => {
+            <>
+              <input type="search" aria-label="Search tags" placeholder="Search tags by name, e.g. OJPL"
+                value={tagQuery} onChange={(event) => setTagQuery(event.target.value)}
+                className="mb-2 w-full min-w-0 rounded-md border bg-background px-3 py-2 text-sm" />
+              <p role="status" className="mb-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {tagMatches.length} of {tags.length} tags
+                {selectedTag && <> · Selected: {selectedTag.name}</>}
+                {!tagMatches.length && ' · Try another name or check Contact Lists.'}
+              </p>
+              <div className="flex max-h-64 flex-wrap gap-2 overflow-y-auto p-1">
+              {tagMatches.map((tag) => {
                 const isSelected = audience.tagIds?.includes(tag.id);
                 return (
                   <button
                     key={tag.id}
                     aria-pressed={!!isSelected}
                     onClick={() => toggleTag(tag.id)}
-                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                    className={`inline-flex max-w-full min-h-10 [overflow-wrap:anywhere] items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                       isSelected
                         ? 'border-primary/30 bg-primary/10 text-primary'
                         : 'border-border bg-muted text-muted-foreground hover:border-border'
@@ -368,6 +405,7 @@ export function Step2SelectAudience({
                 );
               })}
             </div>
+            </>
           )}
         </div>
       )}
@@ -426,10 +464,10 @@ export function Step2SelectAudience({
         <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4">
           <div>
             <p className="text-sm font-medium text-foreground">
-              Upload File
+              {t('selectAudience.uploadCsv')}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Supports Excel (.xlsx, .xls), CSV, TSV, or Text (.txt) files. 10-digit numbers auto-prefix +91.
+              Supports Excel (.xlsx, .xls), CSV, TSV, or Text (.txt). 10-digit numbers auto-prefix +91.
             </p>
           </div>
 
@@ -551,33 +589,39 @@ export function Step2SelectAudience({
       {audience.type === 'list' && (
         <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
           <p className="text-xs font-medium text-foreground">Select Contact Lists</p>
-          {contactLists.length === 0 ? (
+          {loadingLists ? <p role="status">Loading lists...</p> : listError ? (
+            <p role="alert">Could not load lists. {retryButton}</p>
+          ) : contactLists.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               No Contact Lists found. Create or import a list under Contacts → Segments &amp; Lists.
             </p>
           ) : (
-            <div className="flex flex-wrap gap-2">
-              {contactLists.map((list) => {
+            <>
+              <input type="search" aria-label="Search lists" placeholder="Search lists by name, e.g. OJPL"
+                value={listQuery} onChange={(event) => setListQuery(event.target.value)}
+                className="mb-2 w-full min-w-0 rounded-md border bg-background px-3 py-2 text-sm" />
+              <p role="status" className="mb-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {listMatches.length} of {contactLists.length} lists
+                {selectedList && <> · Selected: {selectedList.name}</>}
+                {!listMatches.length && ' · Try another name or check Tags.'}
+              </p>
+              <div className="flex max-h-64 flex-wrap gap-2 overflow-y-auto p-1">
+              {listMatches.map((list) => {
                 const selected = (audience.listIds ?? []).includes(list.id);
                 return (
                   <button
                     key={list.id}
                     type="button"
-                    onClick={() => {
-                      const cur = audience.listIds ?? [];
-                      const next = selected
-                        ? cur.filter((id) => id !== list.id)
-                        : [...cur, list.id];
-                      onUpdate({ ...audience, listIds: next });
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    aria-pressed={selected}
+                    onClick={() => onUpdate({ type: 'list', listIds: selected ? [] : [list.id], excludeTagIds: audience.excludeTagIds })}
+                    className={`inline-flex max-w-full min-h-10 [overflow-wrap:anywhere] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                       selected
                         ? 'border-primary bg-primary text-primary-foreground'
                         : 'border-border bg-muted/40 text-foreground hover:bg-muted'
                     }`}
                   >
                     <span>{list.name}</span>
-                    {list.created_at?.slice(0, 10) === new Date().toISOString().slice(0, 10) && (
+                    {todaysLists.includes(list) && (
                       <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
                         Today
                       </span>
@@ -589,6 +633,7 @@ export function Step2SelectAudience({
                 );
               })}
             </div>
+            </>
           )}
         </div>
       )}
@@ -657,10 +702,10 @@ export function Step2SelectAudience({
             {t('selectAudience.excludeTags')}
           </p>
         </div>
-        {tags.length === 0 ? (
+        {tagError || loadingTags ? tagStatus : tags.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t('selectAudience.noTagsFound')}</p>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex max-h-52 flex-wrap gap-2 overflow-y-auto p-1">
             {tags.map((tag) => {
               const isExcluded = audience.excludeTagIds?.includes(tag.id);
               return (
@@ -668,7 +713,7 @@ export function Step2SelectAudience({
                   key={tag.id}
                   aria-pressed={!!isExcluded}
                   onClick={() => toggleExcludeTag(tag.id)}
-                  className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                  className={`inline-flex max-w-full min-h-10 [overflow-wrap:anywhere] items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                     isExcluded
                       ? 'border-red-500/30 bg-red-500/10 text-red-300'
                       : 'border-border bg-muted text-muted-foreground hover:border-border'
