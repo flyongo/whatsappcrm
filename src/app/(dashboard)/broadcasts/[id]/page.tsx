@@ -532,7 +532,7 @@ export default function BroadcastDetailPage() {
   const eligibleRetryCount = failedRecipients.filter((r) =>
     isEligibleForRetry({
       errorMessage: r.error_message,
-      failedAt: r.sent_at ?? broadcast.updated_at ?? broadcast.created_at,
+      failedAt: r.sent_at ?? broadcast.created_at,
     })
   ).length;
   const failureBreakdownSummary = buildFailureBreakdown(
