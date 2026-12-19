@@ -960,7 +960,7 @@ export function MessageComposer({
                   });
                 }}
                 className={cn(
-                  "inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-border/60 bg-muted/50 px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40",
+                  "hidden h-6 min-w-6 items-center justify-center rounded-md border border-border/60 bg-muted/50 px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40 sm:inline-flex",
                   fmt.cls,
                 )}
               >

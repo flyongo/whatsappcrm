@@ -299,7 +299,7 @@ export function ConversationList({
               value={search}
               onChange={handleSearchChange}
               placeholder={`${t("searchPlaceholder")} (/)`}
-              className="border-border bg-muted pl-9 text-base text-foreground placeholder-muted-foreground focus:border-primary/50 md:text-sm"
+              className="h-10 rounded-full border-border/70 bg-muted/80 pl-9 text-base text-foreground placeholder-muted-foreground focus:border-primary/50 md:h-9 md:text-sm"
             />
           </div>
           <Button
@@ -346,12 +346,36 @@ export function ConversationList({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {[
+            { id: "all", label: "All" },
+            { id: "unreplied", label: "Unreplied" },
+            { id: "bot", label: "AI" },
+            { id: "manual", label: "Agent" },
+            { id: "favorites", label: "Favorites" },
+          ].map((pill) => {
+            const active = replyFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setReplyFilter(pill.id as typeof replyFilter)}
+                className={cn(
+                  "h-7 shrink-0 rounded-full px-3 text-xs font-medium transition-all duration-150 active:scale-95",
+                  active
+                    ? "bg-[#00a884]/15 text-[#008f72] ring-1 ring-[#00a884]/35 dark:text-emerald-300"
+                    : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
           <select
             aria-label="Channel filter"
             value={channelFilter}
             onChange={(e) => setChannelFilter(e.target.value as typeof channelFilter)}
-            className="h-8 rounded-md border border-border bg-muted px-1.5 text-base text-foreground md:h-7 md:text-[11px]"
+            className="h-7 shrink-0 rounded-full border border-border/70 bg-muted/70 px-2.5 text-xs text-foreground"
           >
             <option value="all">All Channels</option>
             <option value="whatsapp">WhatsApp</option>
@@ -361,18 +385,6 @@ export function ConversationList({
             <option value="whatsapp_call">WA Call</option>
             <option value="rcs">RCS</option>
             <option value="sms">SMS</option>
-          </select>
-          <select
-            aria-label="Reply status filter"
-            value={replyFilter}
-            onChange={(e) => setReplyFilter(e.target.value as typeof replyFilter)}
-            className="h-8 rounded-md border border-border bg-muted px-1.5 text-base text-foreground md:h-7 md:text-[11px]"
-          >
-            <option value="all">All Replies</option>
-            <option value="unreplied">Unreplied</option>
-            <option value="manual">Replied Manually</option>
-            <option value="bot">Replied by Bot/AI</option>
-            <option value="favorites">⭐ Favorites</option>
           </select>
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
@@ -592,8 +604,8 @@ interface ConversationItemProps {
  */
 function previewText(raw: string | null | undefined, fallback: string): string {
   if (!raw) return fallback;
-  if (raw.startsWith("[Unsupported message type:")) return "📎 Attachment (not supported by Meta API)";
-  if (raw.startsWith("[Meta Policy")) return "⚠️ Message blocked by Meta policy";
+  if (raw.startsWith("[Unsupported message type:")) return "Media or synced item";
+  if (raw.startsWith("[Meta Policy")) return "Message unavailable";
   return raw;
 }
 
@@ -657,9 +669,15 @@ function ConversationItem({
             {previewText(conversation.last_message_text, t("noMessagesYet"))}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
+            {((conversation as Conversation & { last_replied_by?: string }).last_replied_by === "ai" ||
+              (conversation as Conversation & { last_replied_by?: string }).last_replied_by === "bot") && (
+              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                AI
+              </span>
+            )}
             {conversation.unread_count > 0 && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-                {conversation.unread_count}
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#00a884] px-1.5 text-[10px] font-bold text-white">
+                {conversation.unread_count > 99 ? "99+" : conversation.unread_count}
               </span>
             )}
             <span

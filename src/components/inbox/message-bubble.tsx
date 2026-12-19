@@ -368,12 +368,12 @@ function MessageContent({
       const rawText = message.content_text || t("unsupported");
       if (rawText.startsWith("[Unsupported message type:") || message.error_code === 131051) {
         return (
-          <div className="flex flex-col gap-1 rounded-xl border border-border/60 bg-background/40 px-2.5 py-2 text-xs">
-            <span className="font-medium text-foreground">
-              📎 WhatsApp attachment not exposed by Meta API
+          <div className="flex flex-col gap-0.5 rounded-xl border border-border/50 bg-background/50 px-3 py-2 text-xs">
+            <span className="font-medium text-foreground/90">
+              Synced WhatsApp item
             </span>
             <span className="text-[11px] text-muted-foreground">
-              e.g. Poll, View-Once photo, Event, or Sticker Pack — ask the customer to send a standard photo, document, or text.
+              Polls, view-once media, or app-only items aren&apos;t exposed by Meta Cloud API.
             </span>
           </div>
         );
